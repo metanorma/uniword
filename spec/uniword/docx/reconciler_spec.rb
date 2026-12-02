@@ -59,6 +59,43 @@ RSpec.describe Uniword::Docx::Reconciler do
       expect(font_names).to include("Aptos", "Aptos Display", "Times New Roman")
     end
 
+    it "keeps w:rsids after w:docVars in the CT_Settings sequence" do
+      xml = <<~XML
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                    xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+          <w:zoom w:percent="100"/>
+          <w:defaultTabStop w:val="720"/>
+          <w:compat>
+            <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
+          </w:compat>
+          <w:docVars>
+            <w:docVar w:name="TPS_Field_ISO sample" w:val="1"/>
+          </w:docVars>
+          <w:rsids>
+            <w:rsidRoot w:val="00AA11BB"/>
+            <w:rsid w:val="00CC22DD"/>
+          </w:rsids>
+        </w:settings>
+      XML
+      package = build_package_with_document
+      package.settings = settings_class.from_xml(xml)
+      described_class.new(package, profile: profile).reconcile
+
+      out = package.settings.to_xml
+      expect(out.index("<w:docVars")).to be < out.index("<w:rsids")
+      expect(out.index("<w:rsids")).to be < out.index("<m:mathPr")
+    end
+
+    it "moves w:rsids ahead of the appended siblings when no docVars exist" do
+      package = build_package_with_document
+      package.settings = settings_class.new
+      described_class.new(package, profile: profile).reconcile
+
+      out = package.settings.to_xml
+      expect(out.index("<w:rsids")).to be < out.index("<m:mathPr")
+    end
+
     it "populates styles with docDefaults and latentStyles" do
       package = build_package_with_document
       described_class.new(package, profile: profile).reconcile
