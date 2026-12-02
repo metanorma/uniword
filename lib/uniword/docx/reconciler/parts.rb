@@ -50,10 +50,14 @@ module Uniword
             val: profile.list_separator,
           )
 
-          # CT_Settings places w:rsids between w:compat and m:mathPr;
-          # fixtures carrying rsids last serialize it after the
-          # appended siblings and fail strict sequence validation.
-          Ooxml::ElementOrder.move_once(settings, "rsids", after: "compat")
+          # CT_Settings sequence: ... compat, docVars, rsids, m:mathPr ...
+          # Fixtures carrying rsids last serialize it after the appended
+          # siblings and fail strict sequence validation, but anchoring it
+          # on compat unconditionally pushed rsids ahead of a parsed
+          # w:docVars block (template settings carry one), breaking the
+          # sequence the other way. Anchor on docVars when present.
+          rsids_anchor = settings.doc_vars ? "docVars" : "compat"
+          Ooxml::ElementOrder.move_once(settings, "rsids", after: rsids_anchor)
 
           # w:updateFields set by the user/API: ensure it serializes —
           # parsed settings carry a stored element_order that lacks it.
