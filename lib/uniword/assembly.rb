@@ -7,6 +7,7 @@ module Uniword
     autoload :CrossReferenceResolver,
              "#{__dir__}/assembly/cross_reference_resolver"
     autoload :DocumentAssembler, "#{__dir__}/assembly/document_assembler"
+    autoload :SectionImporter, "#{__dir__}/assembly/section_importer"
     autoload :Toc, "#{__dir__}/assembly/toc"
     autoload :TocEntry, "#{__dir__}/assembly/toc_entry"
     autoload :TocInstruction, "#{__dir__}/assembly/toc_instruction"
