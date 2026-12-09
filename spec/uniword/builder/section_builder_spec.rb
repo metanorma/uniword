@@ -2,6 +2,17 @@
 
 require "spec_helper"
 require "uniword/builder"
+require "uniword/wordprocessingml/section_type"
+
+RSpec.describe Uniword::Wordprocessingml::SectionType do
+  it "round-trips an odd-page section type" do
+    xml = <<~XML
+      <w:type xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:val="oddPage"/>
+    XML
+
+    expect(described_class.from_xml(xml).to_xml).to be_xml_equivalent_to(xml)
+  end
+end
 
 RSpec.describe Uniword::Builder::SectionBuilder do
   it "inherits from BaseBuilder" do
