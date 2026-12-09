@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve explicitly empty numbering level text when saving DOCX files.
+
 ### Added
 
 - `Uniword::Caption` module — auto-numbered figure/table/equation
