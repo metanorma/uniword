@@ -81,14 +81,21 @@ module Uniword
         self
       end
 
-      # Set row span
+      # Start a vertical merge. Mark each following cell with
+      # {#row_span_continue}.
       #
-      # @param count [Integer] Number of rows to span
+      # @param _count [Integer] Number of rows to span (supplied by the caller)
       # @return [self]
-      def row_span(count)
-        ensure_properties
-        @model.properties.v_merge =
-          Wordprocessingml::ValInt.new(value: count)
+      def row_span(_count)
+        ensure_properties.v_merge = Wordprocessingml::VMerge.new(value: "restart")
+        self
+      end
+
+      # Continue a vertical merge from the row above.
+      #
+      # @return [self]
+      def row_span_continue
+        ensure_properties.v_merge = Wordprocessingml::VMerge.new
         self
       end
 

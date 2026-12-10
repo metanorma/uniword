@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require "lutaml/model"
+require_relative "v_merge"
 
 module Uniword
   module Wordprocessingml
     # Table cell properties
     #
     # Generated from OOXML schema: wordprocessingml.yml
+    # Hand-maintained: vMerge uses ST_Merge (restart|continue), not an integer.
     # Element: <w:tcPr>
     class TableCellProperties < Lutaml::Model::Serializable
       # Pattern 0: ATTRIBUTES FIRST
@@ -16,7 +18,7 @@ module Uniword
       attribute :shading, Uniword::Properties::Shading
       attribute :vertical_align, Uniword::Properties::CellVerticalAlign
       attribute :grid_span, ValInt
-      attribute :v_merge, ValInt
+      attribute :v_merge, VMerge
       attribute :tc_mar, TableCellMargin
       attribute :cnf_style, CnfStyle
       attribute :no_wrap, NoWrap
