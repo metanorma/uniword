@@ -150,3 +150,57 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#section_break" do
     end
   end
 end
+
+RSpec.describe Uniword::Builder::DocumentBuilder, "#section" do
+  let(:doc) { described_class.new }
+
+  before do
+    doc.paragraph("Cover")
+    doc.section_break do |section|
+      section.header { |h| h << "Cover header" }
+      section.footer { |f| f << "Cover footer" }
+    end
+    doc.paragraph("Body")
+  end
+
+  def section_part_texts
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "mixed-sections.docx")
+      doc.save(path)
+      loaded = Uniword.load(path)
+      parts = loaded.header_footer_parts.to_h { |part| [part.r_id, part.paragraphs.first.text] }
+      first = loaded.body.paragraphs.filter_map { |p| p.properties&.section_properties }.fetch(0)
+      [first, loaded.body.section_properties].map do |section|
+        (section.header_references + section.footer_references).map do |ref|
+          parts.fetch(ref.r_id)
+        end
+      end
+    end
+  end
+
+  it "keeps section parts separate from document headers and footers" do
+    doc.header { |h| h << "Draft header" }
+    doc.footer { |f| f << "Draft footer" }
+    doc.header { |h| h << "Body header" }
+    doc.footer { |f| f << "Body footer" }
+
+    expect(section_part_texts).to eq([
+                                       ["Cover header", "Cover footer"], ["Body header", "Body footer"]
+                                     ])
+  end
+
+  it "keeps earlier parts when a repeated section call sets final headers and footers" do
+    doc.section do |section|
+      section.header { |h| h << "Draft header" }
+      section.footer { |f| f << "Draft footer" }
+    end
+    doc.section do |section|
+      section.header { |h| h << "Body header" }
+      section.footer { |f| f << "Body footer" }
+    end
+
+    expect(section_part_texts).to eq([
+                                       ["Cover header", "Cover footer"], ["Body header", "Body footer"]
+                                     ])
+  end
+end

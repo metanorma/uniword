@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "set"
+
 module Uniword
   module Builder
     # Builds and configures DocumentRoot objects.
@@ -227,8 +229,8 @@ module Uniword
         yield sec if block_given?
         if existing
           # Repeated calls keep the first section properties.
-          sec.header_models.each { |t, hf| @model.headers[t] = hf }
-          sec.footer_models.each { |t, hf| @model.footers[t] = hf }
+          sec.header_models.each { |t, hf| store_final_section_part(:header, t, hf) }
+          sec.footer_models.each { |t, hf| store_final_section_part(:footer, t, hf) }
         else
           body.section_properties = sec.build
         end
@@ -261,7 +263,7 @@ module Uniword
       def header(type: "default", &block)
         hf = HeaderFooterBuilder.new(:header, type: type, allocator: @allocator)
         block.call(hf) if block_given?
-        (@model.headers ||= {})[type] = hf.build
+        store_final_section_part(:header, type, hf.build)
         hf
       end
 
@@ -273,7 +275,7 @@ module Uniword
       def footer(type: "default", &block)
         hf = HeaderFooterBuilder.new(:footer, type: type, allocator: @allocator)
         block.call(hf) if block_given?
-        (@model.footers ||= {})[type] = hf.build
+        store_final_section_part(:footer, type, hf.build)
         hf
       end
 
@@ -656,6 +658,40 @@ module Uniword
       end
 
       private
+
+      # The document-level API targets the final section. Parts used
+      # by earlier sections must keep their content, even if shared.
+      def store_final_section_part(kind, type, content)
+        type = type.to_s
+        parts = @model.header_footer_parts
+        candidates, final_id = final_section_part_candidates(kind, type)
+        part = candidates.find { |item| final_id && item.r_id == final_id }
+        part ||= candidates.find { |item| item.type == type }
+        if part
+          part.content = content
+          part.loaded = false
+        else
+          parts << Docx::HeaderFooterPart.new(
+            kind: kind, type: type, content: content,
+            target: parts.next_target(kind),
+          )
+        end
+      end
+
+      def final_section_part_candidates(kind, type)
+        body = @model.body
+        refs_method = "#{kind}_references"
+        earlier_ids = body.paragraphs.each_with_object(Set.new) do |para, ids|
+          section = para.properties&.section_properties
+          section&.public_send(refs_method)&.each { |ref| ids.add(ref.r_id) if ref.r_id }
+        end
+        final_refs = body.section_properties&.public_send(refs_method)
+        final_ref = final_refs&.find { |ref| ref.type == type }
+        candidates = @model.header_footer_parts.of_kind(kind).reject do |part|
+          earlier_ids.include?(part.r_id)
+        end
+        [candidates, final_ref&.r_id]
+      end
 
       # The document's comments collection, migrating legacy Array
       # storage (assigned by earlier builder versions) into a
