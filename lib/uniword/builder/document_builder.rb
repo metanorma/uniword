@@ -219,15 +219,37 @@ module Uniword
       # @param type [String] Section break type ('nextPage', 'continuous', 'evenPage', 'oddPage')
       # @yield [SectionBuilder] Builder for section configuration
       # @return [SectionBuilder] The section builder
-      def section(type: "nextPage", &block)
-        sec = SectionBuilder.new
+      def section(type: "nextPage")
+        body = @model.body
+        existing = body.section_properties
+        sec = SectionBuilder.new(document: existing ? nil : @model)
         sec.type = type
-        block.call(sec) if block_given?
-        @model.body.section_properties ||= sec.build
-        # Register section-level headers/footers so their sectPr
-        # references resolve to real parts at save time.
-        sec.header_models.each { |t, hf| (@model.headers ||= {})[t] = hf }
-        sec.footer_models.each { |t, hf| (@model.footers ||= {})[t] = hf }
+        yield sec if block_given?
+        if existing
+          # Repeated calls keep the first section properties.
+          sec.header_models.each { |t, hf| @model.headers[t] = hf }
+          sec.footer_models.each { |t, hf| @model.footers[t] = hf }
+        else
+          body.section_properties = sec.build
+        end
+        sec
+      end
+
+      # End the current section with a paragraph carrying its properties.
+      # Use #section to configure the final section.
+      #
+      # @param type [String] Section start type
+      # @yield [SectionBuilder] Builder for the section that ends here
+      # @return [SectionBuilder] The section builder
+      def section_break(type: "nextPage")
+        sec = SectionBuilder.new(document: @model)
+        sec.type = type
+        yield sec if block_given?
+        self << Wordprocessingml::Paragraph.new(
+          properties: Wordprocessingml::ParagraphProperties.new(
+            section_properties: sec.build,
+          ),
+        )
         sec
       end
 

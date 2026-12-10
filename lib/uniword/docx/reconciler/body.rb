@@ -103,27 +103,44 @@ module Uniword
           parts = doc.header_footer_parts
           return if parts.nil? || parts.empty?
 
-          rels = package.document_rels
-          return unless rels
+          return unless package.document_rels
 
-          wired = false
+          references = section_references_by_id(doc.body)
           parts.each do |part|
             next if part.loaded? || part.target.nil?
 
+            existing = references[[part.kind, part.r_id]]
             r_id = allocator.alloc_rid(target: part.target,
                                        type: part.rel_type)
             part.r_id = r_id
-            wire_sect_pr_reference(doc, part.kind, part.type, r_id) if part.type
-            wired = true
+            if existing
+              existing.each do |section, ref|
+                next if ref.r_id == r_id
+
+                ref.r_id = r_id
+                section.element_order = nil
+              end
+            elsif part.type
+              wire_sect_pr_reference(doc, part.kind, part.type, r_id)
+            end
           end
+        end
 
-          return unless wired
+        def section_references_by_id(body)
+          sections = body.paragraphs.filter_map do |paragraph|
+            paragraph.properties&.section_properties
+          end
+          sections << body.section_properties if body.section_properties
+          sections.each_with_object({}) do |section, references|
+            { header: section.header_references,
+              footer: section.footer_references }.each do |kind, refs|
+              refs.each do |ref|
+                next unless ref.r_id
 
-          # Clear element_order so header/footer references serialize correctly.
-          # Ordered mode only outputs elements in element_order; the template's
-          # order may not include newly-added references.
-          sect_pr = doc.body.section_properties
-          sect_pr.element_order = nil if sect_pr&.element_order
+                (references[[kind, ref.r_id]] ||= []) << [section, ref]
+              end
+            end
+          end
         end
 
         def wire_sect_pr_reference(doc, kind, type, r_id)
@@ -138,6 +155,8 @@ module Uniword
 
           existing = refs.find { |r| r.type == type }
           if existing
+            return if existing.r_id == r_id
+
             existing.r_id = r_id
           else
             ref_class = if kind == :header
@@ -147,6 +166,7 @@ module Uniword
                         end
             refs << ref_class.new(type: type, r_id: r_id)
           end
+          sect_pr.element_order = nil
         end
 
         def reconcile_document_body

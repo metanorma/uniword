@@ -336,7 +336,7 @@ RSpec.describe "Scenario: Document with section breaks" do
     doc.heading("Section 2", level: 1)
     doc.paragraph { |p| p << "Content in section 2" }
 
-    expect(doc.model.body.section_properties.type).to eq("nextPage")
+    expect(doc.model.body.section_properties.type.value).to eq("nextPage")
 
     path = "/tmp/scenario_sections.docx"
     doc.save(path)
@@ -463,7 +463,7 @@ RSpec.describe "Scenario: Complete document (all features)" do
     expect(doc.model.footnotes.footnote_entries.size).to eq(1)
     expect(doc.model.endnotes.endnote_entries.size).to eq(1)
     expect(doc.model.body.tables.size).to eq(1)
-    expect(doc.model.body.section_properties.type).to eq("nextPage")
+    expect(doc.model.body.section_properties.type.value).to eq("nextPage")
 
     # Save and verify it's a valid DOCX
     path = "/tmp/scenario_complete.docx"
