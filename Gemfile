@@ -30,23 +30,6 @@ gem "moxml", "~> 0.6.0"
 # between math formats (OMML <-> LaTeX/MathML/AsciiMath).
 gem "plurimath", "~> 0.11"
 
-# lutaml-model 0.8.138-0.8.147 emit render_default: false booleans; fixed in
-# 0.8.148 (lutaml-model#1057). 0.8.138+ also runs custom-initialize classes
-# through the constructor during XML parsing, costing +50% hydration CPU on
-# the uniword corpus (lutaml-model#1059).
-#
-# 0.8.165-0.8.171 fix the native emission lane regressions (#1126, #1136,
-# #1140) and settle the render_default contract (6fd1c0fc). 0.8.170 carries
-# lutaml-model#1144 (constructed lane spells attribute-qualified namespaces
-# prefixed, closing #1124). 0.8.171+ prefers the yeptris YAML engine when
-# present (lutaml-model#1149). 0.8.175 makes leptris the default XML
-# adapter; the open #1163 (element_order nil on parse) and #1164 (built
-# mixed_content drops consecutive text) do not manifest on uniword shapes -
-# full corpus green on 0.8.175 (3,897 examples, 0 failures). 0.8.176
-# carries #1168: PlanCompiler refuses the broken element+map_all_content
-# plan, healing the silent nil hydration via the interpretive lane
-# (corpus green on 0.8.176, 3,631 examples, 0 failures).
-gem "lutaml-model", "~> 0.8.176"
 
 # leptris 1.9.386-1.9.390 reject r:embed on a:blip; fixed in 1.9.391 (leptris-ruby#569).
 gem "leptris", "~> 1.9.429"
