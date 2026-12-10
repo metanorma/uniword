@@ -129,7 +129,7 @@ module Uniword
           end
           if rowspan && rowspan.to_i > 1
             cell.properties.v_merge =
-              Uniword::Wordprocessingml::ValInt.new(value: 1) # restart
+              Uniword::Wordprocessingml::VMerge.new(value: "restart")
           end
         end
 
@@ -450,7 +450,7 @@ module Uniword
       def self.create_vmerge_continuation_cell
         cell = Uniword::Wordprocessingml::TableCell.new
         cell.properties = Uniword::Wordprocessingml::TableCellProperties.new
-        cell.properties.v_merge = Uniword::Wordprocessingml::ValInt.new
+        cell.properties.v_merge = Uniword::Wordprocessingml::VMerge.new
         cell.paragraphs << Uniword::Wordprocessingml::Paragraph.new
         cell
       end

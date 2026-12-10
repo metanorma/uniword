@@ -50,7 +50,7 @@ RSpec.describe Uniword::Transformation::HtmlElementBuilder do
       # Row 0: start cell with vMerge restart + normal cell
       row0 = table.rows[0]
       expect(row0.cells.size).to eq(2)
-      expect(row0.cells[0].properties.v_merge.value).to eq(1) # restart
+      expect(row0.cells[0].properties.v_merge.value).to eq("restart") # restart
       expect(row0.cells[1].properties&.v_merge).to be_nil
 
       # Row 1: continuation cell + normal cell
@@ -71,7 +71,7 @@ RSpec.describe Uniword::Transformation::HtmlElementBuilder do
       table = described_class.build_table(html)
       cell = table.rows[0].cells[0]
       expect(cell.properties.grid_span.value).to eq(2)
-      expect(cell.properties.v_merge.value).to eq(1) # restart
+      expect(cell.properties.v_merge.value).to eq("restart") # restart
 
       # Row 1 should have 2 continuation cells + 1 normal
       row1 = table.rows[1]
@@ -102,7 +102,9 @@ RSpec.describe Uniword::Transformation::HtmlElementBuilder do
     it "sets vMerge restart for rowspan" do
       html = first_element("<td rowspan='3'>Tall</td>", context_tag: :tr)
       cell = described_class.build_cell(html)
-      expect(cell.properties.v_merge.value).to eq(1)
+      expect(cell.properties.v_merge.value).to eq("restart")
+      expect(cell.to_xml).to include('<w:vMerge w:val="restart"')
+      expect(cell.to_xml).not_to include('w:val="1"')
     end
 
     it "creates paragraph from cell text content" do
@@ -339,7 +341,7 @@ RSpec.describe Uniword::Transformation::HtmlElementBuilder do
       row0 = table.rows[0]
       expect(row0.cells.size).to eq(2)
       expect(row0.cells[0].header).to be(true)
-      expect(row0.cells[0].properties.v_merge.value).to eq(1) # restart
+      expect(row0.cells[0].properties.v_merge.value).to eq("restart") # restart
       expect(row0.cells[1].header).to be(true)
       expect(row0.cells[1].properties.grid_span.value).to eq(4)
 
