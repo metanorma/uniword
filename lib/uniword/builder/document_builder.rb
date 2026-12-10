@@ -224,7 +224,8 @@ module Uniword
       def section(type: "nextPage")
         body = @model.body
         existing = body.section_properties
-        sec = SectionBuilder.new(document: existing ? nil : @model)
+        sec = SectionBuilder.new(document: existing ? nil : @model,
+                                 final: true)
         sec.type = type
         yield sec if block_given?
         if existing

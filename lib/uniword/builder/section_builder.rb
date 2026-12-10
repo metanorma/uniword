@@ -21,9 +21,14 @@ module Uniword
         Wordprocessingml::SectionProperties
       end
 
-      def initialize(model = nil, document: nil)
+      # @param document [DocumentRoot, nil] registers header/footer
+      #   parts in this document when given
+      # @param final [Boolean] true for the document's final section,
+      #   which takes over document-level headers/footers of a type
+      def initialize(model = nil, document: nil, final: false)
         super(model)
         @document = document
+        @final = final
         ensure_section_defaults
       end
 
@@ -118,18 +123,34 @@ module Uniword
         existing = parts.find do |part|
           ref && part.kind == kind && !part.loaded? && part.r_id == ref.r_id
         end
+        existing ||= pending_final_part(parts, kind, type)
         if existing
           existing.content = content
-          return existing.r_id
+          return existing.r_id ||= alloc_part_rid(kind, existing.target)
         end
 
         target = parts.next_target(kind)
-        rel_type = Ooxml::PartRegistry.find_by_key(kind).rel_type
-        r_id = @document.allocator.alloc_rid(target: target, type: rel_type)
+        r_id = alloc_part_rid(kind, target)
         parts << Docx::HeaderFooterPart.new(kind: kind, type: type,
                                             content: content, target: target,
                                             r_id: r_id)
         r_id
+      end
+
+      # A part added by DocumentBuilder#header/#footer for the final
+      # section; it has no relationship until a section claims it.
+      def pending_final_part(parts, kind, type)
+        return unless @final
+
+        parts.find do |part|
+          part.kind == kind && part.type == type && !part.loaded? &&
+            part.r_id.nil?
+        end
+      end
+
+      def alloc_part_rid(kind, target)
+        rel_type = Ooxml::PartRegistry.find_by_key(kind).rel_type
+        @document.allocator.alloc_rid(target: target, type: rel_type)
       end
 
       def enable_even_headers

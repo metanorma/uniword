@@ -151,6 +151,32 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#section_break" do
   end
 end
 
+RSpec.describe Uniword::Builder::DocumentBuilder, "#header then #section" do
+  it "replaces the document header and footer with the final section ones" do
+    doc = described_class.new
+    doc.header { |h| h << "Doc header" }
+    doc.footer { |f| f << "Doc footer" }
+    doc.paragraph("Body")
+    doc.section do |section|
+      section.header { |h| h << "Section header" }
+      section.footer { |f| f << "Section footer" }
+    end
+
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "replaced.docx")
+      doc.save(path)
+      loaded = Uniword.load(path)
+      section = loaded.body.section_properties
+      referenced = (section.header_references + section.footer_references).map(&:r_id)
+      parts = loaded.header_footer_parts
+
+      expect(parts.map(&:r_id)).to match_array(referenced)
+      expect(parts.map { |part| part.paragraphs.first.text })
+        .to contain_exactly("Section header", "Section footer")
+    end
+  end
+end
+
 RSpec.describe Uniword::Builder::DocumentBuilder, "#section" do
   let(:doc) { described_class.new }
 
