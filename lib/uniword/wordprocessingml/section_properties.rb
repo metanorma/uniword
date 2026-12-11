@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require "lutaml/model"
+require_relative "section_type" # Needed by the type attribute declaration.
 
 module Uniword
   module Wordprocessingml
     # Section properties for page layout
     #
     # Generated from OOXML schema: wordprocessingml.yml
+    # Hand-maintained: section type is the w:type child element (SectionType), not w:val on sectPr.
     # Element: <w:sectPr>
     class SectionProperties < Lutaml::Model::Serializable
       attribute :page_size, PageSize
@@ -16,7 +18,7 @@ module Uniword
                                                      initialize_empty: true
       attribute :footer_references, FooterReference, collection: true,
                                                      initialize_empty: true
-      attribute :type, :string
+      attribute :type, SectionType
       attribute :page_numbering, PageNumbering
       attribute :doc_grid, DocGrid
       attribute :footnote_pr, FootnotePr
@@ -51,9 +53,9 @@ module Uniword
         map_element "headerReference", to: :header_references, render_nil: false
         map_element "footerReference", to: :footer_references, render_nil: false
         map_element "footnotePr", to: :footnote_pr, render_nil: false
+        map_element "type", to: :type, render_nil: false
         map_element "pgSz", to: :page_size, render_nil: false
         map_element "pgMar", to: :page_margins, render_nil: false
-        map_attribute "val", to: :type
         map_element "pgNumType", to: :page_numbering, render_nil: false
         map_element "cols", to: :columns, render_nil: false
         map_element "titlePg", to: :title_pg, render_nil: false

@@ -21,13 +21,20 @@ module Uniword
         Wordprocessingml::SectionProperties
       end
 
-      def initialize(model = nil)
-        super
+      # @param document [DocumentRoot, nil] registers header/footer
+      #   parts in this document when given
+      # @param final [Boolean] true for the document's final section,
+      #   which takes over document-level headers/footers of a type
+      def initialize(model = nil, document: nil, final: false)
+        super(model)
+        @document = document
+        @final = final
         ensure_section_defaults
       end
 
       def type=(value)
-        @model.type = value
+        @model.type = value && Wordprocessingml::SectionType.new(value: value)
+        @model.element_order = nil
         self
       end
 
@@ -69,27 +76,11 @@ module Uniword
       end
 
       def header(type: "default", &block)
-        hf = HeaderFooterBuilder.new(:header, type: type)
-        block&.call(hf)
-        ref = Wordprocessingml::HeaderReference.new(
-          type: type, r_id: "rIdHdr#{type}",
-        )
-        @model.header_references << ref
-        @header_builders ||= {}
-        @header_builders[type] = hf
-        hf
+        add_header_footer(:header, type.to_s, Wordprocessingml::HeaderReference, &block)
       end
 
       def footer(type: "default", &block)
-        hf = HeaderFooterBuilder.new(:footer, type: type)
-        block&.call(hf)
-        ref = Wordprocessingml::FooterReference.new(
-          type: type, r_id: "rIdFtr#{type}",
-        )
-        @model.footer_references << ref
-        @footer_builders ||= {}
-        @footer_builders[type] = hf
-        hf
+        add_header_footer(:footer, type.to_s, Wordprocessingml::FooterReference, &block)
       end
 
       # Built header content models keyed by type.
@@ -103,6 +94,69 @@ module Uniword
       end
 
       private
+
+      def add_header_footer(kind, type, ref_class)
+        allocator = @document&.allocator
+        builder = HeaderFooterBuilder.new(kind, type: type, allocator: allocator)
+        yield builder if block_given?
+
+        refs = @model.public_send("#{kind}_references")
+        ref = refs.find { |item| item.type == type }
+        r_id = if @document
+                 register_part(kind, type, builder.build, ref)
+               else
+                 prefix = kind == :header ? "Hdr" : "Ftr"
+                 "rId#{prefix}#{type}"
+               end
+        refs.delete(ref) if ref
+        refs << ref_class.new(type: type, r_id: r_id)
+        @model.element_order = nil
+        @model.title_pg ||= Wordprocessingml::TitlePg.new if type == "first"
+        enable_even_headers if @document && type == "even"
+        (@header_builders ||= {})[type] = builder if kind == :header
+        (@footer_builders ||= {})[type] = builder if kind == :footer
+        builder
+      end
+
+      def register_part(kind, type, content, ref)
+        parts = @document.header_footer_parts
+        existing = parts.find do |part|
+          ref && part.kind == kind && !part.loaded? && part.r_id == ref.r_id
+        end
+        existing ||= pending_final_part(parts, kind, type)
+        if existing
+          existing.content = content
+          return existing.r_id ||= alloc_part_rid(kind, existing.target)
+        end
+
+        target = parts.next_target(kind)
+        r_id = alloc_part_rid(kind, target)
+        parts << Docx::HeaderFooterPart.new(kind: kind, type: type,
+                                            content: content, target: target,
+                                            r_id: r_id)
+        r_id
+      end
+
+      # A part added by DocumentBuilder#header/#footer for the final
+      # section; it has no relationship until a section claims it.
+      def pending_final_part(parts, kind, type)
+        return unless @final
+
+        parts.find do |part|
+          part.kind == kind && part.type == type && !part.loaded? &&
+            part.r_id.nil?
+        end
+      end
+
+      def alloc_part_rid(kind, target)
+        rel_type = Ooxml::PartRegistry.find_by_key(kind).rel_type
+        @document.allocator.alloc_rid(target: target, type: rel_type)
+      end
+
+      def enable_even_headers
+        settings = @document.settings ||= Wordprocessingml::Settings.new
+        settings.even_and_odd_headers ||= Wordprocessingml::EvenAndOddHeaders.new
+      end
 
       def ensure_section_defaults
         page_size

@@ -218,7 +218,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#section with type" do
       s.margins(top: 720)
     end
 
-    expect(doc.model.body.section_properties.type).to eq("continuous")
+    expect(doc.model.body.section_properties.type.value).to eq("continuous")
   end
 
   it "sets page numbering on section" do

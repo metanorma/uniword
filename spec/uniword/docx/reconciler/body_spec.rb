@@ -94,5 +94,37 @@ RSpec.describe Uniword::Docx::Reconciler do
       header = package.document.headers["default"]
       expect(header.paragraphs.first.runs.size).to eq(1)
     end
+
+    it "keeps each section's default header and footer references" do
+      builder = Uniword::Builder::DocumentBuilder.new
+      first = builder.section_break do |section|
+        section.header { |header| header << "First header" }
+        section.footer { |footer| footer << "First footer" }
+      end.build
+      last = builder.section do |section|
+        section.header { |header| header << "Last header" }
+        section.footer { |footer| footer << "Last footer" }
+      end.build
+      refs_by_id = [first, last].flat_map do |section|
+        section.header_references + section.footer_references
+      end.to_h { |ref| [ref.r_id, ref] }
+      builder.model.header_footer_parts.each_with_index do |part, index|
+        ref = refs_by_id.fetch(part.r_id)
+        part.r_id = ref.r_id = "pending#{index}"
+      end
+      package = Uniword::Docx::Package.new
+      package.document = builder.model
+      package.document_rels = Uniword::Docx::Package.minimal_document_rels
+
+      described_class.new(package).reconcile
+
+      targets = package.document_rels.relationships.to_h { |rel| [rel.id, rel.target] }
+      actual = [first, last].map do |section|
+        (section.header_references + section.footer_references).map do |ref|
+          targets.fetch(ref.r_id)
+        end
+      end
+      expect(actual).to eq([%w[header1.xml footer1.xml], %w[header2.xml footer2.xml]])
+    end
   end
 end
