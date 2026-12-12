@@ -46,10 +46,18 @@ RSpec.describe Uniword::Ooxml::AppProperties do
 
       expected = <<~XML
         <app:Properties xmlns:app="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
-          <app:Application>Uniword</app:Application>
-          <app:Company>Test Company</app:Company>
+          <app:Template>Normal.dotm</app:Template>
+          <app:TotalTime>0</app:TotalTime>
           <app:Pages>5</app:Pages>
           <app:Words>500</app:Words>
+          <app:Application>Uniword</app:Application>
+          <app:DocSecurity>0</app:DocSecurity>
+          <app:ScaleCrop>false</app:ScaleCrop>
+          <app:Company>Test Company</app:Company>
+          <app:LinksUpToDate>false</app:LinksUpToDate>
+          <app:SharedDoc>false</app:SharedDoc>
+          <app:HyperlinksChanged>false</app:HyperlinksChanged>
+          <app:AppVersion>16.0000</app:AppVersion>
         </app:Properties>
       XML
 
@@ -68,9 +76,15 @@ RSpec.describe Uniword::Ooxml::AppProperties do
       expected = <<~XML
         <app:Properties xmlns:app="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
           <app:Template>Normal.dotm</app:Template>
-          <app:Application>Uniword</app:Application>
-          <app:Company/>
           <app:TotalTime>0</app:TotalTime>
+          <app:Application>Uniword</app:Application>
+          <app:DocSecurity>0</app:DocSecurity>
+          <app:ScaleCrop>false</app:ScaleCrop>
+          <app:Company/>
+          <app:LinksUpToDate>false</app:LinksUpToDate>
+          <app:SharedDoc>false</app:SharedDoc>
+          <app:HyperlinksChanged>false</app:HyperlinksChanged>
+          <app:AppVersion>16.0000</app:AppVersion>
         </app:Properties>
       XML
 
@@ -91,13 +105,22 @@ RSpec.describe Uniword::Ooxml::AppProperties do
 
       expected = <<~XML
         <app:Properties xmlns:app="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+          <app:Template>Normal.dotm</app:Template>
+          <app:TotalTime>0</app:TotalTime>
           <app:Pages>100</app:Pages>
           <app:Words>10000</app:Words>
           <app:Characters>50000</app:Characters>
+          <app:Application>Uniword</app:Application>
+          <app:DocSecurity>0</app:DocSecurity>
           <app:Lines>2000</app:Lines>
           <app:Paragraphs>500</app:Paragraphs>
+          <app:ScaleCrop>false</app:ScaleCrop>
           <app:Company/>
+          <app:LinksUpToDate>false</app:LinksUpToDate>
           <app:CharactersWithSpaces>60000</app:CharactersWithSpaces>
+          <app:SharedDoc>false</app:SharedDoc>
+          <app:HyperlinksChanged>false</app:HyperlinksChanged>
+          <app:AppVersion>16.0000</app:AppVersion>
         </app:Properties>
       XML
 

@@ -2,7 +2,7 @@
 
 source "https://rubygems.org"
 
-gemspec
+gemspec path: "."
 
 # Standard library gems that will be removed from default in Ruby 4.0
 gem "benchmark"
