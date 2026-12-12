@@ -38,7 +38,10 @@ RSpec.describe Uniword::TocCLI do
       end.to output(/TOC inserted with 2 entries/).to_stdout
 
       xml = settings_xml(output_path)
-      expect(xml).to include("<w:updateFields/>")
+      # ST_OnOff true serializes in the attribute-qualified form pinned
+      # uniword-wide (w:val="1"); the bare element and w:val="1" are
+      # equivalent spellings for Word.
+      expect(xml).to match(%r{<w:updateFields(?: w:val="1")?/>})
     end
 
     it "omits w:updateFields with --no-update-fields" do
