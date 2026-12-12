@@ -42,9 +42,9 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.0.0"
 
   # Core dependencies
-  spec.add_dependency "leptris", "~> 1.9.429" # XSD engine floor: 1.9.386-1.9.390 reject a:blip r:embed; fixed in 1.9.391
+  spec.add_dependency "leptris", "~> 1.9.468" # XSD engine floor: 1.9.386-1.9.390 reject a:blip r:embed; fixed in 1.9.391
   spec.add_dependency "logger" # stdlib gem, extracted in Ruby 4.0
-  spec.add_dependency "lutaml", "~> 0.12.0" # floor at the current line; 0.8.138-0.8.147 emitted render_default: false booleans (fixed in 0.8.148)
+  spec.add_dependency "lutaml", "~> 0.12.5" # floor at the current line (the 0.12 merged-gem line; 0.8.138-0.8.147 lutaml-model emitted render_default: false booleans)
   spec.add_dependency "omml", "~> 0.2.11"
   spec.add_dependency "rainbow", "~> 3.1"
   spec.add_dependency "rubyzip", "~> 3.7"
