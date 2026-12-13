@@ -9,6 +9,15 @@ module Uniword
     #
     # @api private
     class MhtmlElementRenderer
+      # In-text note references and note-body number markers
+      # (<w:footnoteRef/> / <w:endnoteRef/>) share the same Word HTML
+      # special-character span per note kind, so the note body keeps its
+      # number placeholder in MHTML output.
+      FOOTNOTE_REFERENCE_HTML =
+        %(<span class="MsoFootnoteReference"><span style="mso-special-character:footnote"></span></span>)
+      ENDNOTE_REFERENCE_HTML =
+        %(<span class="MsoEndnoteReference"><span style="mso-special-character:endnote"></span></span>)
+
       def initialize(relationships = nil, image_parts = nil)
         @relationships = relationships
         @image_parts = image_parts
@@ -46,115 +55,58 @@ module Uniword
       def heading_tag_for_style(style)
         return "p" unless style
 
-        style_value = style.is_a?(String) ? style : style.to_s
-
-        case style_value
-        when "Heading1", "Heading2", "Heading3",
-             "Heading4", "Heading5", "Heading6"
-          "h#{style_value[-1].to_i}"
-        when "Title", "Title2"
-          "h1"
-        when "Subtitle"
-          "h2"
-        # h1-level ISO/IEC document styles
-        when "ANNEX", "ForewordTitle", "IntroTitle", "section3"
-          "h1"
-        else
-          "p"
-        end
+        HEADING_TAG_BY_STYLE.fetch(style_value_of(style), "p")
       end
+
+      # Map heading/ISO h1-level document styles to their heading tags
+      HEADING_TAG_BY_STYLE = {
+        "Heading1" => "h1", "Heading2" => "h2", "Heading3" => "h3",
+        "Heading4" => "h4", "Heading5" => "h5", "Heading6" => "h6",
+        "Title" => "h1", "Title2" => "h1", "Subtitle" => "h2",
+        "ANNEX" => "h1", "ForewordTitle" => "h1", "IntroTitle" => "h1",
+        "section3" => "h1"
+      }.freeze
 
       # Convert OOXML Run to HTML
       def run_to_html(run)
-        # Handle breaks and drawings first (these never get style wrapping)
-        # (parsed runs hold [] for absent collections, so check emptiness)
-        return break_to_html(run.break) if Array(run.break).any?
-        if run.drawings && !run.drawings.empty?
-          return drawing_to_html(run.drawings.first)
-        end
+        special = special_run_html(run)
+        return special if special
 
-        # Handle footnote/endnote references (rendered as special markers)
-        return footnote_reference_to_html(run) if run.footnote_reference
-        return endnote_reference_to_html(run) if run.endnote_reference
-        return footnote_ref_to_html(run) if run.footnote_ref
-        return endnote_ref_to_html(run) if run.endnote_ref
+        content = renderable_content(run, render_run_content(run))
+        return "" unless content
 
-        # Render content based on run type
-        content = render_run_content(run)
-
-        # Skip truly empty runs without formatting
-        if content.nil? || content.empty?
-          props = run.properties
-          # Emit formatting tags for empty runs with bold/italic formatting
-          if props && (props.bold || props.italic)
-            content = ""
-          else
-            return ""
-          end
-        end
-
-        # Apply character-level formatting (bold, italic, underline)
-        # and style class wrapping
-        props = run.properties
-        if props
-          unless run.field_char || run.tab
-            content = apply_run_formatting(content,
-                                           props)
-          end
-          if props.style&.value
-            style_id = props.style.value.downcase
-            # Skip wrapping for internal OOXML styles that shouldn't produce
-            # visible HTML class wrappers
-            is_internal_style = %w[stem hyperlink].include?(style_id)
-            is_stem_spacer = (style_id == "stem") &&
-              run.text_string.strip.empty?
-            unless is_internal_style || is_stem_spacer
-              style_val = run_style_to_class(props.style.value)
-              content = %(<span class="#{style_val}">#{content}</span>)
-            end
-          end
-        end
-
-        content
+        apply_run_formatters(content, run)
       end
 
       # Render the core content of a run based on its type
       def render_run_content(run)
-        if run.field_char
-          field_char_to_html(run)
-        elsif run.instr_text
-          instr_text_to_html(run)
-        elsif run.tab
-          tab_to_html(run)
-        else
-          text = run.text_string
-          return "" if text.empty?
+        return field_char_to_html(run) if run.field_char
+        return instr_text_to_html(run) if run.instr_text
+        return tab_to_html(run) if run.tab
 
-          escape_html(text)
-        end
+        escape_html(run.text_string)
       end
 
       # Convert OOXML FootnoteReference to HTML
       def footnote_reference_to_html(_run)
-        %(<span class="MsoFootnoteReference"><span style="mso-special-character:footnote"></span></span>)
+        FOOTNOTE_REFERENCE_HTML
       end
 
       # Convert OOXML EndnoteReference to HTML
       def endnote_reference_to_html(_run)
-        %(<span class="MsoEndnoteReference"><span style="mso-special-character:endnote"></span></span>)
+        ENDNOTE_REFERENCE_HTML
       end
 
       # Automatic number marker at the start of a note body
       # (<w:footnoteRef/> / <w:endnoteRef/>): rendered with the same
-      # special-character span as the in-text reference, so the note body
-      # keeps its number placeholder in MHTML output.
+      # special-character span as the in-text reference.
       def footnote_ref_to_html(_run)
-        %(<span class="MsoFootnoteReference"><span style="mso-special-character:footnote"></span></span>)
+        FOOTNOTE_REFERENCE_HTML
       end
 
       # Convert OOXML EndnoteRef to HTML
       def endnote_ref_to_html(_run)
-        %(<span class="MsoEndnoteReference"><span style="mso-special-character:endnote"></span></span>)
+        ENDNOTE_REFERENCE_HTML
       end
 
       # Convert OOXML Breaks to HTML, one <br> per Break element
@@ -196,42 +148,10 @@ module Uniword
 
       # Convert an OOXML Drawing to HTML <img> tag
       def drawing_to_html(drawing)
-        inline = drawing.inline
-        return "" unless inline
-
-        graphic_data = inline.graphic&.graphic_data
-        return "" unless graphic_data
-
-        pic = graphic_data.picture
-        return "" unless pic
-
-        embed_id = pic.blip_fill&.blip&.embed
-        return "" unless embed_id
-
-        # Resolve image target from image_parts
-        image_target = resolve_image_target(embed_id)
+        image_target = resolve_image_target(drawing_embed_id(drawing))
         return "" unless image_target
 
-        # Get dimensions from extent (EMU to px: 1px = 9525 EMU)
-        width_px = nil
-        height_px = nil
-        if inline.extent
-          width_px = (inline.extent.cx.to_i / 9525.0).round if inline.extent.cx
-          height_px = (inline.extent.cy.to_i / 9525.0).round if inline.extent.cy
-        end
-
-        style_attrs = []
-        style_attrs << "width:#{width_px}px" if width_px
-        style_attrs << "height:#{height_px}px" if height_px
-        style = style_attrs.empty? ? "" : " style='#{style_attrs.join(';')}'"
-
-        # No alt attribute at all when the drawing carries no description.
-        # An empty alt says "decorative", which is a claim about the image
-        # we have no grounds to make.
-        alt_text = drawing.alt_text
-        alt = alt_text ? %( alt="#{escape_xml(alt_text)}") : ""
-
-        %(<img src="#{image_target}"#{alt}#{style}>)
+        %(<img src="#{image_target}"#{drawing_img_attrs(drawing)}>)
       end
 
       # Resolve image target path from image_parts
@@ -244,27 +164,12 @@ module Uniword
       # Apply run formatting (text must already be HTML-escaped)
       # Uses HTML4 tags (<b>, <i>, <u>) for Word compatibility
       def apply_run_formatting(text, props)
-        result = text
-
-        # Bold/Italic: use <b>/<i> (HTML4) instead of <strong>/<em> (HTML5)
-        result = "<b>#{result}</b>" if props.bold && props.bold.value != false
-        result = "<i>#{result}</i>" if props.italic && props.italic.value != false
-        result = "<u>#{result}</u>" if props.underline&.value
-
-        result = %(<span style="color:#{props.color.value}">#{result}</span>) if props.color&.value
-
-        if props.size&.value
-          size_pt = props.size.value.to_f / 2
-          result = %(<span style="font-size:#{size_pt}pt">#{result}</span>)
-        end
-
-        if props.font.is_a?(Uniword::Properties::RunFonts) && props.font.ascii
-          result = %(<span style="font-family:'#{props.font.ascii}'">#{result}</span>)
-        elsif props.font.is_a?(String) && !props.font.empty?
-          result = %(<span style="font-family:'#{props.font}'">#{result}</span>)
-        end
-
-        result
+        result = wrap_bold(text, props)
+        result = wrap_italic(result, props)
+        result = wrap_underline(result, props)
+        result = wrap_color(result, props)
+        result = wrap_font_size(result, props)
+        wrap_font_family(result, props)
       end
 
       # Convert OOXML Hyperlink to HTML
@@ -325,19 +230,7 @@ module Uniword
         merge_map = build_vmerge_map(rows)
 
         rows_html = rows.each_with_index.map do |row, row_idx|
-          cells = row.cells || []
-          cells_html = cells.each_with_index.filter_map do |cell, col_idx|
-            # Skip vMerge continuation cells — they're absorbed by the start cell's rowspan
-            merge_state = merge_map[[row_idx, col_idx]]
-            next if merge_state == :continue
-
-            # Compute rowspan from merge map
-            rowspan = compute_rowspan(rows, row_idx, col_idx, merge_map)
-
-            table_cell_to_html(cell, rowspan: rowspan)
-          end.join
-
-          %(<tr>#{cells_html}</tr>)
+          table_row_to_html(row, row_idx, rows, merge_map)
         end.join("\n")
 
         <<~HTML
@@ -353,23 +246,10 @@ module Uniword
       # A cell with vMerge present whose cell-above also has vMerge is :continue.
       def build_vmerge_map(rows)
         merge_map = {}
-        prev_col_has_vmerge = {} # col_idx => true/false from previous row
+        above_has_vmerge = {}
 
         rows.each_with_index do |row, row_idx|
-          cells = row.cells || []
-          cells.each_with_index do |cell, col_idx|
-            has_vmerge = cell.properties&.v_merge ? true : false
-
-            if has_vmerge
-              merge_map[[row_idx, col_idx]] = if prev_col_has_vmerge[col_idx]
-                                                :continue
-                                              else
-                                                :start
-                                              end
-            end
-
-            prev_col_has_vmerge[col_idx] = has_vmerge
-          end
+          record_row_vmerge(row, row_idx, merge_map, above_has_vmerge)
         end
 
         merge_map
@@ -402,29 +282,12 @@ module Uniword
       def table_cell_to_html(cell, rowspan: nil)
         paragraphs = cell.paragraphs || []
         nested_tables = cell.tables || []
-        tag = cell.header ? "th" : "td"
+        attrs = cell_merge_attrs(cell, rowspan)
 
-        # Build merge attributes
-        attrs = []
-        if cell.properties&.grid_span&.value && cell.properties.grid_span.value.to_i > 1
-          attrs << "colspan=#{cell.properties.grid_span.value}"
-        end
-        attrs << "rowspan=#{rowspan}" if rowspan
-        attr_str = attrs.empty? ? "" : " #{attrs.join(' ')}"
-
-        if nested_tables.empty? && paragraphs.size == 1 &&
-            simple_cell_paragraph?(paragraphs.first)
-          # Simple cell: render text content directly (no <p> wrapping)
-          content = paragraph_content_to_html(paragraphs.first)
-          %(<#{tag}#{attr_str}>#{content}</#{tag}>)
+        if simple_cell?(paragraphs, nested_tables)
+          simple_cell_html(cell, paragraphs.first, attrs)
         else
-          content = table_cell_content_to_html(cell, paragraphs, nested_tables)
-
-          <<~HTML
-            <#{tag}#{attr_str}>
-            #{content}
-            </#{tag}>
-          HTML
+          complex_cell_html(cell, paragraphs, nested_tables, attrs)
         end
       end
 
@@ -436,34 +299,9 @@ module Uniword
       # appended, so no cell content is ever dropped.
       def table_cell_content_to_html(cell, paragraphs, nested_tables)
         order = Array(cell.element_order)
-        if order.empty?
-          paragraph_html = paragraphs.map { |para| paragraph_to_html(para) }
-          table_html = nested_tables.map { |tbl| table_to_html(tbl) }
-          return (paragraph_html + table_html).join("\n")
-        end
+        return unordered_cell_content(paragraphs, nested_tables) if order.empty?
 
-        para_idx = 0
-        table_idx = 0
-        ordered_html = order.filter_map do |entry|
-          next unless entry.element?
-
-          case entry.name
-          when "p"
-            para = paragraphs[para_idx]
-            para_idx += 1
-            paragraph_to_html(para) if para
-          when "tbl"
-            tbl = nested_tables[table_idx]
-            table_idx += 1
-            table_to_html(tbl) if tbl
-          end
-        end
-
-        leftover_html =
-          paragraphs[para_idx..].to_a.map { |para| paragraph_to_html(para) } +
-          nested_tables[table_idx..].to_a.map { |tbl| table_to_html(tbl) }
-
-        (ordered_html + leftover_html).join("\n")
+        ordered_cell_content(paragraphs, nested_tables, order)
       end
 
       # Check if a paragraph is simple enough to render without <p> wrapping
@@ -472,10 +310,7 @@ module Uniword
       # make it complex.
       def simple_cell_paragraph?(para)
         return true if para.runs.empty? && para.hyperlinks.empty?
-        # oMathPara is block-level and needs wrapping
-        return false if para.o_math_paras && !para.o_math_paras.empty?
-        # SDTs need wrapping
-        return false if para.sdts && !para.sdts.empty?
+        return false if block_level_paragraph?(para)
 
         true
       end
@@ -484,18 +319,13 @@ module Uniword
       def sdt_to_inline_html(sdt)
         return "" unless sdt.content
 
-        sdt_props = sdt.properties
-        sdt_content = sdt.content
-
-        text = extract_sdt_text(sdt_content)
-
-        sdt_attrs = build_sdt_attrs(sdt_props)
+        text = extract_sdt_text(sdt.content)
+        sdt_open = %(<w:sdt#{build_sdt_attrs(sdt.properties)}><w:sdtPr></w:sdtPr>)
 
         if text.empty?
-          %(<w:sdt#{sdt_attrs}><w:sdtPr></w:sdtPr></w:sdt>)
+          %(#{sdt_open}</w:sdt>)
         else
-          %(<w:sdt#{sdt_attrs}><w:sdtPr></w:sdtPr><w:sdtContent>) +
-            %(<span>#{escape_html(text)}</span></w:sdtContent></w:sdt>)
+          %(#{sdt_open}<w:sdtContent><span>#{escape_html(text)}</span></w:sdtContent></w:sdt>)
         end
       end
 
@@ -546,26 +376,317 @@ module Uniword
         "Normaali" => "MsoNormal",
       }.freeze
 
+      # element_order names rendered from their own paragraph collection
+      # (runs, the fourth inline kind, dispatch through the run renderer).
+      INLINE_PART_SOURCES = %w[hyperlink oMath oMathPara sdt].freeze
+
       # Map OOXML style to CSS class
       def style_to_css_class(style)
         return " class=MsoNormal" unless style
 
-        style_value = style.is_a?(String) ? style : style.to_s
+        value = style_value_of(style)
 
-        css_class = PARAGRAPH_STYLE_CLASS_MAP[style_value]
+        css_class = PARAGRAPH_STYLE_CLASS_MAP[value]
         return " class=#{css_class}" if css_class
 
-        # Direct mapping for known ISO paragraph styles
-        case style_value
-        when "Title", "Title2" then " class=MsoTitle"
-        when "Subtitle" then " class=MsoSubtitle"
-        else
-          # Use the OOXML style ID directly as CSS class name
-          " class=#{style_value}"
-        end
+        iso_style_css_class(value)
       end
 
       private
+
+      # Breaks, drawings and note markers render without any character
+      # formatting or style-class wrapping. (Parsed runs hold [] for
+      # absent collections, so check emptiness.)
+      def special_run_html(run)
+        return break_to_html(run.break) if Array(run.break).any?
+        return drawing_to_html(run.drawings.first) if run.drawings&.any?
+        return note_marker_html(run) if note_ref?(run)
+
+        nil
+      end
+
+      def note_ref?(run)
+        run.footnote_reference || run.endnote_reference ||
+          run.footnote_ref || run.endnote_ref
+      end
+
+      def note_marker_html(run)
+        if run.footnote_reference || run.footnote_ref
+          FOOTNOTE_REFERENCE_HTML
+        else
+          ENDNOTE_REFERENCE_HTML
+        end
+      end
+
+      # Empty runs render nothing at all unless they carry bold/italic
+      # formatting — those render as empty <b>/<i> markers.
+      def renderable_content(run, content)
+        return content unless content.nil? || content.empty?
+
+        empty_formatted_run?(run) ? "" : nil
+      end
+
+      def empty_formatted_run?(run)
+        props = run.properties
+        return false unless props
+
+        [props.bold, props.italic].any?
+      end
+
+      # Character-level formatting plus style class wrapping. Field chars
+      # and tabs get style classes but no formatting.
+      def apply_run_formatters(content, run)
+        props = run.properties
+        return content unless props
+
+        content = apply_run_formatting(content, props) unless run.field_char || run.tab
+
+        wrap_style_class(content, run, props)
+      end
+
+      def wrap_style_class(content, run, props)
+        style_value = props.style&.value
+        return content unless style_value
+
+        return content if internal_style_wrapper?(style_value.downcase, run)
+
+        %(<span class="#{run_style_to_class(style_value)}">#{content}</span>)
+      end
+
+      # Internal OOXML styles (stem, hyperlink) must not produce visible
+      # HTML class wrappers; neither do empty "stem" spacer runs.
+      def internal_style_wrapper?(style_id, run)
+        return true if %w[stem hyperlink].include?(style_id)
+        return true if style_id == "stem" && run.text_string.strip.empty?
+
+        false
+      end
+
+      # Bold/Italic: use <b>/<i> (HTML4) instead of <strong>/<em> (HTML5)
+      def wrap_bold(text, props)
+        return text unless props.bold && props.bold.value != false
+
+        "<b>#{text}</b>"
+      end
+
+      def wrap_italic(text, props)
+        return text unless props.italic && props.italic.value != false
+
+        "<i>#{text}</i>"
+      end
+
+      def wrap_underline(text, props)
+        return text unless props.underline&.value
+
+        "<u>#{text}</u>"
+      end
+
+      def wrap_color(text, props)
+        return text unless props.color&.value
+
+        %(<span style="color:#{props.color.value}">#{text}</span>)
+      end
+
+      def wrap_font_size(text, props)
+        return text unless props.size&.value
+
+        %(<span style="font-size:#{props.size.value.to_f / 2}pt">#{text}</span>)
+      end
+
+      def wrap_font_family(text, props)
+        font = run_font_name(props)
+        return text unless font
+
+        %(<span style="font-family:'#{font}'">#{text}</span>)
+      end
+
+      def run_font_name(props)
+        font = props.font
+        return font.ascii if font.is_a?(Uniword::Properties::RunFonts)
+        return font if font.is_a?(String) && !font.empty?
+
+        nil
+      end
+
+      # Follow inline → graphic → picture → blipFill → blip to the
+      # embedded image relationship id.
+      def drawing_embed_id(drawing)
+        inline = drawing.inline
+        return unless inline
+
+        picture_blip(inline)&.embed
+      end
+
+      def picture_blip(inline)
+        pic = inline.graphic&.graphic_data&.picture
+
+        pic&.blip_fill&.blip
+      end
+
+      # Image dimensions from the extent (EMU to px: 1px = 9525 EMU) and
+      # the alt text. No alt attribute at all when the drawing carries no
+      # description — an empty alt says "decorative", which is a claim
+      # about the image we have no grounds to make.
+      def drawing_img_attrs(drawing)
+        alt = drawing.alt_text ? %( alt="#{escape_xml(drawing.alt_text)}") : ""
+        "#{alt}#{image_size_style(drawing.inline&.extent)}"
+      end
+
+      def image_size_style(extent)
+        declarations = image_size_declarations(extent)
+        return "" if declarations.empty?
+
+        " style='#{declarations.join(';')}'"
+      end
+
+      def image_size_declarations(extent)
+        return [] unless extent
+
+        { "width" => extent.cx, "height" => extent.cy }.filter_map do |prop, emu|
+          "#{prop}:#{emu_to_px(emu)}px" if emu
+        end
+      end
+
+      def emu_to_px(emu)
+        (emu.to_i / 9525.0).round
+      end
+
+      # Render one <tr>; vMerge continuation cells are skipped — they are
+      # absorbed by the start cell's rowspan.
+      def table_row_to_html(row, row_idx, rows, merge_map)
+        cells_html = (row.cells || []).each_with_index.filter_map do |cell, col_idx|
+          next if merge_map[[row_idx, col_idx]] == :continue
+
+          rowspan = compute_rowspan(rows, row_idx, col_idx, merge_map)
+
+          table_cell_to_html(cell, rowspan: rowspan)
+        end.join
+
+        %(<tr>#{cells_html}</tr>)
+      end
+
+      def record_row_vmerge(row, row_idx, merge_map, above_has_vmerge)
+        (row.cells || []).each_with_index do |cell, col_idx|
+          state = vmerge_state(cell, above_has_vmerge[col_idx])
+          merge_map[[row_idx, col_idx]] = state if state
+          above_has_vmerge[col_idx] = cell_has_vmerge?(cell)
+        end
+      end
+
+      def vmerge_state(cell, above_has_vmerge)
+        return unless cell_has_vmerge?(cell)
+
+        above_has_vmerge ? :continue : :start
+      end
+
+      def cell_has_vmerge?(cell)
+        !cell.properties&.v_merge.nil?
+      end
+
+      # Merge attributes: colspan from gridSpan, rowspan from vMerge start.
+      def cell_merge_attrs(cell, rowspan)
+        attrs = grid_span_attr(cell) + rowspan_attr(rowspan)
+
+        attrs.empty? ? "" : " #{attrs.join(' ')}"
+      end
+
+      def grid_span_attr(cell)
+        span = cell.properties&.grid_span&.value
+        return [] unless span && span.to_i > 1
+
+        ["colspan=#{span}"]
+      end
+
+      def rowspan_attr(rowspan)
+        rowspan ? ["rowspan=#{rowspan}"] : []
+      end
+
+      def cell_tag(cell)
+        cell.header ? "th" : "td"
+      end
+
+      # Simple cell: render text content directly (no <p> wrapping)
+      def simple_cell?(paragraphs, nested_tables)
+        nested_tables.empty? && paragraphs.size == 1 &&
+          simple_cell_paragraph?(paragraphs.first)
+      end
+
+      def simple_cell_html(cell, paragraph, attrs)
+        tag = cell_tag(cell)
+        content = paragraph_content_to_html(paragraph)
+
+        %(<#{tag}#{attrs}>#{content}</#{tag}>)
+      end
+
+      def complex_cell_html(cell, paragraphs, nested_tables, attrs)
+        tag = cell_tag(cell)
+        content = table_cell_content_to_html(cell, paragraphs, nested_tables)
+
+        <<~HTML
+          <#{tag}#{attrs}>
+          #{content}
+          </#{tag}>
+        HTML
+      end
+
+      def unordered_cell_content(paragraphs, nested_tables)
+        paragraph_htmls = paragraphs.map { |para| paragraph_to_html(para) }
+        table_htmls = nested_tables.map { |tbl| table_to_html(tbl) }
+
+        (paragraph_htmls + table_htmls).join("\n")
+      end
+
+      def ordered_cell_content(paragraphs, nested_tables, order)
+        indexes = Hash.new(0)
+
+        ordered = order.filter_map do |entry|
+          ordered_cell_part(entry, paragraphs, nested_tables, indexes) if entry.element?
+        end
+
+        (ordered + leftover_cell_parts(paragraphs, nested_tables, indexes)).join("\n")
+      end
+
+      def ordered_cell_part(entry, paragraphs, nested_tables, indexes)
+        case entry.name
+        when "p"
+          render_indexed(paragraphs, indexes, "p") { |para| paragraph_to_html(para) }
+        when "tbl"
+          render_indexed(nested_tables, indexes, "tbl") { |tbl| table_to_html(tbl) }
+        end
+      end
+
+      def render_indexed(collection, indexes, key)
+        item = collection[indexes[key]]
+        indexes[key] += 1
+
+        yield(item) if item
+      end
+
+      def leftover_cell_parts(paragraphs, nested_tables, indexes)
+        para_htmls = paragraphs.drop(indexes["p"]).map { |para| paragraph_to_html(para) }
+        table_htmls = nested_tables.drop(indexes["tbl"]).map { |tbl| table_to_html(tbl) }
+
+        para_htmls + table_htmls
+      end
+
+      # oMathPara and SDTs are block-level and need <p> wrapping.
+      def block_level_paragraph?(para)
+        para.o_math_paras&.any? || para.sdts&.any?
+      end
+
+      # Direct mapping for known ISO paragraph styles; other OOXML style
+      # IDs are used directly as CSS class names.
+      def iso_style_css_class(value)
+        case value
+        when "Title", "Title2" then " class=MsoTitle"
+        when "Subtitle" then " class=MsoSubtitle"
+        else " class=#{value}"
+        end
+      end
+
+      def style_value_of(style)
+        style.is_a?(String) ? style : style.to_s
+      end
 
       # Render paragraph content (runs, hyperlinks, SDTs, oMath) in the
       # document order captured by `paragraph.element_order`.
@@ -579,63 +700,72 @@ module Uniword
         order = paragraph.element_order
         return paragraph_content_to_html_legacy(paragraph) if order.nil? || order.empty?
 
-        run_idx = 0
-        hl_idx = 0
-        omath_idx = 0
-        omp_idx = 0
-        sdt_idx = 0
+        indexes = Hash.new(0)
 
-        parts = []
-        order.each do |entry|
-          next unless entry.element?
-
-          case entry.name
-          when "r"
-            collect_run_at(paragraph, run_idx, parts)
-            run_idx += 1
-          when "hyperlink"
-            hl = paragraph.hyperlinks[hl_idx]
-            parts << hyperlink_to_html(hl) if hl
-            hl_idx += 1
-          when "oMath"
-            om = paragraph.o_maths[omath_idx]
-            parts << omath_to_html(om) if om
-            omath_idx += 1
-          when "oMathPara"
-            omp = paragraph.o_math_paras[omp_idx]
-            parts << omath_to_html(omp) if omp
-            omp_idx += 1
-          when "sdt"
-            sdt = paragraph.sdts[sdt_idx]
-            parts << sdt_to_inline_html(sdt) if sdt
-            sdt_idx += 1
-          end
+        parts = order.filter_map do |entry|
+          ordered_paragraph_part(paragraph, entry.name, indexes) if entry.element?
         end
 
-        # Defensive: emit any math/SDTs not represented in element_order.
-        paragraph.o_math_paras.each_with_index do |omp, i|
-          next if i < omp_idx
-
-          parts << omath_to_html(omp)
-        end
-        paragraph.sdts.each_with_index do |sdt, i|
-          next if i < sdt_idx
-
-          parts << sdt_to_inline_html(sdt)
-        end
-
-        parts.join
+        (parts + leftover_paragraph_parts(paragraph, indexes)).join
       end
 
-      def collect_run_at(paragraph, idx, parts)
-        run = paragraph.runs[idx]
+      def ordered_paragraph_part(paragraph, entry_name, indexes)
+        return render_run_part(paragraph, indexes) if entry_name == "r"
+        return inline_part_html(paragraph, entry_name, indexes) if INLINE_PART_SOURCES.include?(entry_name)
+
+        nil
+      end
+
+      def render_run_part(paragraph, indexes)
+        run = paragraph.runs[indexes["r"]]
+        indexes["r"] += 1
         return unless run
 
-        parts << if run.is_a?(Uniword::Wordprocessingml::StructuredDocumentTag)
-                   sdt_to_inline_html(run)
-                 else
-                   run_to_html(run)
-                 end
+        if run.is_a?(Uniword::Wordprocessingml::StructuredDocumentTag)
+          sdt_to_inline_html(run)
+        else
+          run_to_html(run)
+        end
+      end
+
+      # Hyperlinks, inline math and SDTs each advance a per-kind index
+      # over their paragraph collection and render via their converter.
+      def inline_part_html(paragraph, entry_name, indexes)
+        item = paragraph_collection(paragraph, entry_name)[indexes[entry_name]]
+        return unless item
+
+        indexes[entry_name] += 1
+
+        render_inline_item(item, entry_name)
+      end
+
+      def paragraph_collection(paragraph, entry_name)
+        case entry_name
+        when "hyperlink" then paragraph.hyperlinks
+        when "oMath" then paragraph.o_maths
+        when "oMathPara" then paragraph.o_math_paras
+        else paragraph.sdts
+        end
+      end
+
+      def render_inline_item(item, entry_name)
+        case entry_name
+        when "hyperlink" then hyperlink_to_html(item)
+        when "oMath", "oMathPara" then omath_to_html(item)
+        else sdt_to_inline_html(item)
+        end
+      end
+
+      # Defensive: emit any math/SDTs not represented in element_order.
+      def leftover_paragraph_parts(paragraph, indexes)
+        math_htmls = paragraph.o_math_paras.drop(indexes["oMathPara"]).map do |omp|
+          omath_to_html(omp)
+        end
+        sdt_htmls = paragraph.sdts.drop(indexes["sdt"]).map do |sdt|
+          sdt_to_inline_html(sdt)
+        end
+
+        math_htmls + sdt_htmls
       end
 
       # Fallback for Paragraphs constructed without element_order tracking
@@ -643,31 +773,43 @@ module Uniword
       # inline math/hyperlinks at the end.
       def paragraph_content_to_html_legacy(paragraph)
         run_count = paragraph.runs.size
-
         hl_by_pos = build_position_map(paragraph.hyperlinks, run_count)
 
-        parts = []
-        paragraph.runs.each_with_index do |run, idx|
-          if hl_by_pos.key?(idx)
-            hl_by_pos[idx].each { |hl| parts << hyperlink_to_html(hl) }
-          end
-
-          parts << if run.is_a?(Uniword::Wordprocessingml::StructuredDocumentTag)
-                     sdt_to_inline_html(run)
-                   else
-                     run_to_html(run)
-                   end
+        runs_html = paragraph.runs.each_with_index.flat_map do |run, idx|
+          legacy_run_parts(run, idx, hl_by_pos)
         end
 
-        if hl_by_pos.key?(run_count)
-          hl_by_pos[run_count].each { |hl| parts << hyperlink_to_html(hl) }
+        (runs_html + legacy_trailing_parts(paragraph, hl_by_pos, run_count)).join
+      end
+
+      def legacy_run_parts(run, idx, hl_by_pos)
+        parts = hyperlinks_at(hl_by_pos, idx)
+        parts << inline_run_html(run)
+
+        parts
+      end
+
+      def hyperlinks_at(hl_by_pos, pos)
+        Array(hl_by_pos[pos]).map { |hl| hyperlink_to_html(hl) }
+      end
+
+      def inline_run_html(run)
+        if run.is_a?(Uniword::Wordprocessingml::StructuredDocumentTag)
+          sdt_to_inline_html(run)
+        else
+          run_to_html(run)
         end
+      end
 
-        paragraph.o_maths.each { |om| parts << omath_to_html(om) }
-        paragraph.o_math_paras.each { |omp| parts << omath_to_html(omp) }
-        paragraph.sdts.each { |sdt| parts << sdt_to_inline_html(sdt) }
+      # Hyperlinks without run positions and inline math append at the end.
+      def legacy_trailing_parts(paragraph, hl_by_pos, run_count)
+        hyperlinks_at(hl_by_pos, run_count) + legacy_math_htmls(paragraph)
+      end
 
-        parts.join
+      def legacy_math_htmls(paragraph)
+        math_htmls = paragraph.o_maths.map { |om| omath_to_html(om) }
+        math_htmls += paragraph.o_math_paras.map { |omp| omath_to_html(omp) }
+        math_htmls.concat(paragraph.sdts.map { |sdt| sdt_to_inline_html(sdt) })
       end
 
       # Build position-indexed map from elements that have run_position markers
@@ -686,10 +828,18 @@ module Uniword
       def resolve_hyperlink_url(hyperlink)
         return "##{hyperlink.anchor}" if hyperlink.anchor
 
-        if hyperlink.id && @relationships
-          rel = @relationships.relationships.find { |r| r.id == hyperlink.id }
-          return rel.target if rel && rel.target_mode == "External"
-        end
+        external_target_for(hyperlink)
+      end
+
+      def external_target_for(hyperlink)
+        return unless hyperlink.id && @relationships
+
+        external_rel_target(hyperlink.id)
+      end
+
+      def external_rel_target(rel_id)
+        rel = @relationships.relationships.find { |r| r.id == rel_id }
+        return rel.target if rel&.target_mode == "External"
 
         nil
       end
@@ -707,24 +857,38 @@ module Uniword
       def build_sdt_attrs(props)
         return "" unless props
 
-        attrs = []
-
-        attrs << %(w:id="#{props.id.value}") if props.id&.value
-
-        attrs << 'w:showingPlcHdr="t"' if props.showing_placeholder_header&.on?
-
-        attrs << 'w:temporary="t"' if props.temporary&.on?
-
-        if props.placeholder&.doc_part
-          doc_part = props.placeholder.doc_part
-          attrs << %(w:docPart="#{doc_part.value}") if doc_part&.value
-        end
-
-        attrs << %(w:tag="#{escape_xml(props.tag.value)}") if props.tag&.value
-
-        attrs << %(w:alias="#{escape_xml(props.alias_name.value)}") if props.alias_name&.value
+        attrs = sdt_id_attr(props) + sdt_flag_attrs(props) +
+          sdt_doc_part_attr(props) + sdt_label_attrs(props)
 
         attrs.empty? ? "" : " #{attrs.join(' ')}"
+      end
+
+      def sdt_id_attr(props)
+        props.id&.value ? [%(w:id="#{props.id.value}")] : []
+      end
+
+      # Showing-placeholder and temporary SDTs render boolean markers.
+      def sdt_flag_attrs(props)
+        attrs = []
+        attrs << 'w:showingPlcHdr="t"' if props.showing_placeholder_header&.on?
+        attrs << 'w:temporary="t"' if props.temporary&.on?
+
+        attrs
+      end
+
+      def sdt_doc_part_attr(props)
+        doc_part = props.placeholder&.doc_part
+        return [] unless doc_part&.value
+
+        [%(w:docPart="#{doc_part.value}")]
+      end
+
+      def sdt_label_attrs(props)
+        attrs = []
+        attrs << %(w:tag="#{escape_xml(props.tag.value)}") if props.tag&.value
+        attrs << %(w:alias="#{escape_xml(props.alias_name.value)}") if props.alias_name&.value
+
+        attrs
       end
 
       # Escape HTML special characters
