@@ -21,21 +21,22 @@ module Uniword
         def reconcile_referential_integrity
           return unless package.document&.body
 
+          reconcile_reference_repairs
+          reconcile_unique_ids_and_targets
+          reconcile_style_and_numbering
+        end
+
+        private
+
+        # -- Reference repairs (body → other parts) --
+
+        def reconcile_reference_repairs
           reconcile_note_body_references(:footnote)
           reconcile_note_body_references(:endnote)
           reconcile_sect_pr_references
           reconcile_image_references
           reconcile_hyperlink_references
-          ensure_para_id_uniqueness
-          ensure_rid_uniqueness
-          reconcile_relationship_targets
-
-          reconcile_style_references
-          reconcile_style_inheritance
-          reconcile_numbering_body_references
         end
-
-        private
 
         # -- Note references (body → footnotes.xml / endnotes.xml) --
 
@@ -43,29 +44,34 @@ module Uniword
           notes = notes_collection_for(type)
           return unless notes
 
-          entries = note_entries_for(notes, type)
-          defined_ids = entries
+          defined_ids = note_defined_ids(notes, type)
+          removed = strip_dangling_note_references(package.document.body, type, defined_ids)
+
+          record_removal_fix(FixCodes::DANGLING_NOTE_REFERENCE_REMOVED, removed,
+                             "Removed %d dangling #{type}note reference(s) in body",
+                             "word/document.xml")
+        end
+
+        def note_defined_ids(notes, type)
+          note_entries_for(notes, type)
             .reject { |e| VALID_NOTE_TYPES.include?(e.type) }
             .filter_map(&:id).to_set
+        end
 
+        def strip_dangling_note_references(body, type, defined_ids)
           removed = 0
 
-          walk_body_paragraphs(package.document.body) do |para|
+          walk_body_paragraphs(body) do |para|
             para.runs.reject! do |run|
               ref = note_reference_from_run(run, type)
               next false unless ref&.id
               next false if defined_ids.include?(ref.id)
 
               removed += 1
-              true
             end
           end
 
-          return unless removed.positive?
-
-          record_fix(FixCodes::DANGLING_NOTE_REFERENCE_REMOVED,
-                     "Removed #{removed} dangling #{type}note reference(s) in body",
-                     part: "word/document.xml")
+          removed
         end
 
         # -- Section property references (sectPr → document.xml.rels) --
@@ -78,21 +84,31 @@ module Uniword
           sect_pr = package.document&.body&.section_properties
           return unless sect_pr
 
-          valid_rids = collect_valid_header_footer_rids
+          removed = strip_dangling_sect_refs(sect_pr)
 
+          record_removal_fix(FixCodes::DANGLING_HEADER_FOOTER_REMOVED, removed,
+                             "Removed %d dangling header/footer reference(s) from sectPr",
+                             "word/document.xml")
+        end
+
+        def strip_dangling_sect_refs(sect_pr)
+          valid_rids = collect_valid_header_footer_rids
           removed = 0
+
           [sect_pr.header_references, sect_pr.footer_references].each do |refs|
             next unless refs
 
-            removed += refs.count { |r| r.r_id && !valid_rids.include?(r.r_id) }
-            refs.reject! { |r| r.r_id && !valid_rids.include?(r.r_id) }
+            removed += prune_invalid_sect_refs(refs, valid_rids)
           end
 
-          return unless removed.positive?
+          removed
+        end
 
-          record_fix(FixCodes::DANGLING_HEADER_FOOTER_REMOVED,
-                     "Removed #{removed} dangling header/footer reference(s) from sectPr",
-                     part: "word/document.xml")
+        def prune_invalid_sect_refs(refs, valid_rids)
+          removed = refs.count { |r| r.r_id && !valid_rids.include?(r.r_id) }
+          refs.reject! { |r| r.r_id && !valid_rids.include?(r.r_id) }
+
+          removed
         end
 
         def collect_valid_header_footer_rids
@@ -109,6 +125,12 @@ module Uniword
           rids
         end
 
+        def reconcile_style_and_numbering
+          reconcile_style_references
+          reconcile_style_inheritance
+          reconcile_numbering_body_references
+        end
+
         # -- Style references (body → styles.xml) --
 
         def reconcile_style_references
@@ -117,28 +139,35 @@ module Uniword
 
           defined_ids = styles.styles.to_set(&:id)
           style_names = styles.styles.to_set { |s| s.name&.val }.compact
+
+          removed = strip_dangling_style_references(package.document.body, defined_ids, style_names)
+
+          record_removal_fix(FixCodes::DANGLING_STYLE_REFERENCE_REMOVED, removed,
+                             "Removed %d dangling style reference(s) from body",
+                             "word/document.xml")
+        end
+
+        def strip_dangling_style_references(body, defined_ids, style_names)
           removed = 0
 
-          walk_body_paragraphs(package.document.body) do |para|
+          walk_body_paragraphs(body) do |para|
             removed += reconcile_paragraph_style(para, defined_ids, style_names)
             removed += reconcile_run_styles(para, defined_ids, style_names)
           end
 
-          walk_body_tables(package.document.body) do |tbl|
-            tbl_ref = tbl.properties&.style
-            next unless tbl_ref&.val
-            next if defined_ids.include?(tbl_ref.val)
-            next if style_names.include?(tbl_ref.val)
-
-            tbl.properties.style = nil
-            removed += 1
+          walk_body_tables(body) do |table|
+            removed += strip_dangling_table_style(table, defined_ids, style_names)
           end
 
-          return unless removed.positive?
+          removed
+        end
 
-          record_fix(FixCodes::DANGLING_STYLE_REFERENCE_REMOVED,
-                     "Removed #{removed} dangling style reference(s) from body",
-                     part: "word/document.xml")
+        def strip_dangling_table_style(table, defined_ids, style_names)
+          return 0 unless table_style_dangling?(table.properties&.style,
+                                                defined_ids, style_names)
+
+          table.properties.style = nil
+          1
         end
 
         # -- Style inheritance (styles.xml self-references) --
@@ -148,27 +177,32 @@ module Uniword
           return unless styles
 
           defined_ids = styles.styles.to_set(&:id)
-          stripped = 0
+          stripped = styles.styles.sum { |style| strip_dangling_style_links(style, defined_ids) }
 
-          styles.styles.each do |style|
-            based_on = style.basedOn
-            if based_on&.val && !defined_ids.include?(based_on.val)
-              style.basedOn = nil
-              stripped += 1
-            end
+          record_removal_fix(FixCodes::DANGLING_BASED_ON_REMOVED, stripped,
+                             "Removed %d dangling basedOn/link reference(s) in styles",
+                             "word/styles.xml")
+        end
 
-            link = style.link
-            if link&.val && !defined_ids.include?(link.val)
-              style.link = nil
-              stripped += 1
-            end
-          end
+        def strip_dangling_style_links(style, defined_ids)
+          strip_dangling_based_on(style, defined_ids) +
+            strip_dangling_style_link(style, defined_ids)
+        end
 
-          return unless stripped.positive?
+        def strip_dangling_based_on(style, defined_ids)
+          based_on = style.basedOn
+          return 0 unless based_on&.val && !defined_ids.include?(based_on.val)
 
-          record_fix(FixCodes::DANGLING_BASED_ON_REMOVED,
-                     "Removed #{stripped} dangling basedOn/link reference(s) in styles",
-                     part: "word/styles.xml")
+          style.basedOn = nil
+          1
+        end
+
+        def strip_dangling_style_link(style, defined_ids)
+          link = style.link
+          return 0 unless link&.val && !defined_ids.include?(link.val)
+
+          style.link = nil
+          1
         end
 
         # -- Numbering references (body → numbering.xml) --
@@ -180,26 +214,34 @@ module Uniword
           defined_num_ids = numbering.instances.to_set(&:num_id)
           return if defined_num_ids.empty?
 
+          removed = strip_dangling_numbering_references(package.document.body, defined_num_ids)
+
+          record_removal_fix(FixCodes::DANGLING_NUMBERING_REMOVED, removed,
+                             "Removed %d dangling numbering reference(s) from body",
+                             "word/document.xml")
+        end
+
+        def strip_dangling_numbering_references(body, defined_num_ids)
           removed = 0
 
-          walk_body_paragraphs(package.document.body) do |para|
+          walk_body_paragraphs(body) do |para|
             num_pr = para.properties&.numbering_properties
-            next unless num_pr
-
-            num_id = numbering_num_id_value(num_pr)
-            next unless num_id
-            next if num_id.zero?
-            next if defined_num_ids.include?(num_id)
+            next unless num_pr && dangling_paragraph_numbering?(num_pr, defined_num_ids)
 
             para.properties.numbering_properties = nil
             removed += 1
           end
 
-          return unless removed.positive?
+          removed
+        end
 
-          record_fix(FixCodes::DANGLING_NUMBERING_REMOVED,
-                     "Removed #{removed} dangling numbering reference(s) from body",
-                     part: "word/document.xml")
+        def dangling_paragraph_numbering?(num_pr, defined_num_ids)
+          num_id = numbering_num_id_value(num_pr)
+          return false unless num_id
+          return false if num_id.zero?
+          return false if defined_num_ids.include?(num_id)
+
+          true
         end
 
         # -- Image references (blip/@r:embed → document.xml.rels) --
@@ -215,28 +257,42 @@ module Uniword
           valid_rids = rels.relationships.to_set(&:id)
           return if valid_rids.empty?
 
-          carried = carried_part_paths
+          removed = strip_dangling_image_references(package.document.body, rels)
+
+          record_removal_fix(FixCodes::DANGLING_DRAWING_REMOVED, removed,
+                             "Removed %d drawing(s) with dangling image reference(s)",
+                             "word/document.xml")
+        end
+
+        def strip_dangling_image_references(body, rels)
+          valid_rids = rels.relationships.to_set(&:id)
           targets_by_id = rels.relationships.to_h { |r| [r.id, r.target] }
+
+          strip_run_drawings(body, valid_rids, targets_by_id, carried_part_paths)
+        end
+
+        def strip_run_drawings(body, valid_rids, targets_by_id, carried)
           removed = 0
 
-          walk_body_paragraphs(package.document.body) do |para|
+          walk_body_paragraphs(body) do |para|
             (para.runs || []).each do |run|
-              next unless run.drawings
-
-              kept = run.drawings.reject do |drawing|
-                dangling_drawing?(drawing, valid_rids, targets_by_id,
-                                  carried)
-              end
-              removed += run.drawings.size - kept.size
-              run.drawings = kept
+              removed += strip_dangling_run_drawings(run, valid_rids, targets_by_id, carried)
             end
           end
 
-          return unless removed.positive?
+          removed
+        end
 
-          record_fix(FixCodes::DANGLING_DRAWING_REMOVED,
-                     "Removed #{removed} drawing(s) with dangling image reference(s)",
-                     part: "word/document.xml")
+        def strip_dangling_run_drawings(run, valid_rids, targets_by_id, carried)
+          return 0 unless run.drawings
+
+          kept = run.drawings.reject do |drawing|
+            dangling_drawing?(drawing, valid_rids, targets_by_id, carried)
+          end
+          removed = run.drawings.size - kept.size
+
+          run.drawings = kept
+          removed
         end
 
         # A drawing is dangling when it carries embed references and
@@ -273,38 +329,65 @@ module Uniword
           valid_rids = rels.relationships.to_set(&:id)
           return if valid_rids.empty?
 
+          removed, promoted = strip_or_promote_hyperlinks(package.document.body, rels, valid_rids)
+
+          record_hyperlink_fixes(removed, promoted)
+        end
+
+        # Promoted links are recorded first, mirroring the original order.
+        def record_hyperlink_fixes(removed, promoted)
+          record_removal_fix(FixCodes::HYPERLINK_RELATIONSHIP_CREATED, promoted,
+                             "Promoted %d literal hyperlink target(s) " \
+                             "to external relationship(s)",
+                             "word/_rels/document.xml.rels")
+          record_removal_fix(FixCodes::DANGLING_HYPERLINK_REMOVED, removed,
+                             "Removed %d dangling hyperlink reference(s) from body",
+                             "word/document.xml")
+        end
+
+        def strip_or_promote_hyperlinks(body, rels, valid_rids)
           removed = 0
           promoted = 0
 
-          walk_body_paragraphs(package.document.body) do |para|
-            (para.hyperlinks || []).reject! do |hl|
-              next false if hl.anchor
-              next false unless hl.id
-              next false if valid_rids.include?(hl.id)
-
-              if hl.id.match?(/\ArId\d+\z/i)
-                removed += 1
-                true
-              else
-                promote_literal_hyperlink(rels, hl, valid_rids)
-                promoted += 1
-                false
-              end
-            end
+          walk_body_paragraphs(body) do |para|
+            para_removed, para_promoted = strip_or_promote_para_hyperlinks(para, rels, valid_rids)
+            removed += para_removed
+            promoted += para_promoted
           end
 
-          if promoted.positive?
-            record_fix(FixCodes::HYPERLINK_RELATIONSHIP_CREATED,
-                       "Promoted #{promoted} literal hyperlink target(s) " \
-                       "to external relationship(s)",
-                       part: "word/_rels/document.xml.rels")
+          [removed, promoted]
+        end
+
+        def strip_or_promote_para_hyperlinks(para, rels, valid_rids)
+          hyperlinks = para.hyperlinks || []
+          links_before = hyperlinks.size
+          rels_before = rels.relationships.size
+
+          hyperlinks.delete_if do |hl|
+            disposition = hyperlink_disposition(hl, rels, valid_rids)
+
+            disposition == :dangling
           end
 
-          return unless removed.positive?
+          [links_before - hyperlinks.size, rels_before - rels.relationships.size]
+        end
 
-          record_fix(FixCodes::DANGLING_HYPERLINK_REMOVED,
-                     "Removed #{removed} dangling hyperlink reference(s) from body",
-                     part: "word/document.xml")
+        # :kept (anchor or known rId), :dangling (rId-shaped id with no
+        # backing relationship), or :promoted (literal URL in r:id →
+        # promoted to an External relationship).
+        def hyperlink_disposition(hyperlink, rels, valid_rids)
+          return :kept if keepable_hyperlink?(hyperlink, valid_rids)
+
+          if hyperlink.id.match?(/\ArId\d+\z/i)
+            :dangling
+          else
+            promote_literal_hyperlink(rels, hyperlink, valid_rids)
+            :promoted
+          end
+        end
+
+        def keepable_hyperlink?(hyperlink, valid_rids)
+          hyperlink.anchor || !hyperlink.id || valid_rids.include?(hyperlink.id)
         end
 
         # Promote a hyperlink whose r:id holds a literal URL to a proper
@@ -316,41 +399,59 @@ module Uniword
           rel_type = Ooxml::PartRegistry.find_by_key(:hyperlink).rel_type
           new_rid = allocator.alloc_rid(target: url, type: rel_type,
                                         target_mode: "External")
-          unless valid_rids.include?(new_rid)
-            rels.relationships << Ooxml::Relationships::PackageRelationship.new(
-              id: new_rid,
-              type: rel_type,
-              target: url,
-              target_mode: "External",
-            )
-            valid_rids << new_rid
-          end
+          ensure_external_relationship(rels, url, rel_type, new_rid, valid_rids)
           hyperlink.id = new_rid
+        end
+
+        def ensure_external_relationship(rels, url, rel_type, new_rid, valid_rids)
+          return if valid_rids.include?(new_rid)
+
+          rels.relationships << Ooxml::Relationships::PackageRelationship.new(
+            id: new_rid, type: rel_type, target: url, target_mode: "External",
+          )
+          valid_rids << new_rid
         end
 
         # -- Uniqueness constraints --
 
+        def reconcile_unique_ids_and_targets
+          ensure_para_id_uniqueness
+          ensure_rid_uniqueness
+          reconcile_relationship_targets
+        end
+
         def ensure_para_id_uniqueness
-          seen = {}
-          collisions = 0
-
-          walk_all_paragraphs do |para|
-            pid = para.para_id
-            next unless pid
-
-            if seen.key?(pid)
-              para.para_id = generate_hex_id("collision:#{collisions}")
-              collisions += 1
-            else
-              seen[pid] = true
-            end
-          end
+          collisions = resolve_para_id_collisions({})
 
           return unless collisions.positive?
 
           record_fix(FixCodes::PARAGRAPH_BACKFILL,
                      "Resolved #{collisions} paraId collision(s)",
                      part: "word/document.xml")
+        end
+
+        def resolve_para_id_collisions(seen)
+          collisions = 0
+
+          walk_all_paragraphs do |para|
+            collisions += 1 if para_id_collision?(para, seen, collisions)
+          end
+
+          collisions
+        end
+
+        # True for a repeat paraId (which gets renamed); first
+        # occurrences are remembered.
+        def para_id_collision?(para, seen, collision_number)
+          pid = para.para_id
+          return false unless pid
+
+          first_occurrence = !seen.key?(pid)
+          seen[pid] = true
+          return false if first_occurrence
+
+          para.para_id = generate_hex_id("collision:#{collision_number}")
+          true
         end
 
         # rId uniqueness safety net. With the allocator as single
@@ -362,19 +463,7 @@ module Uniword
           rels = package.document_rels
           return unless rels
 
-          seen = {}
-          duplicates = []
-
-          rels.relationships.each do |rel|
-            next unless rel.id
-
-            if seen[rel.id]
-              duplicates << rel
-            else
-              seen[rel.id] = true
-            end
-          end
-
+          duplicates = find_duplicate_rids(rels)
           return if duplicates.empty?
 
           rename_duplicate_rids(duplicates)
@@ -384,20 +473,35 @@ module Uniword
                      part: "word/_rels/document.xml.rels")
         end
 
+        # Keeps the FIRST occurrence of each id; later occurrences are
+        # the duplicates.
+        def find_duplicate_rids(rels)
+          seen = {}
+          rels.relationships.select do |rel|
+            next false unless rel.id
+
+            duplicate = seen.key?(rel.id)
+            seen[rel.id] = true
+            duplicate
+          end
+        end
+
         # Rename duplicate rels with fresh allocator ids and register
         # the new bindings so later lookups stay consistent.
         def rename_duplicate_rids(duplicates)
-          duplicates.each do |rel|
-            old_id = rel.id
-            rel.id = allocator.register_rid(
-              allocator.next_free_rid,
-              target: rel.target, type: rel.type,
-              target_mode: rel.target_mode
-            )
-            record_fix(FixCodes::RELATIONSHIPS_ASSEMBLED,
-                       "Deduplicated rId #{old_id} → #{rel.id}",
-                       part: "word/_rels/document.xml.rels")
-          end
+          duplicates.each { |rel| rename_duplicate_rid(rel) }
+        end
+
+        def rename_duplicate_rid(rel)
+          old_id = rel.id
+          rel.id = allocator.register_rid(
+            allocator.next_free_rid,
+            target: rel.target, type: rel.type,
+            target_mode: rel.target_mode
+          )
+          record_fix(FixCodes::RELATIONSHIPS_ASSEMBLED,
+                     "Deduplicated rId #{old_id} → #{rel.id}",
+                     part: "word/_rels/document.xml.rels")
         end
 
         # -- Relationship targets (rels → emitted parts) --
@@ -492,11 +596,15 @@ module Uniword
 
         # -- Traversal helpers --
 
+        def record_removal_fix(fix_code, count, message, part)
+          return unless count.positive?
+
+          record_fix(fix_code, message % count, part: part)
+        end
+
         def reconcile_paragraph_style(para, defined_ids, style_names)
           style_ref = Array(para.properties&.style).first
-          return 0 unless style_ref&.value
-          return 0 if defined_ids.include?(style_ref.value)
-          return 0 if style_names.include?(style_ref.value)
+          return 0 unless style_ref_dangling?(style_ref, defined_ids, style_names)
 
           para.properties.style = nil
           1
@@ -505,10 +613,7 @@ module Uniword
         def reconcile_run_styles(para, defined_ids, style_names)
           removed = 0
           (para.runs || []).each do |run|
-            r_style = run.properties&.style
-            next unless r_style&.value
-            next if defined_ids.include?(r_style.value)
-            next if style_names.include?(r_style.value)
+            next unless style_ref_dangling?(run.properties&.style, defined_ids, style_names)
 
             run.properties.style = nil
             removed += 1
@@ -516,15 +621,41 @@ module Uniword
           removed
         end
 
-        # Extract rId from the blip chain: drawing → inline/anchor → graphic →
-        # graphicData → picture → blipFill → blip → embed
+        # Paragraph and run style references use the rStyle/pStyle value
+        # attribute; table style references use w:val.
+        def style_ref_dangling?(style_ref, defined_ids, style_names)
+          return false unless style_ref&.value
+          return false if defined_ids.include?(style_ref.value)
+          return false if style_names.include?(style_ref.value)
+
+          true
+        end
+
+        def table_style_dangling?(style_ref, defined_ids, style_names)
+          return false unless style_ref&.val
+          return false if defined_ids.include?(style_ref.val)
+          return false if style_names.include?(style_ref.val)
+
+          true
+        end
+
+        # Extract rIds from the blip chains: drawing → inline/anchor →
+        # graphic → graphicData → picture → blipFill → blip → embed
         def drawing_embed_rids(drawing)
-          rids = []
-          [drawing.inline, drawing.anchor].compact.each do |container|
-            blip = container.graphic&.graphic_data&.picture&.blip_fill&.blip
-            rids << blip.embed.to_s if blip&.embed
+          [drawing.inline, drawing.anchor].compact.filter_map do |container|
+            drawing_embed_rid(container)
           end
-          rids
+        end
+
+        def drawing_embed_rid(container)
+          blip = drawing_blip(container)
+          return unless blip&.embed
+
+          blip.embed.to_s
+        end
+
+        def drawing_blip(container)
+          container.graphic&.graphic_data&.picture&.blip_fill&.blip
         end
 
         def numbering_num_id_value(num_pr)
