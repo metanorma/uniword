@@ -9,10 +9,11 @@ require "tmpdir"
 # for a while after the write. Dir.mktmpdir's own cleanup unlinks the
 # tree without waiting, so a spec whose assertions all passed still
 # fails with Errno::EACCES when the block ends. This helper owns the
-# cleanup so it can wait the lock out; everywhere else it behaves
-# exactly like Dir.mktmpdir.
+# cleanup: it waits the lock out, and on Windows gives up without
+# failing (mirroring ZipPackager#remove_temp_file) — everywhere else
+# it behaves exactly like Dir.mktmpdir.
 module TmpdirHelpers
-  REMOVE_ATTEMPTS = 10
+  REMOVE_ATTEMPTS = 60
   REMOVE_WAIT = 0.5
 
   def with_tmpdir
@@ -28,14 +29,21 @@ module TmpdirHelpers
     attempts = REMOVE_ATTEMPTS
     begin
       FileUtils.remove_entry(dir)
-    rescue Errno::EACCES
+    rescue Errno::EACCES => e
       raise unless Gem.win_platform?
 
       attempts -= 1
-      raise unless attempts.positive?
+      if attempts.positive?
+        sleep(REMOVE_WAIT)
+        retry
+      end
 
-      sleep(REMOVE_WAIT)
-      retry
+      # Best-effort on Windows, mirroring ZipPackager#remove_temp_file:
+      # the scanner can hold a fresh archive for minutes. Leaving the
+      # directory for the runner to discard beats failing an example
+      # whose assertions already passed.
+      warn "with_tmpdir: could not remove #{dir} after " \
+           "#{REMOVE_ATTEMPTS} attempts (#{e.class})"
     end
   end
 end
