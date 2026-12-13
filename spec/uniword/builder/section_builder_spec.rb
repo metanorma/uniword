@@ -129,7 +129,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#section_break" do
       types.each { |type| section.header(type: type) { |h| h << "Body #{type}" } }
     end
 
-    Dir.mktmpdir do |dir|
+    with_tmpdir do |dir|
       path = File.join(dir, "sections.docx")
       doc.save(path)
       loaded = Uniword.load(path)
@@ -162,7 +162,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#header then #section" do
       section.footer { |f| f << "Section footer" }
     end
 
-    Dir.mktmpdir do |dir|
+    with_tmpdir do |dir|
       path = File.join(dir, "replaced.docx")
       doc.save(path)
       loaded = Uniword.load(path)
@@ -190,7 +190,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#section" do
   end
 
   def section_part_texts
-    Dir.mktmpdir do |dir|
+    with_tmpdir do |dir|
       path = File.join(dir, "mixed-sections.docx")
       doc.save(path)
       loaded = Uniword.load(path)

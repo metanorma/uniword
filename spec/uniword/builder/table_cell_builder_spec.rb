@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../../../lib/uniword/wordprocessingml/v_merge"
-require "tmpdir"
 
 RSpec.describe Uniword::Wordprocessingml::VMerge do
   %w[restart continue].push(nil).each do |value|
@@ -33,7 +32,7 @@ RSpec.describe Uniword::Builder::TableCellBuilder do
       table.row { |row| row.cell(&:row_span_continue) }
     end
 
-    Dir.mktmpdir do |dir|
+    with_tmpdir do |dir|
       original = File.join(dir, "merged.docx")
       saved = File.join(dir, "saved.docx")
       document.save(original)
