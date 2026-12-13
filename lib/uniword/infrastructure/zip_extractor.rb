@@ -29,22 +29,19 @@ module Uniword
 
         validate_path(path)
 
-        content = {}
+        # Windows AV scanners and the indexer can hold a freshly-saved
+        # file for a moment, rejecting the open with EACCES (the same
+        # tolerance move_temp_to_output applies to the write side).
+        content = nil
+        retries = 5
+        begin
+          content = extract_entries(path)
+        rescue Errno::EACCES
+          retries -= 1
+          raise unless retries.positive?
 
-        Zip::File.open(path) do |zip_file|
-          zip_file.each do |entry|
-            next if entry.directory?
-
-            content[entry.name] =
-              entry.get_input_stream.read.force_encoding("UTF-8")
-          end
-
-          # Explicitly extract theme if present
-          theme_entry = zip_file.find_entry("word/theme/theme1.xml")
-          if theme_entry && !content.key?("word/theme/theme1.xml")
-            content["word/theme/theme1.xml"] =
-              theme_entry.get_input_stream.read.force_encoding("UTF-8")
-          end
+          sleep(0.3)
+          retry
         end
 
         content
@@ -113,6 +110,32 @@ module Uniword
       end
 
       private
+
+      # Extract all ZIP entries into a hash of UTF-8 contents.
+      #
+      # @param path [String] The path to the ZIP file
+      # @return [Hash<String, String>] Hash mapping file paths to contents
+      def extract_entries(path)
+        content = {}
+
+        Zip::File.open(path) do |zip_file|
+          zip_file.each do |entry|
+            next if entry.directory?
+
+            content[entry.name] =
+              entry.get_input_stream.read.force_encoding("UTF-8")
+          end
+
+          # Explicitly extract theme if present
+          theme_entry = zip_file.find_entry("word/theme/theme1.xml")
+          if theme_entry && !content.key?("word/theme/theme1.xml")
+            content["word/theme/theme1.xml"] =
+              theme_entry.get_input_stream.read.force_encoding("UTF-8")
+          end
+        end
+
+        content
+      end
 
       # Validate the file path.
       #
