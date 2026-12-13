@@ -38,127 +38,18 @@ module Uniword
 
       # Inject content types and relationships for all package parts
       def inject_part_relationships(content, content_types, package_rels,
-document_rels)
-        inject_image_parts(content, content_types, document_rels)
-        inject_chart_parts(content, content_types, document_rels)
-        inject_bibliography(content_types, document_rels)
-        inject_custom_properties(content_types, package_rels)
-        inject_custom_xml(content_types)
-        inject_header_footer_content_types(content_types)
-        inject_notes(content_types, document_rels)
-        inject_comments(content_types, document_rels)
-        inject_theme(content_types, document_rels)
-        inject_numbering(content_types, document_rels)
-        inject_embeddings(content_types, document_rels)
-        inject_raw_part_content_types(content_types)
+                                    document_rels)
+        inject_media_parts(content, content_types, document_rels)
+        inject_data_parts(content_types, package_rels, document_rels)
+        inject_support_parts(content_types, document_rels)
       end
 
       # Serialize all package parts to XML and add to content hash
       def serialize_package_parts(content, content_types, package_rels,
-document_rels)
-        # Package infrastructure
-        content["[Content_Types].xml"] =
-          serialize_infrastructure(content_types)
-        content["_rels/.rels"] =
-          serialize_infrastructure(package_rels)
-
-        # Document properties
-        if core_properties
-          content["docProps/core.xml"] =
-            serialize_part(core_properties)
-        end
-        if app_properties
-          content["docProps/app.xml"] =
-            add_standalone(app_properties.to_xml(DOCX_PROPS_OPTIONS.dup))
-        end
-        if custom_properties
-          content["docProps/custom.xml"] =
-            add_standalone(custom_properties.to_xml(DOCX_PROPS_OPTIONS.dup))
-        end
-
-        # Custom XML data items
-        if custom_xml_items && !custom_xml_items.empty?
-          custom_xml_items.each do |item|
-            idx = item[:index]
-            content["customXml/item#{idx}.xml"] = item[:xml_content]
-            if item[:props_xml]
-              content["customXml/itemProps#{idx}.xml"] =
-                item[:props_xml]
-            end
-            if item[:rels_xml]
-              content["customXml/_rels/item#{idx}.xml.rels"] =
-                item[:rels_xml]
-            end
-          end
-        end
-
-        # Document parts
-        if document
-          content["word/document.xml"] =
-            serialize_part(document)
-        end
-        if styles
-          content["word/styles.xml"] =
-            serialize_part(styles)
-        end
-        if numbering
-          content["word/numbering.xml"] =
-            serialize_part(numbering)
-        end
-        if settings
-          content["word/settings.xml"] =
-            serialize_part(settings)
-        end
-        if settings_rels
-          content["word/_rels/settings.xml.rels"] =
-            serialize_infrastructure(settings_rels)
-        end
-        if font_table
-          content["word/fontTable.xml"] =
-            serialize_part(font_table)
-        end
-        if web_settings
-          content["word/webSettings.xml"] =
-            serialize_part(web_settings)
-        end
-        if document_rels
-          content["word/_rels/document.xml.rels"] =
-            serialize_infrastructure(document_rels)
-        end
-
-        # Theme
-        if theme
-          content["word/theme/theme1.xml"] =
-            serialize_part(theme)
-        end
-        if theme_rels
-          content["word/theme/_rels/theme1.xml.rels"] =
-            serialize_infrastructure(theme_rels)
-        end
-
-        # Notes
-        serialize_notes(content)
-
-        # Comments
-        if comments
-          content["word/comments.xml"] =
-            serialize_part(comments)
-        end
-
-        # Bibliography sources
-        if document&.bibliography_sources
-          content["word/sources.xml"] =
-            serialize_infrastructure(document.bibliography_sources)
-        end
-
-        # Headers and footers (unified store)
-        serialize_header_footer_parts(content)
-
-        # OLE/embedded object binaries
-        serialize_embeddings(content)
-
-        # Raw passthrough parts (unmodelled; byte-for-byte)
-        serialize_raw_parts(content)
+                                  document_rels)
+        serialize_package_core_parts(content, content_types, package_rels,
+                                     document_rels)
+        serialize_package_auxiliary_parts(content)
       end
 
       # Serialize an OOXML document part with standard encoding, single-line output.
@@ -188,21 +79,56 @@ document_rels)
       # by the Reconciler (assembled from the IdAllocator), never by
       # the serializer. Part metadata comes from Ooxml::PartRegistry.
       def ensure_content_type(content_types, definition)
-        part_name = definition.part_name
-        return if content_types.overrides.any? { |o| o.part_name == part_name }
-
-        content_types.overrides << Uniword::ContentTypes::Override.new(
-          part_name: part_name, content_type: definition.content_type,
-        )
+        ensure_override(content_types, definition.part_name,
+                        definition.content_type)
       end
 
       # Legacy alias — calls ensure_content_type (same behavior)
       alias ensure_part_registered ensure_content_type
 
+      def ensure_override(content_types, part_name, content_type)
+        return if content_types.overrides.any? { |o| o.part_name == part_name }
+
+        content_types.overrides << Uniword::ContentTypes::Override.new(
+          part_name: part_name, content_type: content_type,
+        )
+      end
+
+      # -- relationship injection, in injection order --
+
+      def inject_media_parts(content, content_types, document_rels)
+        inject_image_parts(content, content_types, document_rels)
+        inject_chart_parts(content, content_types, document_rels)
+      end
+
+      def inject_data_parts(content_types, package_rels, document_rels)
+        inject_bibliography(content_types, document_rels)
+        inject_custom_properties(content_types, package_rels)
+        inject_custom_xml(content_types)
+        inject_header_footer_content_types(content_types)
+      end
+
+      def inject_support_parts(content_types, document_rels)
+        inject_notes(content_types, document_rels)
+        inject_comments(content_types, document_rels)
+        inject_theme(content_types, document_rels)
+        inject_numbering(content_types, document_rels)
+        inject_embeddings(content_types, document_rels)
+        inject_raw_part_content_types(content_types)
+      end
+
       def inject_image_parts(content, content_types, _document_rels)
         return unless document&.image_parts && !document.image_parts.empty?
 
-        document.image_parts.each_value do |part|
+        image_parts = document.image_parts
+        register_image_default_content_types(image_parts, content_types)
+        image_parts.each_value do |part|
+          content["word/#{part.target}"] = part.data
+        end
+      end
+
+      def register_image_default_content_types(image_parts, content_types)
+        image_parts.each_value do |part|
           ext = File.extname(part.target.to_s).delete(".")
           next if content_types.defaults.any? { |d| d.extension == ext }
 
@@ -210,28 +136,24 @@ document_rels)
             extension: ext, content_type: part.content_type,
           )
         end
-
-        document.image_parts.each_value do |part|
-          content["word/#{part.target}"] = part.data
-        end
       end
 
       def inject_chart_parts(content, content_types, _document_rels)
         return unless document&.chart_parts && !document.chart_parts.empty?
 
-        chart = Ooxml::PartRegistry.find_by_key(:chart)
-        unless content_types.overrides.any? do |o|
-          o.part_name&.start_with?("/word/charts/")
-        end
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: chart.part_name_for(n: 1),
-            content_type: chart.content_type,
-          )
-        end
-
+        register_chart_content_type(content_types)
         document.chart_parts.each_value do |part|
           content["word/#{part.target}"] = part.xml
         end
+      end
+
+      def register_chart_content_type(content_types)
+        return if content_types.overrides.any? { |o| o.part_name&.start_with?("/word/charts/") }
+
+        chart = Ooxml::PartRegistry.find_by_key(:chart)
+        content_types.overrides << Uniword::ContentTypes::Override.new(
+          part_name: chart.part_name_for(n: 1), content_type: chart.content_type,
+        )
       end
 
       def inject_bibliography(content_types, _document_rels)
@@ -245,24 +167,21 @@ document_rels)
         return unless custom_properties && !custom_properties.properties.empty?
 
         definition = Ooxml::PartRegistry.find_by_key(:custom_properties)
-        unless content_types.overrides.any? do |o|
-          o.part_name == definition.part_name
-        end
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: definition.part_name,
-            content_type: definition.content_type,
-          )
-        end
+        ensure_content_type(content_types, definition)
+        register_custom_properties_relationship(package_rels, definition)
+      end
 
-        return if package_rels.relationships.any? do |r|
-          r.type.to_s.include?(definition.rel_type)
-        end
+      def register_custom_properties_relationship(package_rels, definition)
+        return if package_rels.relationships.any? { |r| r.type.to_s.include?(definition.rel_type) }
 
         # The reconciler runs before injection; register the rId with
         # the allocator (single authority) and append the rel here.
-        package_rels.relationships << Ooxml::Relationships::PackageRelationship.new(
-          id: allocator.alloc_rid(target: definition.target,
-                                  type: definition.rel_type,
+        package_rels.relationships << custom_properties_relationship(definition)
+      end
+
+      def custom_properties_relationship(definition)
+        Ooxml::Relationships::PackageRelationship.new(
+          id: allocator.alloc_rid(target: definition.target, type: definition.rel_type,
                                   scope: :package),
           type: definition.rel_type,
           target: definition.target,
@@ -274,16 +193,8 @@ document_rels)
 
         props = Ooxml::PartRegistry.find_by_key(:custom_xml_item_props)
         custom_xml_items.each do |item|
-          idx = item[:index]
-          part_name = props.part_name_for(index: idx)
-          next if content_types.overrides.any? do |o|
-            o.part_name == part_name
-          end
-
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: part_name,
-            content_type: props.content_type,
-          )
+          ensure_override(content_types, props.part_name_for(index: item[:index]),
+                          props.content_type)
         end
       end
 
@@ -298,12 +209,7 @@ document_rels)
         parts.each do |part|
           next unless part.target
 
-          part_name = "/word/#{part.target}"
-          next if content_types.overrides.any? { |o| o.part_name == part_name }
-
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: part_name, content_type: part.content_type,
-          )
+          ensure_override(content_types, "/word/#{part.target}", part.content_type)
         end
       end
 
@@ -345,54 +251,7 @@ document_rels)
 
         ole = Ooxml::PartRegistry.find_by_key(:ole_object)
         embeddings.each_key do |target|
-          part_name = "/word/#{target}"
-          next if content_types.overrides.any? { |o| o.part_name == part_name }
-
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: part_name,
-            content_type: ole.content_type,
-          )
-        end
-      end
-
-      def serialize_notes(content)
-        if footnotes
-          content["word/footnotes.xml"] =
-            serialize_part(footnotes)
-        end
-        if endnotes
-          content["word/endnotes.xml"] =
-            serialize_part(endnotes)
-        end
-        if footnotes_rels
-          content["word/_rels/footnotes.xml.rels"] =
-            serialize_infrastructure(footnotes_rels)
-        end
-        if endnotes_rels
-          content["word/_rels/endnotes.xml.rels"] =
-            serialize_infrastructure(endnotes_rels)
-        end
-      end
-
-      # Emit every header/footer part from the unified store: one part
-      # file per part, headers before footers (historic emission order).
-      def serialize_header_footer_parts(content)
-        parts = document&.header_footer_parts
-        return unless parts && !parts.empty?
-
-        (parts.of_kind(:header) + parts.of_kind(:footer)).each do |part|
-          next unless part.target && part.content
-
-          content["word/#{part.target}"] =
-            serialize_part(part.serializable_content)
-        end
-      end
-
-      def serialize_embeddings(content)
-        return unless embeddings && !embeddings.empty?
-
-        embeddings.each do |target, part|
-          content["word/#{target}"] = part.content
+          ensure_override(content_types, "/word/#{target}", ole.content_type)
         end
       end
 
@@ -406,23 +265,143 @@ document_rels)
       # API-created raw parts without a content type are a programmer
       # error that the save-time gate catches as OPC-005.
       def inject_raw_part_content_types(content_types)
-        return if raw_parts.empty?
-
         raw_parts.each_value do |part|
-          next unless part.path && part.content_type
+          register_raw_part_content_type(content_types, part)
+        end
+      end
 
-          ext = File.extname(part.path)[1..]
-          next if ext && content_types.defaults.any? do |d|
-            d.extension == ext
-          end
+      def register_raw_part_content_type(content_types, part)
+        return unless part.path && part.content_type
+        return if default_covers_extension?(content_types, part.path)
 
-          part_name = "/#{part.path}"
-          next if content_types.overrides.any? { |o| o.part_name == part_name }
+        ensure_override(content_types, "/#{part.path}", part.content_type)
+      end
 
-          content_types.overrides << Uniword::ContentTypes::Override.new(
-            part_name: part_name,
-            content_type: part.content_type,
-          )
+      def default_covers_extension?(content_types, path)
+        ext = File.extname(path)[1..]
+        ext && content_types.defaults.any? { |d| d.extension == ext }
+      end
+
+      # -- serialization, in emission order --
+
+      def serialize_package_core_parts(content, content_types, package_rels,
+                                       document_rels)
+        serialize_package_infrastructure(content, content_types, package_rels)
+        serialize_document_properties(content)
+        serialize_custom_xml_items(content)
+        serialize_document_parts(content, document_rels)
+        serialize_theme_parts(content)
+      end
+
+      def serialize_package_auxiliary_parts(content)
+        serialize_notes_and_comments(content)
+        serialize_header_footer_parts(content)
+        serialize_embeddings(content)
+        serialize_raw_parts(content)
+      end
+
+      # Emits a model-backed part when the model is present.
+      def serialize_model_part(content, path, model)
+        content[path] = serialize_part(model) if model
+      end
+
+      def serialize_infrastructure_part(content, path, model)
+        content[path] = serialize_infrastructure(model) if model
+      end
+
+      def serialize_package_infrastructure(content, content_types, package_rels)
+        serialize_infrastructure_part(content, "[Content_Types].xml", content_types)
+        serialize_infrastructure_part(content, "_rels/.rels", package_rels)
+      end
+
+      def serialize_document_properties(content)
+        serialize_model_part(content, "docProps/core.xml", core_properties)
+        serialize_props_part(content, "docProps/app.xml", app_properties)
+        serialize_props_part(content, "docProps/custom.xml", custom_properties)
+      end
+
+      # docProps serialize without namespace prefixes.
+      def serialize_props_part(content, path, model)
+        return unless model
+
+        content[path] = add_standalone(model.to_xml(DOCX_PROPS_OPTIONS.dup))
+      end
+
+      def serialize_custom_xml_items(content)
+        return unless custom_xml_items && !custom_xml_items.empty?
+
+        custom_xml_items.each { |item| serialize_custom_xml_item(content, item) }
+      end
+
+      def serialize_custom_xml_item(content, item)
+        idx = item[:index]
+        content["customXml/item#{idx}.xml"] = item[:xml_content]
+        if item[:props_xml]
+          content["customXml/itemProps#{idx}.xml"] = item[:props_xml]
+        end
+        if item[:rels_xml]
+          content["customXml/_rels/item#{idx}.xml.rels"] = item[:rels_xml]
+        end
+      end
+
+      def serialize_document_parts(content, document_rels)
+        serialize_model_part(content, "word/document.xml", document)
+        serialize_model_part(content, "word/styles.xml", styles)
+        serialize_model_part(content, "word/numbering.xml", numbering)
+        serialize_model_part(content, "word/settings.xml", settings)
+        serialize_infrastructure_part(content, "word/_rels/settings.xml.rels", settings_rels)
+        serialize_model_part(content, "word/fontTable.xml", font_table)
+        serialize_model_part(content, "word/webSettings.xml", web_settings)
+        serialize_infrastructure_part(content, "word/_rels/document.xml.rels", document_rels)
+      end
+
+      def serialize_theme_parts(content)
+        serialize_model_part(content, "word/theme/theme1.xml", theme)
+        serialize_infrastructure_part(content, "word/theme/_rels/theme1.xml.rels", theme_rels)
+      end
+
+      def serialize_notes_and_comments(content)
+        serialize_notes(content)
+        serialize_model_part(content, "word/comments.xml", comments)
+        if document&.bibliography_sources
+          serialize_infrastructure_part(content, "word/sources.xml",
+                                        document.bibliography_sources)
+        end
+      end
+
+      def serialize_notes(content)
+        serialize_model_part(content, "word/footnotes.xml", footnotes)
+        serialize_model_part(content, "word/endnotes.xml", endnotes)
+        serialize_infrastructure_part(content, "word/_rels/footnotes.xml.rels", footnotes_rels)
+        serialize_infrastructure_part(content, "word/_rels/endnotes.xml.rels", endnotes_rels)
+      end
+
+      # Emit every header/footer part from the unified store: one part
+      # file per part, headers before footers (historic emission order).
+      def serialize_header_footer_parts(content)
+        parts = document&.header_footer_parts
+        return unless parts && !parts.empty?
+
+        ordered_header_footer_parts(parts).each do |part|
+          serialize_header_footer_part(content, part)
+        end
+      end
+
+      def ordered_header_footer_parts(parts)
+        parts.of_kind(:header) + parts.of_kind(:footer)
+      end
+
+      def serialize_header_footer_part(content, part)
+        return unless part.target && part.content
+
+        content["word/#{part.target}"] = serialize_part(part.serializable_content)
+      end
+
+      def serialize_embeddings(content)
+        return unless embeddings && !embeddings.empty?
+
+        embeddings.each do |target, part|
+          content["word/#{target}"] = part.content
         end
       end
 
