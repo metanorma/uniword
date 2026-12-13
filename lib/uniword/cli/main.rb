@@ -41,20 +41,11 @@ module Uniword
     def convert(input_path, output_path)
       from_format = options[:from]&.to_sym || :auto
       to_format = options[:to]&.to_sym || :auto
-
-      if options[:verbose]
-        say "Converting #{input_path} to #{output_path}...",
-            :green
-      end
+      say "Converting #{input_path} to #{output_path}...", :green if
+        options[:verbose]
 
       doc = DocumentFactory.from_file(input_path, format: from_format)
-
-      if options[:verbose]
-        say "  Loaded document:", :cyan
-        say "    Paragraphs: #{doc.paragraphs.count}"
-        say "    Tables: #{doc.tables.count}"
-        say "    Styles: #{doc.styles_configuration&.styles&.count || 0}"
-      end
+      report_convert_load(doc) if options[:verbose]
 
       doc.save(output_path, format: to_format)
       say "Conversion complete!", :green if options[:verbose]
@@ -77,33 +68,17 @@ module Uniword
     option :json, type: :boolean, default: false,
                   desc: "Output statistics as JSON (machine-readable)"
     def info(path)
-      detector = ::Uniword::FormatDetector.new
-      format = detector.detect(path)
+      format = ::Uniword::FormatDetector.new.detect(path)
       doc = load_document(path)
 
       if options[:json]
-        require "json"
-        stats = {
-          path: path,
-          format: format.to_s.upcase,
-          paragraphs: doc.paragraphs.count,
-          tables: doc.tables.count,
-          text_length: doc.text.length,
-          styles: doc.styles_configuration&.styles&.count || 0,
-        }
-        puts JSON.pretty_generate(stats)
+        report_info_json(path, format, doc)
         return
       end
 
       say "Analyzing #{path}...", :green
       say "\nFormat: #{format.to_s.upcase}", :cyan
-
-      say "\nDocument Statistics:", :cyan
-      say "  Paragraphs: #{doc.paragraphs.count}"
-      say "  Tables: #{doc.tables.count}"
-      say "  Text length: #{doc.text.length} characters"
-      say "  Styles: #{doc.styles_configuration.styles.count}" if doc.styles_configuration&.styles&.any?
-
+      report_info_stats(doc)
       display_verbose_info(doc) if options[:verbose]
       say "\nAnalysis complete!", :green
     rescue Uniword::Error => e
@@ -155,21 +130,10 @@ module Uniword
                   desc: "Output the validation report as JSON (machine-readable)"
     def validate(path)
       doc = load_document(path)
-
-      issues = Uniword::Validation::Engine.run(
-        Uniword::Validation::Rules::ModelContext.new(doc),
-      )
+      issues = run_validation_engine(doc)
 
       if options[:json]
-        require "json"
-        puts JSON.pretty_generate(
-          path: path,
-          valid: issues.none?(&:error?),
-          issues: issues.map { |i|
-            { code: i.code, severity: i.severity,
-              part: i.part, message: i.message }
-          },
-        )
+        report_validate_json(path, issues)
         exit 1 if issues.any?(&:error?)
         return
       end
@@ -202,11 +166,7 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def build(template_path, output_path)
-      unless File.exist?(template_path)
-        say("Template not found: #{template_path}", :red)
-        exit 1
-      end
-
+      verify_build_template!(template_path)
       template = Uniword::Template::Template.load(template_path)
 
       if options[:verbose]
@@ -214,10 +174,7 @@ module Uniword
         say("  Markers found: #{template.markers.count}")
       end
 
-      data = load_build_data
-      document = template.render(data)
-      document.save(output_path)
-
+      template.render(load_build_data).save(output_path)
       say("Built document: #{output_path}", :green)
     rescue Uniword::Error => e
       handle_error(e)
@@ -242,33 +199,11 @@ module Uniword
                      default: false
     option :json, desc: "Output JSON report", type: :boolean, default: false
     def check(path)
-      check_type = options[:type]
-      unless CHECK_TYPES.include?(check_type)
-        say("Unknown check type: #{check_type} " \
-            "(valid: #{CHECK_TYPES.join(', ')})", :red)
-        exit 1
-      end
-
-      doc = load_document(path)
-
-      reports = {}
-
-      if %w[all quality].include?(check_type)
-        checker = Quality::DocumentChecker.new
-        reports[:quality] = checker.check(doc)
-      end
-
-      if %w[all accessibility].include?(check_type)
-        checker = Accessibility::AccessibilityChecker.new
-        reports[:accessibility] = checker.check(doc)
-      end
+      verify_check_type!(options[:type])
+      reports = run_checkers(load_document(path), options[:type])
 
       if options[:json]
-        require "json"
-        output = reports.transform_values do |report|
-          { valid: report.valid?, issues: report.violations.count }
-        end
-        puts JSON.pretty_generate(output)
+        report_check_json(reports)
       else
         display_check_reports(reports)
       end
@@ -305,34 +240,11 @@ module Uniword
 
       say("Processing #{files.count} files...", :green) if options[:verbose]
 
-      success = 0
-      errors = []
-
-      files.each do |input_path|
-        basename = File.basename(input_path, ".*")
-        ext = options[:format] == "mhtml" ? ".mhtml" : ".docx"
-        output_path = File.join(output_dir, "#{basename}#{ext}")
-
-        begin
-          doc = DocumentFactory.from_file(input_path)
-          doc.save(output_path, format: options[:format].to_sym)
-          say("  #{File.basename(input_path)} -> #{File.basename(output_path)}") if options[:verbose]
-          success += 1
-        rescue StandardError => e
-          errors << "#{File.basename(input_path)}: #{e.message}"
-          if options[:verbose]
-            say("  Error: #{File.basename(input_path)}: #{e.message}",
-                :red)
-          end
-        end
-      end
+      success, errors = batch_convert_files(files, output_dir)
 
       say("\nBatch complete: #{success} converted, #{errors.count} errors",
           :green)
-      return if errors.empty?
-
-      say("Errors:", :red)
-      errors.each { |e| say("  - #{e}", :red) }
+      errors.each { |e| say("  - #{e}", :red) } unless errors.empty?
     rescue StandardError => e
       say "Error: #{e.message}", :red
       exit 1
@@ -673,6 +585,115 @@ module Uniword
 
     # -- plain-text (to/from) helpers -----------------------------------
 
+    # -- convert/info reporting helpers -------------------------------
+
+    def report_convert_load(doc)
+      say "  Loaded document:", :cyan
+      say "    Paragraphs: #{doc.paragraphs.count}"
+      say "    Tables: #{doc.tables.count}"
+      say "    Styles: #{doc.styles_configuration&.styles&.count || 0}"
+    end
+
+    def report_info_json(path, format, doc)
+      require "json"
+      stats = {
+        path: path,
+        format: format.to_s.upcase,
+        paragraphs: doc.paragraphs.count,
+        tables: doc.tables.count,
+        text_length: doc.text.length,
+        styles: doc.styles_configuration&.styles&.count || 0,
+      }
+      puts JSON.pretty_generate(stats)
+    end
+
+    def batch_convert_files(files, output_dir)
+      success = 0
+      errors = []
+      files.each do |input_path|
+        outcome = batch_convert_one(input_path, output_dir)
+        outcome[:ok] ? success += 1 : errors << outcome[:error]
+      end
+      [success, errors]
+    end
+
+    def batch_convert_one(input_path, output_dir)
+      basename = File.basename(input_path, ".*")
+      ext = options[:format] == "mhtml" ? ".mhtml" : ".docx"
+      output_path = File.join(output_dir, "#{basename}#{ext}")
+      DocumentFactory.from_file(input_path)
+        .save(output_path, format: options[:format].to_sym)
+      if options[:verbose]
+        say("  #{File.basename(input_path)} -> #{File.basename(output_path)}")
+      end
+      { ok: true }
+    rescue StandardError => e
+      say("  Error: #{File.basename(input_path)}: #{e.message}", :red) if
+        options[:verbose]
+      { ok: false, error: "#{File.basename(input_path)}: #{e.message}" }
+    end
+
+    def verify_build_template!(template_path)
+      return if File.exist?(template_path)
+
+      say("Template not found: #{template_path}", :red)
+      exit 1
+    end
+
+    def verify_check_type!(check_type)
+      return if CHECK_TYPES.include?(check_type)
+
+      say("Unknown check type: #{check_type} " \
+          "(valid: #{CHECK_TYPES.join(', ')})", :red)
+      exit 1
+    end
+
+    def run_checkers(doc, check_type)
+      reports = {}
+      if %w[all quality].include?(check_type)
+        reports[:quality] = Quality::DocumentChecker.new.check(doc)
+      end
+      if %w[all accessibility].include?(check_type)
+        reports[:accessibility] =
+          Accessibility::AccessibilityChecker.new.check(doc)
+      end
+      reports
+    end
+
+    def report_check_json(reports)
+      require "json"
+      output = reports.transform_values do |report|
+        { valid: report.valid?, issues: report.violations.count }
+      end
+      puts JSON.pretty_generate(output)
+    end
+
+    def run_validation_engine(doc)
+      Uniword::Validation::Engine.run(
+        Uniword::Validation::Rules::ModelContext.new(doc),
+      )
+    end
+
+    def report_validate_json(path, issues)
+      require "json"
+      puts JSON.pretty_generate(
+        path: path,
+        valid: issues.none?(&:error?),
+        issues: issues.map { |i|
+          { code: i.code, severity: i.severity,
+            part: i.part, message: i.message }
+        },
+      )
+    end
+
+    def report_info_stats(doc)
+      say "\nDocument Statistics:", :cyan
+      say "  Paragraphs: #{doc.paragraphs.count}"
+      say "  Tables: #{doc.tables.count}"
+      say "  Text length: #{doc.text.length} characters"
+      say "  Styles: #{doc.styles_configuration.styles.count}" if doc.styles_configuration&.styles&.any?
+    end
+
     # --json pairs with an output file; stdout text and a JSON report
     # cannot share the stream.
     def validate_plain_text_json!
@@ -893,30 +914,31 @@ module Uniword
     end
 
     def load_build_data
-      data = {}
-      if options[:data]
-        unless File.exist?(options[:data])
-          say("Data file not found: #{options[:data]}", :red)
-          exit 1
-        end
-
-        ext = File.extname(options[:data])
-        content = File.read(options[:data])
-        data = if ext == ".json"
-                 require "json"
-                 JSON.parse(content)
-               else
-                 require "yaml"
-                 YAML.safe_load(content) || {}
-               end
-      end
-
+      data = load_build_data_file || {}
       options["set"].each do |pair|
         key, value = pair.split("=", 2)
         data[key] = value if key && value
       end
-
       data
+    end
+
+    def load_build_data_file
+      return unless options[:data]
+
+      path = options[:data]
+      unless File.exist?(path)
+        say("Data file not found: #{path}", :red)
+        exit 1
+      end
+
+      content = File.read(path)
+      if File.extname(path) == ".json"
+        require "json"
+        return JSON.parse(content)
+      end
+
+      require "yaml"
+      YAML.safe_load(content) || {}
     end
 
     def apply_metadata_updates(core_properties)
@@ -937,33 +959,47 @@ module Uniword
       updated
     end
 
-    def display_metadata(core_properties)
-      meta = {
-        title: core_properties&.title,
-        author: core_properties&.creator,
-        subject: core_properties&.subject,
-        keywords: core_properties&.keywords,
-        description: core_properties&.description,
-        last_modified_by: core_properties&.last_modified_by,
-        revision: core_properties&.revision,
-        created: core_properties&.created,
-        modified: core_properties&.modified,
-      }
+    # [display label, JSON key, blank placeholder]
+    METADATA_FIELDS = [
+      ["Title", :title, "(none)"],
+      ["Author", :author, "(none)"],
+      ["Subject", :subject, "(none)"],
+      ["Keywords", :keywords, "(none)"],
+      ["Description", :description, "(none)"],
+      ["Modified by", :last_modified_by, "(none)"],
+      ["Revision", :revision, "(none)"],
+      ["Created", :created, "(unknown)"],
+      ["Modified", :modified, "(unknown)"],
+    ].freeze
 
+    def display_metadata(core_properties)
+      meta = metadata_hash(core_properties)
       if options[:json]
         require "json"
         puts JSON.pretty_generate(meta)
       else
-        say "Document Metadata:", :cyan
-        say "  Title:       #{meta[:title] || '(none)'}"
-        say "  Author:      #{meta[:author] || '(none)'}"
-        say "  Subject:     #{meta[:subject] || '(none)'}"
-        say "  Keywords:    #{meta[:keywords] || '(none)'}"
-        say "  Description: #{meta[:description] || '(none)'}"
-        say "  Modified by: #{meta[:last_modified_by] || '(none)'}"
-        say "  Revision:    #{meta[:revision] || '(none)'}"
-        say "  Created:     #{meta[:created] || '(unknown)'}"
-        say "  Modified:    #{meta[:modified] || '(unknown)'}"
+        display_metadata_table(meta)
+      end
+    end
+
+    def metadata_hash(props)
+      {
+        title: props&.title,
+        author: props&.creator,
+        subject: props&.subject,
+        keywords: props&.keywords,
+        description: props&.description,
+        last_modified_by: props&.last_modified_by,
+        revision: props&.revision,
+        created: props&.created,
+        modified: props&.modified,
+      }
+    end
+
+    def display_metadata_table(meta)
+      say "Document Metadata:", :cyan
+      METADATA_FIELDS.each do |label, key, blank|
+        say "  #{label.ljust(12)} #{meta[key] || blank}"
       end
     end
   end
