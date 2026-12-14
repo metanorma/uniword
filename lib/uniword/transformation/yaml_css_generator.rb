@@ -147,6 +147,56 @@ module Uniword
       DEFAULT_FONT_FAMILY = '"Cambria", serif'
       DEFAULT_FAREAST_FONT = '"SimSun", serif'
 
+      # Style keys with an mso-style-* metadata declaration, in emission order.
+      STYLE_META_DECLARATIONS = {
+        "quick_format" => ->(_value) { "  mso-style-qformat: yes;" },
+        "name" => ->(value) { %(  mso-style-name: "#{value}";) },
+        "based_on" => ->(value) { %(  mso-style-parent: "#{value}";) },
+        "linked_style" => ->(value) { %(  mso-style-link: "#{value}";) },
+        "next_style" => ->(value) { "  mso-style-next: #{value};" },
+        "ui_priority" => ->(value) { "  mso-style-priority: #{value};" },
+        "semi_hidden" => ->(_value) { "  mso-style-noshow: yes;" },
+      }.freeze
+
+      # The same for character styles, in their emission order.
+      CHAR_STYLE_META_DECLARATIONS = {
+        "name" => ->(value) { %(  mso-style-name: "#{value}";) },
+        "ui_priority" => ->(value) { "  mso-style-priority: #{value};" },
+        "semi_hidden" => ->(_value) { "  mso-style-noshow: yes;" },
+        "linked_style" => ->(value) { %(  mso-style-link: "#{value}";) },
+      }.freeze
+
+      ALIGNMENT_KEYWORDS = {
+        "both" => "justify", "left" => "left", "center" => "center",
+        "right" => "right", "distribute" => "justify"
+      }.freeze
+
+      # ISO-specific paragraph styles emitted by name, in this order.
+      ISO_PARAGRAPH_STYLES = %w[
+        ForewordTitle IntroTitle BiblioTitle ANNEX
+        a2 a3 a4 a5 a6
+        Note Example Code Formula Definition Terms TermNum
+        FigureTitle AnnexFigureTitle Tabletitle AnnexTableTitle
+        Tablebody BodyText ForewordText Source List ListParagraph
+        zzSTDTitle zzContents zzCopyright Header Footer
+        NormalWeb BalloonText Caption
+      ].freeze
+
+      # Paragraph styles whose rules are emitted by name; every other
+      # paragraph style follows in configuration order.
+      NAMED_PARAGRAPH_STYLES = (
+        ["Normal"] + (1..6).map { |n| "Heading#{n}" } +
+        (1..9).map { |n| "TOC#{n}" } + ISO_PARAGRAPH_STYLES
+      ).freeze
+
+      LIST_LEVEL_FORMATS = {
+        "bullet" => "mso-level-number-format: bullet;",
+        "upperLetter" => "mso-level-number-format: alpha-upper;",
+        "lowerLetter" => "mso-level-number-format: alpha-lower;",
+        "upperRoman" => "mso-level-number-format: roman-upper;",
+        "lowerRoman" => "mso-level-number-format: roman-lower;",
+      }.freeze
+
       # @param styles [Hash] Parsed styles.yml content
       # @param doc_defaults [Hash] Parsed doc_defaults.yml content
       # @param numbering [Hash, nil] Parsed numbering.yml content
@@ -163,16 +213,9 @@ module Uniword
 
       # Generate complete CSS string for MHTML output.
       def generate
-        parts = []
-        parts << "@charset \"UTF-8\";"
-        parts << generate_font_faces
-        parts << "/* Style Definitions */"
-        parts << generate_all_styles
-        parts << generate_page_section
-        parts << generate_list_section
-        parts << generate_mso_normal_table
-        parts << generate_list_containers
-        parts << generate_ol_ul
+        parts = ["@charset \"UTF-8\";", generate_font_faces, "/* Style Definitions */"]
+        parts.push(generate_all_styles, generate_page_section, generate_list_section,
+                   generate_mso_normal_table, generate_list_containers, generate_ol_ul)
         parts.compact.join("\n")
       end
 
@@ -180,13 +223,21 @@ module Uniword
 
       # Resolve default run properties from doc_defaults merged with Normal style.
       def resolve_defaults
-        normal_run = @para_styles.dig("Normal", "run_properties") || {}
-        merged = @doc_defaults.merge(normal_run)
+        merged = @doc_defaults.merge(@para_styles.dig("Normal", "run_properties") || {})
+        default_fonts(merged).merge(default_locale(merged))
+      end
+
+      def default_fonts(merged)
         {
           ascii_font: merged.dig("fonts", "ascii") || "Cambria",
           hansi_font: merged.dig("fonts", "hAnsi") || "Cambria",
           fareast_font: merged.dig("fonts", "eastAsia") || "Calibri",
           bidi_font: merged.dig("fonts", "cs") || "Times New Roman",
+        }
+      end
+
+      def default_locale(merged)
+        {
           font_size: merged["font_size"] || "11.0",
           lang: merged["lang_val"] || "en-GB",
           fareast_lang: merged["lang_eastasia"] || "en-US",
@@ -195,23 +246,24 @@ module Uniword
 
       # Collect all referenced fonts and generate @font-face declarations.
       def generate_font_faces
+        faces = referenced_fonts.filter_map { |font| font_face_for(font) }
+        "/* Font Definitions */\n#{faces.join("\n")}" unless faces.empty?
+      end
+
+      # Every font named by a style or by the resolved defaults.
+      def referenced_fonts
         fonts = Set.new
         collect_fonts_from_styles(@para_styles, fonts)
         collect_fonts_from_styles(@char_styles, fonts)
         fonts << @defaults[:ascii_font] if @defaults[:ascii_font]
+        fonts
+      end
 
-        faces = []
-        fonts.each do |font|
-          next if font.nil? || font.empty?
+      # Library declaration for a known font, a generic one otherwise.
+      def font_face_for(font)
+        return if font.nil? || font.empty?
 
-          face = FONT_FACE_LIBRARY[font]
-          faces << if face
-                     face.strip
-                   else
-                     generic_font_face(font)
-                   end
-        end
-        "/* Font Definitions */\n#{faces.join("\n")}" unless faces.empty?
+        FONT_FACE_LIBRARY.fetch(font) { generic_font_face(font) }.strip
       end
 
       def collect_fonts_from_styles(styles, fonts)
@@ -234,66 +286,56 @@ module Uniword
 
       # Generate all style rules (paragraph, heading, character).
       def generate_all_styles
-        parts = []
-
-        # Normal style
-        if @para_styles["Normal"]
-          parts << generate_mso_normal(@para_styles["Normal"])
-        end
-
-        # Headings h1-h6
-        (1..6).each do |n|
-          key = "Heading#{n}"
-          style = @para_styles[key]
-          parts << generate_heading(n, style, key) if style
-        end
-
-        # TOC styles
-        (1..9).each do |n|
-          key = "TOC#{n}"
-          style = @para_styles[key]
-          parts << generate_toc_style(n, style, key) if style
-        end
-
-        # ISO-specific paragraph styles
-        iso_para_styles = %w[
-          ForewordTitle IntroTitle BiblioTitle ANNEX
-          a2 a3 a4 a5 a6
-          Note Example Code Formula Definition Terms TermNum
-          FigureTitle AnnexFigureTitle Tabletitle AnnexTableTitle
-          Tablebody BodyText ForewordText Source List ListParagraph
-          zzSTDTitle zzContents zzCopyright Header Footer
-          NormalWeb BalloonText Caption
-        ]
-        iso_para_styles.each do |name|
-          style = @para_styles[name]
-          parts << generate_paragraph_style(name, style) if style
-        end
-
-        # Any remaining paragraph styles not yet generated
-        generated = Set.new(%w[Normal Heading1 Heading2 Heading3 Heading4 Heading5 Heading6
-                               TOC1 TOC2 TOC3 TOC4 TOC5 TOC6 TOC7 TOC8 TOC9] + iso_para_styles)
-        @para_styles.each do |name, style|
-          next if generated.include?(name)
-
-          parts << generate_paragraph_style(name, style)
-        end
-
-        # Generic p style
+        parts = named_paragraph_style_rules
+        parts.concat(remaining_paragraph_style_rules)
         parts << generate_generic_p
-
-        # Hyperlink styles
         parts << generate_hyperlink_styles
-
-        # Character styles
-        @char_styles.each do |name, style|
-          parts << generate_character_style(name, style)
-        end
-
-        # MsoChpDefault
+        @char_styles.each { |name, style| parts << generate_character_style(name, style) }
         parts << generate_mso_chp_default
 
         parts.compact.join("\n\n")
+      end
+
+      # Normal, h1-h6, TOC1-9, then the ISO paragraph styles.
+      def named_paragraph_style_rules
+        parts = normal_and_heading_rules
+        parts.concat(toc_rules)
+        parts.concat(iso_paragraph_rules)
+        parts
+      end
+
+      def normal_and_heading_rules
+        parts = []
+        normal = @para_styles["Normal"]
+        parts << generate_mso_normal(normal) if normal
+        (1..6).each do |level|
+          style = @para_styles["Heading#{level}"]
+          parts << generate_heading(level, style, "Heading#{level}") if style
+        end
+        parts
+      end
+
+      def toc_rules
+        (1..9).filter_map do |level|
+          style = @para_styles["TOC#{level}"]
+          generate_toc_style(level, style, "TOC#{level}") if style
+        end
+      end
+
+      def iso_paragraph_rules
+        ISO_PARAGRAPH_STYLES.filter_map do |name|
+          style = @para_styles[name]
+          generate_paragraph_style(name, style) if style
+        end
+      end
+
+      # Paragraph styles no earlier group emitted, in configuration order.
+      def remaining_paragraph_style_rules
+        @para_styles.filter_map do |name, style|
+          next if NAMED_PARAGRAPH_STYLES.include?(name)
+
+          generate_paragraph_style(name, style)
+        end
       end
 
       def generate_mso_normal(style)
@@ -344,261 +386,265 @@ module Uniword
         CSS
       end
 
-      # Build CSS properties string for a paragraph style.
+      # Build CSS properties string for a paragraph style: style
+      # metadata, then paragraph properties, then run properties, each
+      # group emitting its declarations in Word's order.
       def build_css_properties(style)
-        lines = []
         para_props = style["paragraph_properties"] || {}
         run_props = style["run_properties"] || {}
 
-        # mso-style metadata
-        lines << "  mso-style-unhide: no;"
-        if style["quick_format"]
-          lines << "  mso-style-qformat: yes;"
-        end
-        if style["name"]
-          lines << "  mso-style-name: \"#{style['name']}\";"
-        end
-        if style["based_on"]
-          lines << "  mso-style-parent: \"#{style['based_on']}\";"
-        end
-        if style["linked_style"]
-          lines << "  mso-style-link: \"#{style['linked_style']}\";"
-        end
-        if style["next_style"]
-          lines << "  mso-style-next: #{style['next_style']};"
-        end
-        if style["ui_priority"]
-          lines << "  mso-style-priority: #{style['ui_priority']};"
-        end
-        if style["semi_hidden"]
-          lines << "  mso-style-noshow: yes;"
-        end
+        (style_meta_lines(style) + paragraph_css_lines(para_props) + run_css_lines(run_props)).join("\n")
+      end
 
-        # Margins from spacing
+      def style_meta_lines(style)
+        lines = ["  mso-style-unhide: no;"]
+        STYLE_META_DECLARATIONS.each do |key, declaration|
+          value = style[key]
+          lines << declaration.call(value) if value
+        end
+        lines
+      end
+
+      def paragraph_css_lines(para_props)
+        lines = margin_lines(para_props)
+        lines.concat(alignment_lines(para_props))
+        lines.concat(line_height_lines(para_props["spacing"] || {}))
+        lines.concat(pagination_lines(para_props))
+        lines.concat(tab_stop_lines(para_props))
+        lines.concat(border_lines(para_props))
+        lines
+      end
+
+      def run_css_lines(run_props)
+        lines = run_font_lines(run_props)
+        lines.concat(run_emphasis_lines(run_props))
+        lines.concat(fareast_font_lines(run_props))
+        lines.concat(bidi_font_lines(run_props))
+        lines.concat(language_lines(run_props))
+        lines
+      end
+
+      # -- paragraph property lines --
+
+      # Margins, then indent overrides, then the text indent.
+      def margin_lines(para_props)
         spacing = para_props["spacing"] || {}
-        before = spacing["before"]
-        after = spacing["after"]
-        lines << if before
-                   "  margin-top: #{pt_value(before)};"
-                 else
-                   "  margin-top: 0cm;"
-                 end
-        lines << "  margin-right: 0cm;"
-        lines << if after
-                   "  margin-bottom: #{pt_value(after)};"
-                 else
-                   "  margin-bottom: #{pt_value(@normal_spacing_after)};"
-                 end
-        lines << "  margin-left: 0cm;"
+        lines = [
+          "  margin-top: #{spacing['before'] ? pt_value(spacing['before']) : '0cm'};",
+          "  margin-right: 0cm;",
+          "  margin-bottom: #{pt_value(spacing['after'] || @normal_spacing_after)};",
+          "  margin-left: 0cm;",
+        ]
+        lines.concat(indent_lines(para_props["indent"] || {}))
+        lines
+      end
 
-        # Indent
-        indent = para_props["indent"] || {}
-        if indent["left"] && indent["left"] != "0.0"
+      def indent_lines(indent)
+        lines = []
+        if non_zero?(indent["left"])
           lines << "  margin-left: #{cm_value(indent['left'])};"
         end
-        if indent["right"] && indent["right"] != "0.0"
+        if non_zero?(indent["right"])
           lines << "  margin-right: #{cm_value(indent['right'])};"
         end
+        lines.concat(text_indent_lines(indent))
+        lines
+      end
 
-        # Text indent (firstLine or hanging)
-        if indent["hanging"] && indent["hanging"] != "0.0"
-          lines << "  text-indent: -#{cm_value(indent['hanging'])};"
-        elsif indent["firstLine"] && indent["firstLine"] != "0.0"
-          lines << "  text-indent: #{cm_value(indent['firstLine'])};"
-        else
-          lines << "  text-indent: 0cm;" unless indent["hanging"]
-        end
+      # A hanging indent wins over a first-line indent; "0.0" values
+      # are ignored, and a present-but-zero hanging emits nothing.
+      def text_indent_lines(indent)
+        hanging = indent["hanging"]
+        return ["  text-indent: -#{cm_value(hanging)};"] if non_zero?(hanging)
 
-        # Alignment
+        first_line = indent["firstLine"]
+        return ["  text-indent: #{cm_value(first_line)};"] if non_zero?(first_line)
+        return [] if hanging
+
+        ["  text-indent: 0cm;"]
+      end
+
+      def non_zero?(value)
+        value && value != "0.0"
+      end
+
+      def alignment_lines(para_props)
         alignment = para_props["alignment"]
-        align_map = { "both" => "justify", "left" => "left", "center" => "center",
-                      "right" => "right", "distribute" => "justify" }
-        if alignment
-          lines << "  text-align: #{align_map[alignment] || alignment};"
-        end
+        return [] unless alignment
 
-        # Line height
+        ["  text-align: #{ALIGNMENT_KEYWORDS.fetch(alignment, alignment)};"]
+      end
+
+      def line_height_lines(spacing)
         line = spacing["line"]
-        if line
-          lines << "  line-height: #{pt_value(line)};"
-          rule = spacing["line_rule"]
-          if rule == "exact"
-            lines << "  mso-line-height-rule: exactly;"
-          end
-        end
+        return [] unless line
 
-        # Pagination
-        lines << "  mso-pagination: widow-orphan;"
-        if para_props["keep_next"]
-          lines << "  page-break-after: avoid;"
-        end
-        if para_props["page_break_before"]
-          lines << "  page-break-before: always;"
-        end
+        lines = ["  line-height: #{pt_value(line)};"]
+        lines << "  mso-line-height-rule: exactly;" if spacing["line_rule"] == "exact"
+        lines
+      end
 
-        # Outline level
+      def pagination_lines(para_props)
+        lines = ["  mso-pagination: widow-orphan;"]
+        lines << "  page-break-after: avoid;" if para_props["keep_next"]
+        lines << "  page-break-before: always;" if para_props["page_break_before"]
         outline = para_props["outline_level"]
-        if outline
-          lines << "  mso-outline-level: #{outline.to_i + 1};"
-        end
+        lines << "  mso-outline-level: #{outline.to_i + 1};" if outline
+        lines
+      end
 
-        # Tab stops
+      def tab_stop_lines(para_props)
         tabs = para_props["tabs"]
-        if tabs && !tabs.empty?
-          tab_parts = tabs.map do |tab|
-            pos = cm_value(tab["position"])
-            case tab["type"]
-            when "left" then pos
-            when "right" then "right #{pos}"
-            when "center" then "center #{pos}"
-            when "clear" then "clear #{pos}"
-            when "num" then pos
-            else pos
-            end
-          end
-          lines << "  tab-stops: #{tab_parts.join(' ')};"
-        end
+        return [] if tabs.nil? || tabs.empty?
 
-        # Borders
+        ["  tab-stops: #{tabs.map { |tab| tab_stop_declaration(tab) }.join(' ')};"]
+      end
+
+      def tab_stop_declaration(tab)
+        pos = cm_value(tab["position"])
+        case tab["type"]
+        when "right" then "right #{pos}"
+        when "center" then "center #{pos}"
+        when "clear" then "clear #{pos}"
+        else pos
+        end
+      end
+
+      def border_lines(para_props)
         borders = para_props["borders"]
-        if borders && !borders.empty?
-          borders.each do |border|
-            side = border["type"]
-            val = border["val"]
-            sz = border["sz"]
-            space = border["space"]
-            color = border["color"]
-            border_str = "#{val}"
-            border_str += " ##{color}" if color
-            border_str += " #{pt_value(sz)}" if sz
-            lines << "  border-#{side}: #{border_str};"
-            lines << "  mso-border-#{side}-alt: solid ##{color} #{pt_value(sz)};" if color && sz
-            if space
-              ["top", "bottom"].include?(side) ? "top" : "left"
-              lines << "  padding: #{pt_value(space)};"
-            end
-          end
+        return [] if borders.nil? || borders.empty?
+
+        borders.flat_map { |border| border_declarations(border) }
+      end
+
+      def border_declarations(border)
+        side = border["type"]
+        declarations = ["  border-#{side}: #{border_value(border)};"]
+        if border["color"] && border["sz"]
+          declarations << "  mso-border-#{side}-alt: solid ##{border['color']} #{pt_value(border['sz'])};"
         end
+        declarations << "  padding: #{pt_value(border['space'])};" if border["space"]
+        declarations
+      end
 
-        # Font size
-        font_size = run_props["font_size"]
-        lines << if font_size
-                   "  font-size: #{pt_value(font_size)};"
-                 else
-                   "  font-size: #{pt_value(@defaults[:font_size])};"
-                 end
+      def border_value(border)
+        value = border["val"].to_s
+        value += " ##{border['color']}" if border["color"]
+        value += " #{pt_value(border['sz'])}" if border["sz"]
+        value
+      end
 
-        # Font family
-        fonts = run_props["fonts"] || {}
-        ascii = fonts["ascii"] || @defaults[:ascii_font]
-        if ascii
-          lines << "  font-family: \"#{ascii}\", serif;"
-        end
+      # -- run property lines --
 
-        # Bold/Italic
-        if run_props["bold"]
-          lines << "  font-weight: bold;"
-        end
-        if run_props["italic"]
-          lines << "  font-style: italic;"
-        end
+      def run_font_lines(run_props)
+        font_size = run_props["font_size"] || @defaults[:font_size]
+        lines = ["  font-size: #{pt_value(font_size)};"]
+        ascii = ascii_font(run_props)
+        lines << "  font-family: \"#{ascii}\", serif;" if ascii
+        lines
+      end
 
-        # Underline
-        if run_props["underline"]
-          lines << "  text-decoration: underline;"
-        end
+      # The style's Latin font, falling back to the resolved default.
+      def ascii_font(run_props)
+        (run_props["fonts"] || {})["ascii"] || @defaults[:ascii_font]
+      end
 
-        # Color
-        color = run_props["color"]
-        if color
-          lines << "  color: ##{color};"
-        end
+      def run_emphasis_lines(run_props)
+        [
+          ("  font-weight: bold;" if run_props["bold"]),
+          ("  font-style: italic;" if run_props["italic"]),
+          ("  text-decoration: underline;" if run_props["underline"]),
+          ("  color: ##{run_props['color']};" if run_props["color"]),
+        ].compact
+      end
 
-        # Font-specific mso properties
-        fareast = fonts["eastAsia"]
-        if fareast
-          lines << "  mso-fareast-font-family: \"#{fareast}\", serif;"
-        elsif ascii == "Cambria"
-          lines << "  mso-fareast-font-family: \"SimSun\", serif;"
-        end
+      # An East Asian font, or SimSun when the Latin font is Cambria.
+      def fareast_font_lines(run_props)
+        fareast = (run_props["fonts"] || {})["eastAsia"]
+        return ["  mso-fareast-font-family: \"#{fareast}\", serif;"] if fareast
+        return ["  mso-fareast-font-family: \"SimSun\", serif;"] if ascii_font(run_props) == "Cambria"
 
-        bidi = fonts["cs"]
-        if bidi
-          lines << "  mso-bidi-font-family: \"#{bidi}\", serif;"
-        elsif ascii
-          lines << "  mso-bidi-font-family: \"#{ascii}\", serif;"
-        end
+        []
+      end
 
-        # Language
-        lang = run_props["lang_val"]
-        lines << "  mso-ansi-language: #{lang || @defaults[:lang]};"
+      # A complex-script font, falling back to the Latin font.
+      def bidi_font_lines(run_props)
+        bidi = (run_props["fonts"] || {})["cs"] || ascii_font(run_props)
+        return [] unless bidi
 
+        ["  mso-bidi-font-family: \"#{bidi}\", serif;"]
+      end
+
+      def language_lines(run_props)
+        lines = ["  mso-ansi-language: #{run_props['lang_val'] || @defaults[:lang]};"]
         fareast_lang = run_props["lang_eastasia"]
-        if fareast_lang
-          lines << "  mso-fareast-language: #{lang_code(fareast_lang)};"
-        end
-
-        lines.join("\n")
+        lines << "  mso-fareast-language: #{lang_code(fareast_lang)};" if fareast_lang
+        lines
       end
 
       # Build CSS properties for character styles.
       def build_char_css_properties(style)
-        lines = []
         run_props = style["run_properties"] || {}
 
-        # mso-style metadata
-        lines << "  mso-style-name: \"#{style['name']}\";" if style["name"]
-        if style["ui_priority"]
-          lines << "  mso-style-priority: #{style['ui_priority']};"
-        end
-        if style["semi_hidden"]
-          lines << "  mso-style-noshow: yes;"
-        end
-        if style["linked_style"]
-          lines << "  mso-style-link: \"#{style['linked_style']}\";"
-        end
+        (char_style_meta_lines(style) + char_font_size_lines(run_props) +
+         char_font_family_lines(run_props) + char_emphasis_lines(run_props) +
+         char_language_lines(run_props)).join("\n")
+      end
 
-        # Font size
+      def char_style_meta_lines(style)
+        CHAR_STYLE_META_DECLARATIONS.filter_map do |key, declaration|
+          value = style[key]
+          declaration.call(value) if value
+        end
+      end
+
+      def char_font_size_lines(run_props)
         font_size = run_props["font_size"]
-        if font_size
-          lines << "  mso-ansi-font-size: #{pt_value(font_size)};"
-          lines << "  mso-bidi-font-size: #{pt_value(font_size)};" if run_props["font_size_cs"]
-        end
+        return [] unless font_size
 
-        # Font family
+        lines = ["  mso-ansi-font-size: #{pt_value(font_size)};"]
+        lines << "  mso-bidi-font-size: #{pt_value(font_size)};" if run_props["font_size_cs"]
+        lines
+      end
+
+      def char_font_family_lines(run_props)
         fonts = run_props["fonts"] || {}
-        ascii = fonts["ascii"]
-        if ascii
-          lines << "  font-family: \"#{ascii}\", serif;"
-          lines << "  mso-ascii-font-family: #{ascii};"
+        lines = char_ascii_font_lines(fonts["ascii"])
+        lines << "  mso-fareast-font-family: \"#{fonts['eastAsia']}\", serif;" if fonts["eastAsia"]
+        lines << "  mso-hansi-font-family: \"#{fonts['hAnsi']}\", serif;" if fonts["hAnsi"]
+        lines << "  mso-bidi-font-family: \"#{fonts['cs']}\";" if fonts["cs"]
+        lines
+      end
+
+      def char_ascii_font_lines(ascii)
+        return [] unless ascii
+
+        ["  font-family: \"#{ascii}\", serif;", "  mso-ascii-font-family: #{ascii};"]
+      end
+
+      def char_emphasis_lines(run_props)
+        lines = []
+        if run_props["bold"]
+          lines << "  font-weight: bold;"
+          lines << "  mso-bidi-font-weight: normal;"
         end
-
-        fareast = fonts["eastAsia"]
-        lines << "  mso-fareast-font-family: \"#{fareast}\", serif;" if fareast
-
-        hansi = fonts["hAnsi"]
-        lines << "  mso-hansi-font-family: \"#{hansi}\", serif;" if hansi
-
-        bidi = fonts["cs"]
-        lines << "  mso-bidi-font-family: \"#{bidi}\";" if bidi
-
-        # Bold/Italic
-        lines << "  font-weight: bold;" if run_props["bold"]
-        lines << "  mso-bidi-font-weight: normal;" if run_props["bold"]
         lines << "  font-style: italic;" if run_props["italic"]
+        lines.concat(char_color_lines(run_props))
+        lines
+      end
 
-        # Color
-        color = run_props["color"]
-        lines << "  color: ##{color};" if color
+      def char_color_lines(run_props)
+        [
+          ("  color: ##{run_props['color']};" if run_props["color"]),
+          ("  text-decoration: underline;" if run_props["underline"]),
+        ].compact
+      end
 
-        # Underline
-        lines << "  text-decoration: underline;" if run_props["underline"]
+      def char_language_lines(run_props)
+        lang = run_props["lang_val"] || @defaults[:lang]
+        return [] unless lang
 
-        # Language
-        lang = run_props["lang_val"]
-        lines << "  mso-ansi-language: #{lang || @defaults[:lang]};" if lang || @defaults[:lang]
-
-        lines.join("\n")
+        ["  mso-ansi-language: #{lang};"]
       end
 
       def generate_generic_p
@@ -718,46 +764,37 @@ module Uniword
       end
 
       def generate_list_definition(idx, defn)
-        defn["abstract_num_id"]
-        levels = defn["levels"] || []
         parts = ["@list l#{idx} {"]
-
-        # Build level CSS
-        levels.each do |level|
-          level_num = level["ilvl"].to_i
-          parts << "  @list l#{idx}:level#{level_num + 1} {"
-
-          fmt = level["format"]
-          if fmt
-            fmt_map = {
-              "decimal" => nil, "bullet" => "mso-level-number-format: bullet;",
-              "upperLetter" => "mso-level-number-format: alpha-upper;",
-              "lowerLetter" => "mso-level-number-format: alpha-lower;",
-              "upperRoman" => "mso-level-number-format: roman-upper;",
-              "lowerRoman" => "mso-level-number-format: roman-lower;"
-            }
-            parts << "    #{fmt_map[fmt]}" if fmt_map[fmt]
-          end
-
-          text = level["text"]
-          parts << "    mso-level-text: \"#{text}\";" if text
-
-          para_props = level["paragraph_properties"] || {}
-          indent = para_props["indent"] || {}
-          left = indent["left"]
-          hanging = indent["hanging"]
-          if left
-            parts << "    margin-left: #{cm_value(left)};"
-          end
-          if hanging
-            parts << "    text-indent: -#{cm_value(hanging)};"
-          end
-
-          parts << "  }"
+        (defn["levels"] || []).each do |level|
+          parts.concat(list_level_lines(idx, level))
         end
-
         parts << "}"
         parts.join("\n")
+      end
+
+      def list_level_lines(idx, level)
+        level_num = level["ilvl"].to_i
+        lines = ["  @list l#{idx}:level#{level_num + 1} {"]
+        lines.concat(list_level_format_lines(level))
+        lines.concat(list_level_indent_lines(level["paragraph_properties"] || {}))
+        lines << "  }"
+        lines
+      end
+
+      def list_level_format_lines(level)
+        lines = []
+        format_declaration = LIST_LEVEL_FORMATS[level["format"]]
+        lines << "    #{format_declaration}" if format_declaration
+        lines << "    mso-level-text: \"#{level['text']}\";" if level["text"]
+        lines
+      end
+
+      def list_level_indent_lines(para_props)
+        indent = para_props["indent"] || {}
+        lines = []
+        lines << "    margin-left: #{cm_value(indent['left'])};" if indent["left"]
+        lines << "    text-indent: -#{cm_value(indent['hanging'])};" if indent["hanging"]
+        lines
       end
 
       def generate_list_containers
