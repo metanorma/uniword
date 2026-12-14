@@ -32,46 +32,11 @@ module Uniword
     option :json, desc: "Output as JSON (machine-readable)",
                   type: :boolean, default: false
     def comments(path)
-      doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
+      manager = review_manager(path)
       comment_list = manager.list_comments
+      return say "No comments found.", :yellow if comment_list.empty?
 
-      if comment_list.empty?
-        say "No comments found.", :yellow
-        return
-      end
-
-      if options[:json]
-        require "json"
-        anchors = manager.comment_anchor_texts
-        puts JSON.pretty_generate(comment_list.map do |comment|
-          {
-            id: comment.comment_id,
-            author: comment.author,
-            date: comment.date,
-            text: comment.text,
-            anchored_text: anchors[comment.comment_id.to_s],
-          }
-        end)
-        return
-      end
-
-      say "Comments (#{comment_list.count}):", :green
-      comment_list.each_with_index do |comment, idx|
-        say "  #{idx + 1}. ID: #{comment.comment_id}"
-        say "     Author: #{comment.author || '(unknown)'}"
-        say "     Date:   #{comment.date || '(unknown)'}"
-
-        if options[:verbose]
-          say "     Text:   #{comment.text}"
-        else
-          preview = comment.text&.[](0..60) || "(empty)"
-          preview += "..." if comment.text.to_s.length > 60
-          say "     Text:   #{preview}"
-        end
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      options[:json] ? print_comments_json(manager, comment_list) : print_comments(comment_list)
     rescue StandardError => e
       handle_error(e)
     end
@@ -98,47 +63,10 @@ module Uniword
     option :json, desc: "Output as JSON (machine-readable)",
                   type: :boolean, default: false
     def changes(path)
-      doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
+      revisions = filtered_revisions(review_manager(path))
+      return say "No tracked changes found.", :yellow if revisions.empty?
 
-      revisions = filtered_revisions(manager)
-
-      if revisions.empty?
-        say "No tracked changes found.", :yellow
-        return
-      end
-
-      if options[:json]
-        require "json"
-        puts JSON.pretty_generate(revisions.map do |rev|
-          {
-            id: rev.revision_id,
-            author: rev.author,
-            date: rev.date,
-            type: rev.type.to_s,
-            text: rev.text,
-          }
-        end)
-        return
-      end
-
-      say "Tracked changes (#{revisions.count}):", :green
-      revisions.each_with_index do |rev, idx|
-        say "  #{idx + 1}. ID: #{rev.revision_id}"
-        say "     Type:   #{format_type(rev.type)}"
-        say "     Author: #{rev.author || '(unknown)'}"
-        say "     Date:   #{rev.date || '(unknown)'}"
-
-        if options[:verbose]
-          say "     Text:   #{rev.text}"
-        else
-          preview = rev.text&.[](0..40) || "(empty)"
-          preview += "..." if rev.text.to_s.length > 40
-          say "     Text:   #{preview}"
-        end
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      options[:json] ? print_revisions_json(revisions) : print_revisions(revisions)
     rescue StandardError => e
       handle_error(e)
     end
@@ -203,19 +131,7 @@ module Uniword
     option :output, aliases: "-o", desc: "Output file (overwrites if omitted)",
                     type: :string
     def accept_all(path)
-      doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
-
-      count = manager.accept_all
-      save_output(doc, path)
-
-      if count.positive?
-        say "Accepted #{count} revision(s).", :green
-      else
-        say "No revisions to accept.", :yellow
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      apply_to_all(path, "Accepted", "No revisions to accept.", &:accept_all)
     rescue StandardError => e
       handle_error(e)
     end
@@ -231,19 +147,7 @@ module Uniword
     option :output, aliases: "-o", desc: "Output file (overwrites if omitted)",
                     type: :string
     def reject_all(path)
-      doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
-
-      count = manager.reject_all
-      save_output(doc, path)
-
-      if count.positive?
-        say "Rejected #{count} revision(s).", :green
-      else
-        say "No revisions to reject.", :yellow
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      apply_to_all(path, "Rejected", "No revisions to reject.", &:reject_all)
     rescue StandardError => e
       handle_error(e)
     end
@@ -260,24 +164,11 @@ module Uniword
     DESC
     def track_changes(command, input_path, output_path = nil)
       doc = load_document(input_path)
-
       case command.to_sym
-      when :on
-        doc.track_changes_on!
-        doc.save(output_path || input_path)
-        say "Change tracking ON in #{output_path || input_path}", :green
-      when :off
-        doc.track_changes_off!
-        doc.save(output_path || input_path)
-        say "Change tracking OFF in #{output_path || input_path}", :green
-      when :status
-        say doc.track_changes_enabled? ? "ON" : "OFF"
-      else
-        say "Unknown subcommand: #{command}. Use on, off, or status.", :red
-        exit 1
+      when :on, :off then toggle_track_changes(doc, command.to_sym, output_path || input_path)
+      when :status then report_tracking_state(doc)
+      else unknown_track_changes_command(command)
       end
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -292,21 +183,11 @@ module Uniword
     DESC
     def interactive(path)
       doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
+      result = interactive_session(doc).run
+      return unless result[:accepted].positive? || result[:rejected].positive?
 
-      session = Review::InteractiveReview.new(
-        manager,
-        output: $stdout,
-        input: $stdin,
-      )
-      result = session.run
-
-      if result[:accepted].positive? || result[:rejected].positive?
-        save_output(doc, path)
-        say "Document updated.", :green
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      save_output(doc, path)
+      say "Document updated.", :green
     rescue StandardError => e
       handle_error(e)
     end
@@ -324,33 +205,42 @@ module Uniword
     def apply_decisions(path, revision_id, action, label)
       doc = load_document(path)
       manager = Review::ReviewManager.new(doc)
-
-      if revision_id
-        found = decide(manager, action, revision_id)
-        unless found
-          say "Revision '#{revision_id}' not found.", :red
-          exit 1
-        end
-        count = 1
-      else
-        targets = filtered_revisions(manager)
-        # Capture the count first: deciding a revision splices it out
-        # of the facade's list, which `targets` may alias.
-        count = targets.count
-        targets.each { |rev| decide(manager, action, rev.revision_id) }
-      end
+      count = decide_revisions(manager, revision_id, action)
 
       save_output(doc, path)
+      report_decisions(label, count)
+    rescue StandardError => e
+      handle_error(e)
+    end
 
+    # Decides the revision with the given ID, or every revision matching
+    # the filters when no ID is given. Returns how many were decided.
+    def decide_revisions(manager, revision_id, action)
+      return decide_filtered(manager, action) unless revision_id
+
+      found = decide(manager, action, revision_id)
+      unless found
+        say "Revision '#{revision_id}' not found.", :red
+        exit 1
+      end
+      1
+    end
+
+    def decide_filtered(manager, action)
+      targets = filtered_revisions(manager)
+      # Capture the count first: deciding a revision splices it out
+      # of the facade's list, which `targets` may alias.
+      count = targets.count
+      targets.each { |rev| decide(manager, action, rev.revision_id) }
+      count
+    end
+
+    def report_decisions(label, count)
       if count.positive?
         say "#{label} #{count} revision(s).", :green
       else
         say "No matching revisions found.", :yellow
       end
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e)
     end
 
     # Dispatch one revision decision to the review manager.
@@ -372,23 +262,21 @@ module Uniword
     # @param manager [Review::ReviewManager] The review manager
     # @return [Array<Uniword::Revision>] Filtered revisions
     def filtered_revisions(manager)
-      revisions = manager.list_revisions
+      revisions = by_author(manager.list_revisions)
+      revisions = filter_by_date_range(revisions, options[:since], options[:until])
+      by_type(revisions)
+    end
 
-      if options[:author]
-        revisions = revisions.select do |r|
-          r.author == options[:author]
-        end
-      end
+    def by_author(revisions)
+      return revisions unless options[:author]
 
-      revisions = filter_by_date_range(revisions, options[:since],
-                                       options[:until])
+      revisions.select { |r| r.author == options[:author] }
+    end
 
-      if options[:type]
-        type = options[:type].to_sym
-        revisions = revisions.select { |r| r.type == type }
-      end
+    def by_type(revisions)
+      return revisions unless options[:type]
 
-      revisions
+      revisions.select { |r| r.type == options[:type].to_sym }
     end
 
     # Keep revisions whose date falls within [since, until]. Dates are
@@ -405,12 +293,14 @@ module Uniword
       upper = parse_filter_time(until_date, end_of_day: true)
       return revisions unless lower || upper
 
-      revisions.select do |revision|
-        date = parse_filter_time(revision.date)
-        next false unless date
+      revisions.select { |revision| date_in_range?(revision.date, lower, upper) }
+    end
 
-        (lower.nil? || date >= lower) && (upper.nil? || date <= upper)
-      end
+    def date_in_range?(date_value, lower, upper)
+      date = parse_filter_time(date_value)
+      return false unless date
+
+      (lower.nil? || date >= lower) && (upper.nil? || date <= upper)
     end
 
     # Parse an ISO 8601 timestamp or date (2026-01-31 or
@@ -426,15 +316,18 @@ module Uniword
 
       Time.iso8601(value.to_s)
     rescue ArgumentError
-      date = begin
-        Date.iso8601(value.to_s)
-      rescue ArgumentError
-        say "Invalid date: '#{value}' (expected ISO 8601, " \
-            "e.g. 2026-01-31 or 2026-01-31T12:00:00Z)", :red
-        exit 1
-      end
-      start_of_day = Time.utc(date.year, date.month, date.day)
+      start_of_day = start_of_filter_day(value)
       end_of_day ? start_of_day + 86_399 : start_of_day
+    end
+
+    # Start of the UTC day for a date-only value; exits on garbage.
+    def start_of_filter_day(value)
+      date = Date.iso8601(value.to_s)
+      Time.utc(date.year, date.month, date.day)
+    rescue ArgumentError
+      say "Invalid date: '#{value}' (expected ISO 8601, " \
+          "e.g. 2026-01-31 or 2026-01-31T12:00:00Z)", :red
+      exit 1
     end
 
     # Format revision type for display.
@@ -458,6 +351,115 @@ module Uniword
     def save_output(doc, original_path)
       output_path = options[:output] || original_path
       doc.save(output_path)
+    end
+
+    def review_manager(path)
+      Review::ReviewManager.new(load_document(path))
+    end
+
+    # Runs one whole-document decision, saves, and reports the count.
+    def apply_to_all(path, verb, nothing_message)
+      doc = load_document(path)
+      count = yield Review::ReviewManager.new(doc)
+      save_output(doc, path)
+
+      if count.positive?
+        say "#{verb} #{count} revision(s).", :green
+      else
+        say nothing_message, :yellow
+      end
+    end
+
+    def toggle_track_changes(doc, state, target)
+      if state == :on
+        doc.track_changes_on!
+      else
+        doc.track_changes_off!
+      end
+      doc.save(target)
+      say "Change tracking #{state.to_s.upcase} in #{target}", :green
+    end
+
+    def report_tracking_state(doc)
+      say doc.track_changes_enabled? ? "ON" : "OFF"
+    end
+
+    def unknown_track_changes_command(command)
+      say "Unknown subcommand: #{command}. Use on, off, or status.", :red
+      exit 1
+    end
+
+    def interactive_session(doc)
+      Review::InteractiveReview.new(Review::ReviewManager.new(doc),
+                                    output: $stdout, input: $stdin)
+    end
+
+    # -- listing output --
+
+    def print_comments_json(manager, comment_list)
+      require "json"
+      anchors = manager.comment_anchor_texts
+      puts JSON.pretty_generate(comment_list.map { |comment| comment_json(comment, anchors) })
+    end
+
+    def comment_json(comment, anchors)
+      {
+        id: comment.comment_id,
+        author: comment.author,
+        date: comment.date,
+        text: comment.text,
+        anchored_text: anchors[comment.comment_id.to_s],
+      }
+    end
+
+    def print_comments(comment_list)
+      say "Comments (#{comment_list.count}):", :green
+      comment_list.each_with_index { |comment, idx| print_comment(comment, idx) }
+    end
+
+    def print_comment(comment, idx)
+      say "  #{idx + 1}. ID: #{comment.comment_id}"
+      say "     Author: #{comment.author || '(unknown)'}"
+      say "     Date:   #{comment.date || '(unknown)'}"
+      say "     Text:   #{display_text(comment.text, 60)}"
+    end
+
+    def print_revisions_json(revisions)
+      require "json"
+      puts JSON.pretty_generate(revisions.map { |rev| revision_json(rev) })
+    end
+
+    def revision_json(rev)
+      {
+        id: rev.revision_id,
+        author: rev.author,
+        date: rev.date,
+        type: rev.type.to_s,
+        text: rev.text,
+      }
+    end
+
+    def print_revisions(revisions)
+      say "Tracked changes (#{revisions.count}):", :green
+      revisions.each_with_index { |rev, idx| print_revision(rev, idx) }
+    end
+
+    def print_revision(rev, idx)
+      say "  #{idx + 1}. ID: #{rev.revision_id}"
+      say "     Type:   #{format_type(rev.type)}"
+      say "     Author: #{rev.author || '(unknown)'}"
+      say "     Date:   #{rev.date || '(unknown)'}"
+      say "     Text:   #{display_text(rev.text, 40)}"
+    end
+
+    # Full text under --verbose, otherwise the first `limit` characters
+    # with an ellipsis when the text was truncated.
+    def display_text(text, limit)
+      return text if options[:verbose]
+
+      preview = text&.[](0..limit) || "(empty)"
+      preview += "..." if text.to_s.length > limit
+      preview
     end
   end
 end
