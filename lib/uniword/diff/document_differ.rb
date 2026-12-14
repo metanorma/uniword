@@ -41,6 +41,15 @@ module Uniword
         )
       end
 
+      # Paragraph-level formatting fields compared by reader name.
+      PARA_FORMAT_FIELDS = { alignment: :alignment, style: :style }.freeze
+
+      # Run-level formatting fields compared by reader name.
+      RUN_FORMAT_FIELDS = {
+        bold: :bold, italic: :italic, underline: :underline,
+        font: :fonts, size: :size, color: :color
+      }.freeze
+
       private
 
       # Whether to compare text only (skip formatting).
@@ -59,39 +68,28 @@ module Uniword
       def diff_text
         old_paras = @old_doc.paragraphs
         new_paras = @new_doc.paragraphs
-        changes = []
 
-        alignment = align_paragraphs(old_paras, new_paras)
+        align_paragraphs(old_paras, new_paras).flat_map do |action, old_idx, new_idx|
+          text_change(action, old_paras, new_paras, old_idx, new_idx)
+        end.compact
+      end
 
-        alignment.each do |action, old_idx, new_idx|
-          case action
-          when :added
-            para = new_paras[new_idx]
-            changes << build_change(
-              :added, nil, para.text,
-              position: new_idx
-            )
-          when :removed
-            para = old_paras[old_idx]
-            changes << build_change(
-              :removed, para.text, nil,
-              position: old_idx
-            )
-          when :modified
-            old_para = old_paras[old_idx]
-            new_para = new_paras[new_idx]
-            old_text = old_para.text
-            new_text = new_para.text
-            if old_text != new_text
-              changes << build_change(
-                :modified, old_text, new_text,
-                position: new_idx
-              )
-            end
-          end
+      # nil for kept pairs and modified pairs with identical text.
+      def text_change(action, old_paras, new_paras, old_idx, new_idx)
+        case action
+        when :added
+          build_change(:added, nil, new_paras[new_idx].text, position: new_idx)
+        when :removed
+          build_change(:removed, old_paras[old_idx].text, nil, position: old_idx)
+        when :modified
+          modified_text_change(old_paras[old_idx], new_paras[new_idx], new_idx)
         end
+      end
 
-        changes
+      def modified_text_change(old_para, new_para, position)
+        return nil if old_para.text == new_para.text
+
+        build_change(:modified, old_para.text, new_para.text, position: position)
       end
 
       # Compare formatting of aligned paragraphs.
@@ -104,57 +102,32 @@ module Uniword
       def diff_formatting
         old_paras = @old_doc.paragraphs
         new_paras = @new_doc.paragraphs
-        changes = []
 
-        alignment = align_paragraphs(old_paras, new_paras)
-
-        alignment.each do |action, old_idx, new_idx|
+        align_paragraphs(old_paras, new_paras).flat_map do |action, old_idx, new_idx|
           next unless action == :modified
 
-          old_para = old_paras[old_idx]
-          new_para = new_paras[new_idx]
-
-          changes.concat(
-            diff_paragraph_formatting(old_para, new_para, new_idx),
-          )
-          changes.concat(
-            diff_run_formatting(old_para, new_para, new_idx),
-          )
-        end
-
-        changes
+          pair = [old_paras[old_idx], new_paras[new_idx]]
+          diff_paragraph_formatting(*pair, new_idx) + diff_run_formatting(*pair, new_idx)
+        end.compact.flatten
       end
 
       # Compare document structure (paragraph/table counts, positions).
       #
       # @return [Array<Hash>]
       def diff_structure
-        changes = []
+        count_changes(:paragraph, @old_doc.paragraphs.size, @new_doc.paragraphs.size) +
+          count_changes(:table, @old_doc.tables.size, @new_doc.tables.size)
+      end
 
-        old_paras = @old_doc.paragraphs
-        new_paras = @new_doc.paragraphs
-        old_tables = @old_doc.tables
-        new_tables = @new_doc.tables
+      def count_changes(kind, old_count, new_count)
+        return [] if old_count == new_count
 
-        if old_paras.size != new_paras.size
-          changes << {
-            type: :structure,
-            change: :paragraph_count,
-            old_count: old_paras.size,
-            new_count: new_paras.size,
-          }
-        end
-
-        if old_tables.size != new_tables.size
-          changes << {
-            type: :structure,
-            change: :table_count,
-            old_count: old_tables.size,
-            new_count: new_tables.size,
-          }
-        end
-
-        changes
+        [{
+          type: :structure,
+          change: :"#{kind}_count",
+          old_count: old_count,
+          new_count: new_count,
+        }]
       end
 
       # Compare document metadata (core properties).
@@ -187,30 +160,23 @@ module Uniword
       def diff_styles
         old_styles = extract_styles(@old_doc)
         new_styles = extract_styles(@new_doc)
-        old_ids = old_styles.keys
-        new_ids = new_styles.keys
 
-        # Added styles
-        changes = (new_ids - old_ids).map do |style_id|
-          {
-            type: :style,
-            change: :added,
-            style_id: style_id,
-            name: new_styles[style_id],
-          }
+        added_style_changes(new_styles, old_styles) +
+          removed_style_changes(old_styles, new_styles)
+      end
+
+      def added_style_changes(new_styles, old_styles)
+        (new_styles.keys - old_styles.keys).map do |style_id|
+          { type: :style, change: :added, style_id: style_id,
+            name: new_styles[style_id] }
         end
+      end
 
-        # Removed styles
-        (old_ids - new_ids).each do |style_id|
-          changes << {
-            type: :style,
-            change: :removed,
-            style_id: style_id,
-            name: old_styles[style_id],
-          }
+      def removed_style_changes(old_styles, new_styles)
+        (old_styles.keys - new_styles.keys).map do |style_id|
+          { type: :style, change: :removed, style_id: style_id,
+            name: old_styles[style_id] }
         end
-
-        changes
       end
 
       # Align old and new paragraphs using LCS on text content.
@@ -233,31 +199,16 @@ module Uniword
       # @param position [Integer] Paragraph position in new document
       # @return [Array<Hash>]
       def diff_paragraph_formatting(old_para, new_para, position)
-        changes = []
-        old_props = old_para.properties
-        new_props = new_para.properties
-
-        fmt_fields = {
-          alignment: :alignment,
-          style: :style,
-        }
-
-        fmt_fields.each do |field, method|
-          old_val = format_value(old_props, method)
-          new_val = format_value(new_props, method)
+        PARA_FORMAT_FIELDS.filter_map do |field, method|
+          old_val = format_value(old_para.properties, method)
+          new_val = format_value(new_para.properties, method)
           next if old_val == new_val
 
-          changes << {
-            type: :format,
-            change: :modified,
-            field: field.to_s,
-            old: old_val,
-            new: new_val,
-            paragraph: position,
+          {
+            type: :format, change: :modified, field: field.to_s,
+            old: old_val, new: new_val, paragraph: position
           }
         end
-
-        changes
       end
 
       # Compare run-level formatting between two paragraphs.
@@ -275,37 +226,25 @@ module Uniword
 
         max_runs = [old_runs.size, new_runs.size].max
         max_runs.times do |i|
-          old_run = old_runs[i]
-          new_run = new_runs[i]
-
-          if old_run.nil?
-            changes << {
-              type: :format,
-              change: :run_added,
-              paragraph: position,
-              run_index: i,
-            }
-            next
-          end
-
-          if new_run.nil?
-            changes << {
-              type: :format,
-              change: :run_removed,
-              paragraph: position,
-              run_index: i,
-            }
-            next
-          end
-
-          run_fmt_changes = compare_run_props(
-            old_run.properties, new_run.properties,
-            position, i
-          )
-          changes.concat(run_fmt_changes)
+          changes.concat(run_format_changes(old_runs[i], new_runs[i], position, i))
         end
 
         changes
+      end
+
+      # nil on either side means the run was added or removed outright.
+      def run_format_changes(old_run, new_run, position, run_idx)
+        if old_run.nil?
+          return [{ type: :format, change: :run_added,
+                    paragraph: position, run_index: run_idx }]
+        end
+        if new_run.nil?
+          return [{ type: :format, change: :run_removed,
+                    paragraph: position, run_index: run_idx }]
+        end
+
+        compare_run_props(old_run.properties, new_run.properties,
+                          position, run_idx)
       end
 
       # Compare two RunProperties instances.
@@ -316,34 +255,16 @@ module Uniword
       # @param run_idx [Integer]
       # @return [Array<Hash>]
       def compare_run_props(old_props, new_props, para_pos, run_idx)
-        changes = []
-
-        fields = {
-          bold: :bold,
-          italic: :italic,
-          underline: :underline,
-          font: :fonts,
-          size: :size,
-          color: :color,
-        }
-
-        fields.each do |field, method|
+        RUN_FORMAT_FIELDS.filter_map do |field, method|
           old_val = run_prop_value(old_props, method)
           new_val = run_prop_value(new_props, method)
           next if old_val == new_val
 
-          changes << {
-            type: :format,
-            change: :modified,
-            field: "run_#{field}",
-            old: old_val,
-            new: new_val,
-            paragraph: para_pos,
-            run: run_idx,
+          {
+            type: :format, change: :modified, field: "run_#{field}",
+            old: old_val, new: new_val, paragraph: para_pos, run: run_idx
           }
         end
-
-        changes
       end
 
       # Extract a formatting value from paragraph properties.
@@ -369,17 +290,27 @@ module Uniword
       def run_prop_value(props, method)
         return nil unless props
 
-        val = case method
-              when :bold then props.bold
-              when :italic then props.italic
-              when :underline then props.underline
-              when :fonts then props.fonts
-              when :size then props.size
-              when :color then props.color
-              end
-        return nil if val.nil?
+        raw = raw_run_prop(props, method)
+        return nil if raw.nil?
 
-        unwrap_value(val)
+        unwrap_value(raw)
+      end
+
+      def raw_run_prop(props, method)
+        case method
+        when :bold then props.bold
+        when :italic then props.italic
+        when :underline then props.underline
+        else raw_run_prop_misc(props, method)
+        end
+      end
+
+      def raw_run_prop_misc(props, method)
+        case method
+        when :fonts then props.fonts
+        when :size then props.size
+        when :color then props.color
+        end
       end
 
       # Extract a metadata field value from core properties.
@@ -390,20 +321,30 @@ module Uniword
       def metadata_value(cp, field)
         return nil unless cp
 
-        val = case field
-              when :title then cp.title
-              when :creator then cp.creator
-              when :subject then cp.subject
-              when :keywords then cp.keywords
-              when :description then cp.description
-              when :last_modified_by then cp.last_modified_by
-              when :revision then cp.revision
-              when :created then cp.created
-              when :modified then cp.modified
-              end
-        return nil if val.nil?
+        raw = raw_metadata(cp, field)
+        return nil if raw.nil?
 
-        unwrap_value(val).to_s
+        unwrap_value(raw).to_s
+      end
+
+      def raw_metadata(cp, field)
+        case field
+        when :title then cp.title
+        when :creator then cp.creator
+        when :subject then cp.subject
+        when :keywords then cp.keywords
+        when :description then cp.description
+        else raw_metadata_secondary(cp, field)
+        end
+      end
+
+      def raw_metadata_secondary(cp, field)
+        case field
+        when :last_modified_by then cp.last_modified_by
+        when :revision then cp.revision
+        when :created then cp.created
+        when :modified then cp.modified
+        end
       end
 
       # Extract styles from a document as a hash of style_id => name.
@@ -411,26 +352,25 @@ module Uniword
       # @param doc [Wordprocessingml::DocumentRoot]
       # @return [Hash{String => String}]
       def extract_styles(doc)
-        config = doc.styles_configuration
-        return {} unless config
-
-        styles = config.styles
+        styles = doc.styles_configuration&.styles
         return {} unless styles
 
-        result = {}
-        styles.each do |style|
+        styles.filter_map do |style|
           style_id = style.styleId&.to_s
-          name_obj = style.name
-          name = if name_obj.is_a?(Lutaml::Model::Serializable) &&
-              name_obj.class.attributes.key?(:val)
-                   name_obj.val
-                 else
-                   name_obj.to_s
-                 end
-          result[style_id] = name if style_id
-        end
+          next unless style_id
 
-        result
+          [style_id, style_display_name(style.name)]
+        end.to_h
+      end
+
+      # The style name may be a Serializable val wrapper or a plain value.
+      def style_display_name(name_obj)
+        if name_obj.is_a?(Lutaml::Model::Serializable) &&
+            name_obj.class.attributes.key?(:val)
+          name_obj.val
+        else
+          name_obj.to_s
+        end
       end
 
       def unwrap_value(val)
