@@ -9,6 +9,37 @@ module Uniword
     #
     # Delegates formatting extraction to HtmlFormattingMapper.
     class HtmlElementBuilder
+      # Block-level tags that become separate cell paragraphs.
+      CELL_BLOCK_TAGS = ".//p | .//div | .//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6"
+
+      # [attribute spellings, property setter] in application order. Each
+      # setter receives the element and the value of the first present
+      # spelling. The HTML source spells SDT attributes in either case.
+      SDT_ATTRIBUTE_SETTERS = [
+        [%w[showingplchdr ShowingPlcHdr], ->(props, _value) {
+          props.showing_placeholder_header =
+            Uniword::Wordprocessingml::StructuredDocumentTag::ShowingPlaceholderHeader.new
+        }],
+        [%w[temporary Temporary], ->(props, _value) {
+          props.temporary = Uniword::Wordprocessingml::StructuredDocumentTag::Temporary.new
+        }],
+        [%w[docpart DocPart], ->(props, value) {
+          placeholder = Uniword::Wordprocessingml::StructuredDocumentTag::Placeholder.new
+          placeholder.doc_part =
+            Uniword::Wordprocessingml::StructuredDocumentTag::DocPartReference.new(value: value)
+          props.placeholder = placeholder
+        }],
+        [%w[text Text], ->(props, _value) {
+          props.text = Uniword::Wordprocessingml::StructuredDocumentTag::Text.new(value: "whole")
+        }],
+        [%w[id ID], ->(props, value) {
+          props.id = Uniword::Wordprocessingml::StructuredDocumentTag::Id.new(value: value.to_i)
+        }],
+        [%w[bibliography Bibliography], ->(props, _value) {
+          props.bibliography = Uniword::Wordprocessingml::StructuredDocumentTag::Bibliography.new
+        }],
+      ].freeze
+
       # Build an OOXML Paragraph from an HTML element.
       #
       # @param element [Moxml::Element] HTML element
@@ -35,55 +66,68 @@ module Uniword
       # @param html_table [Moxml::Element] HTML table element
       # @return [Uniword::Wordprocessingml::Table, nil]
       def self.build_table(html_table)
-        table = Uniword::Wordprocessingml::Table.new
-        html_rows = html_table.xpath(".//tr")
-        return nil if html_rows.empty?
-
-        # Track columns occupied by rowspan: col_idx → remaining continuation rows
-        occupied = {}
-        rows = []
-
-        html_rows.each do |html_row|
-          row = Uniword::Wordprocessingml::TableRow.new
-          col_idx = 0
-
-          html_row.xpath(".//td | .//th").each do |html_cell|
-            # Insert vMerge continuation cells for columns occupied by rowspan
-            while occupied.key?(col_idx)
-              row.cells << create_vmerge_continuation_cell
-              occupied[col_idx] -= 1
-              occupied.delete(col_idx) if occupied[col_idx] <= 0
-              col_idx += 1
-            end
-
-            cell = build_cell(html_cell)
-            row.cells << cell
-
-            # Track rowspan for continuation cell insertion in subsequent rows
-            rowspan = html_cell.attribute("rowspan")&.value&.to_i
-            if rowspan && rowspan > 1
-              colspan = html_cell.attribute("colspan")&.value&.to_i || 1
-              colspan.times { |c| occupied[col_idx + c] = rowspan - 1 }
-            end
-
-            col_idx += html_cell.attribute("colspan")&.value&.to_i || 1
-          end
-
-          # Handle remaining occupied columns at end of row
-          while occupied.key?(col_idx)
-            row.cells << create_vmerge_continuation_cell
-            occupied[col_idx] -= 1
-            occupied.delete(col_idx) if occupied[col_idx] <= 0
-            col_idx += 1
-          end
-
-          rows << row unless row.cells.empty?
-        end
-
+        rows = span_aware_rows(html_table)
         return nil if rows.empty?
 
+        table = Uniword::Wordprocessingml::Table.new
         rows.each { |r| table.rows << r }
         table
+      end
+
+      # Every non-empty <tr>; `occupied` carries the rowspan grid state
+      # (col_idx → remaining continuation rows) from row to row.
+      def self.span_aware_rows(html_table)
+        occupied = {}
+        html_table.xpath(".//tr").filter_map do |html_row|
+          row = build_span_aware_row(html_row, occupied)
+          row unless row.cells.empty?
+        end
+      end
+
+      # One <tr>: each cell lands after the vMerge continuation cells of
+      # earlier rowspans. `occupied` carries the grid state across rows.
+      def self.build_span_aware_row(html_row, occupied)
+        row = Uniword::Wordprocessingml::TableRow.new
+        col_idx = 0
+        html_row.xpath(".//td | .//th").each do |html_cell|
+          col_idx = append_span_cell(row, occupied, col_idx, html_cell)
+        end
+        fill_occupied_columns(row, occupied, col_idx)
+        row
+      end
+
+      # Fills the columns an earlier rowspan still occupies with vMerge
+      # continuation cells. Returns the next free column index.
+      def self.fill_occupied_columns(row, occupied, col_idx)
+        while occupied.key?(col_idx)
+          row.cells << create_vmerge_continuation_cell
+          occupied[col_idx] -= 1
+          occupied.delete(col_idx) if occupied[col_idx] <= 0
+          col_idx += 1
+        end
+        col_idx
+      end
+
+      # Appends one HTML cell and records its rowspan. Returns the next
+      # column index.
+      def self.append_span_cell(row, occupied, col_idx, html_cell)
+        col_idx = fill_occupied_columns(row, occupied, col_idx)
+        row.cells << build_cell(html_cell)
+        record_rowspan(occupied, col_idx, html_cell)
+
+        col_idx + cell_span(html_cell, "colspan")
+      end
+
+      def self.record_rowspan(occupied, col_idx, html_cell)
+        rowspan = cell_span(html_cell, "rowspan")
+        return unless rowspan > 1
+
+        cell_span(html_cell, "colspan").times { |c| occupied[col_idx + c] = rowspan - 1 }
+      end
+
+      # Integer value of a colspan/rowspan attribute; 1 when absent.
+      def self.cell_span(html_cell, name)
+        html_cell.attribute(name)&.value&.to_i || 1
       end
 
       # Build an OOXML TableRow from an HTML tr element.
@@ -113,46 +157,54 @@ module Uniword
       # @return [Uniword::Wordprocessingml::TableCell, nil]
       def self.build_cell(html_cell)
         cell = Uniword::Wordprocessingml::TableCell.new
-
-        # Detect <th> → header cell
         cell.header = html_cell.name.downcase == "th"
 
-        # Handle colspan → gridSpan, rowspan → vMerge restart
-        colspan = html_cell.attribute("colspan")&.value
-        rowspan = html_cell.attribute("rowspan")&.value
-
-        if (colspan && colspan.to_i > 1) || (rowspan && rowspan.to_i > 1)
-          cell.properties ||= Uniword::Wordprocessingml::TableCellProperties.new
-          if colspan && colspan.to_i > 1
-            cell.properties.grid_span =
-              Uniword::Wordprocessingml::ValInt.new(value: colspan.to_i)
-          end
-          if rowspan && rowspan.to_i > 1
-            cell.properties.v_merge =
-              Uniword::Wordprocessingml::VMerge.new(value: "restart")
-          end
-        end
-
-        # Convert cell content to paragraphs
-        block_tags = ".//p | .//div | .//h1 | .//h2 | .//h3 | .//h4 | " \
-                     ".//h5 | .//h6"
-        html_cell.xpath(block_tags).each do |para_element|
-          paragraph = build_paragraph(para_element)
-          cell.paragraphs << paragraph if paragraph
-        end
-
-        # If no paragraphs found, create one from text content
-        if cell.paragraphs.empty?
-          text = html_cell.text.strip
-          if text && !text.empty?
-            para = Uniword::Wordprocessingml::Paragraph.new
-            para.runs << create_run(text)
-            cell.paragraphs << para
-          end
-        end
+        apply_cell_spans(cell, html_cell)
+        fill_cell_paragraphs(cell, html_cell)
 
         # Always return a cell, even if empty (preserves table structure)
         cell.paragraphs.empty? ? ensure_empty_cell(cell) : cell
+      end
+
+      # colspan → gridSpan, rowspan → vMerge restart.
+      def self.apply_cell_spans(cell, html_cell)
+        colspan = attr_value(html_cell, "colspan").to_i
+        rowspan = attr_value(html_cell, "rowspan").to_i
+        return if colspan <= 1 && rowspan <= 1
+
+        cell.properties ||= Uniword::Wordprocessingml::TableCellProperties.new
+        apply_grid_span(cell, colspan)
+        apply_v_merge(cell, rowspan)
+      end
+
+      def self.apply_grid_span(cell, colspan)
+        return unless colspan > 1
+
+        cell.properties.grid_span = Uniword::Wordprocessingml::ValInt.new(value: colspan)
+      end
+
+      def self.apply_v_merge(cell, rowspan)
+        return unless rowspan > 1
+
+        cell.properties.v_merge = Uniword::Wordprocessingml::VMerge.new(value: "restart")
+      end
+
+      def self.fill_cell_paragraphs(cell, html_cell)
+        html_cell.xpath(CELL_BLOCK_TAGS).each do |para_element|
+          paragraph = build_paragraph(para_element)
+          cell.paragraphs << paragraph if paragraph
+        end
+        append_text_paragraph(cell, html_cell) if cell.paragraphs.empty?
+      end
+
+      # A cell with no block content gets one paragraph from its text.
+      def self.append_text_paragraph(cell, html_cell)
+        text = html_cell.text.strip
+        return if text.empty?
+
+        para = Uniword::Wordprocessingml::Paragraph.new
+        para.runs << create_run(text)
+        cell.paragraphs << para
       end
 
       # Create a simple OOXML Run from text.
@@ -193,14 +245,16 @@ module Uniword
         sdt = Uniword::Wordprocessingml::StructuredDocumentTag.new
         sdt_props = parse_sdt_attributes(element)
         sdt.properties = sdt_props if sdt_props
+        sdt.content = sdt_text_content(text)
+        sdt
+      end
 
+      def self.sdt_text_content(text)
         content = Uniword::Wordprocessingml::StructuredDocumentTag::Content.new
         run = Uniword::Wordprocessingml::Run.new
         run.text = HtmlFormattingMapper.decode_entities(text)
         content.runs = [run]
-        sdt.content = content
-
-        sdt
+        content
       end
 
       # Apply heading level style from tag name (h1-h6).
@@ -232,38 +286,61 @@ module Uniword
       # → FootnoteReference run, <span class="MsoEndnoteReference"> → EndnoteReference run.
       def self.build_children(paragraph, element)
         element.children.each do |child|
-          if child.is_a?(Moxml::Text)
-            text = child.text.strip
-            next if text.empty?
-
-            paragraph.runs << create_run(text)
-          elsif child.is_a?(Moxml::Element)
-            case child.name.downcase
-            when "w:sdt", "sdt"
-              sdt = create_sdt_from_element(child)
-              paragraph.sdts << sdt if sdt
-            when "br"
-              paragraph.runs << create_break_run(child)
-            when "a"
-              hyperlink = create_hyperlink(child)
-              paragraph.hyperlinks << hyperlink if hyperlink
-            when "img"
-              # Images require binary data not available from HTML parsing; skip
-            when "span"
-              if footnote_reference_span?(child)
-                paragraph.runs << create_footnote_reference_run(child)
-              elsif endnote_reference_span?(child)
-                paragraph.runs << create_endnote_reference_run(child)
-              else
-                run = create_run_from_element(child)
-                paragraph.runs << run if run
-              end
-            else
-              run = create_run_from_element(child)
-              paragraph.runs << run if run
-            end
-          end
+          append_child_node(paragraph, child)
         end
+      end
+
+      def self.append_child_node(paragraph, child)
+        if child.is_a?(Moxml::Text)
+          append_text_run(paragraph, child)
+        elsif child.is_a?(Moxml::Element)
+          append_element_node(paragraph, child)
+        end
+      end
+
+      def self.append_element_node(paragraph, child)
+        case child.name.downcase
+        when "w:sdt", "sdt" then append_sdt(paragraph, child)
+        when "br" then paragraph.runs << create_break_run(child)
+        when "a" then append_hyperlink(paragraph, child)
+        when "span" then append_span(paragraph, child)
+        when "img"
+          # Images require binary data not available from HTML parsing; skip
+        else
+          append_run_from_element(paragraph, child)
+        end
+      end
+
+      def self.append_text_run(paragraph, child)
+        text = child.text.strip
+        return if text.empty?
+
+        paragraph.runs << create_run(text)
+      end
+
+      def self.append_sdt(paragraph, child)
+        sdt = create_sdt_from_element(child)
+        paragraph.sdts << sdt if sdt
+      end
+
+      def self.append_hyperlink(paragraph, child)
+        hyperlink = create_hyperlink(child)
+        paragraph.hyperlinks << hyperlink if hyperlink
+      end
+
+      def self.append_span(paragraph, child)
+        if footnote_reference_span?(child)
+          paragraph.runs << create_footnote_reference_run(child)
+        elsif endnote_reference_span?(child)
+          paragraph.runs << create_endnote_reference_run(child)
+        else
+          append_run_from_element(paragraph, child)
+        end
+      end
+
+      def self.append_run_from_element(paragraph, element)
+        run = create_run_from_element(element)
+        paragraph.runs << run if run
       end
 
       # Ensure cell has at least one empty paragraph to preserve structure.
@@ -272,57 +349,16 @@ module Uniword
         cell
       end
 
-      # Parse SDT attributes from HTML element.
+      # Parse SDT attributes from HTML element. The source spells each
+      # attribute in either case; the first present spelling wins.
       def self.parse_sdt_attributes(element)
         return nil if element.attributes.empty?
 
         sdt_props =
           Uniword::Wordprocessingml::StructuredDocumentTagProperties.new
-
-        if attr_value(element, "showingplchdr") ||
-            attr_value(element, "ShowingPlcHdr")
-          sdt_props.showing_placeholder_header =
-            Uniword::Wordprocessingml::StructuredDocumentTag::ShowingPlaceholderHeader.new
-        end
-
-        if attr_value(element, "temporary") ||
-            attr_value(element, "Temporary")
-          sdt_props.temporary =
-            Uniword::Wordprocessingml::StructuredDocumentTag::Temporary.new
-        end
-
-        doc_part = attr_value(element, "docpart") ||
-          attr_value(element, "DocPart")
-        if doc_part
-          placeholder =
-            Uniword::Wordprocessingml::StructuredDocumentTag::Placeholder.new
-          doc_part_ref =
-            Uniword::Wordprocessingml::StructuredDocumentTag::DocPartReference.new(
-              value: doc_part,
-            )
-          placeholder.doc_part = doc_part_ref
-          sdt_props.placeholder = placeholder
-        end
-
-        if attr_value(element, "text") || attr_value(element, "Text")
-          sdt_props.text =
-            Uniword::Wordprocessingml::StructuredDocumentTag::Text.new(
-              value: "whole",
-            )
-        end
-
-        id_attr = attr_value(element, "id") || attr_value(element, "ID")
-        if id_attr
-          sdt_props.id =
-            Uniword::Wordprocessingml::StructuredDocumentTag::Id.new(
-              value: id_attr.to_i,
-            )
-        end
-
-        if attr_value(element, "bibliography") ||
-            attr_value(element, "Bibliography")
-          sdt_props.bibliography =
-            Uniword::Wordprocessingml::StructuredDocumentTag::Bibliography.new
+        SDT_ATTRIBUTE_SETTERS.each do |names, apply|
+          value = names.filter_map { |name| attr_value(element, name) }.first
+          apply.call(sdt_props, value) if value
         end
 
         sdt_props
@@ -400,22 +436,21 @@ module Uniword
       # @param element [Moxml::Element]
       # @return [String, nil]
       def self.extract_note_id(element)
-        # Try nested <a href="#_ftnN"> or <a href="#_ednN">
+        note_id_from_anchor(element) || note_id_from_text(element)
+      end
+
+      # Nested <a href="#_ftnN"> / <a href="#_ednN">: the trailing digits.
+      def self.note_id_from_anchor(element)
         anchor = element.at_xpath('.//a[starts-with(@href, "#")]')
-        if anchor
-          href = anchor.attribute("href")&.value&.sub(/^#/, "")
-          if href =~ /(\d+)\s*$/
-            return Regexp.last_match(1)
-          end
-        end
+        return nil unless anchor
 
-        # Fall back to digit in text content
-        text = element.text.strip
-        if text =~ /(\d+)/
-          return Regexp.last_match(1)
-        end
+        href = anchor.attribute("href")&.value&.sub(/^#/, "")
+        Regexp.last_match(1) if href =~ /(\d+)\s*$/
+      end
 
-        nil
+      # Fall back to the first digit run in the text content.
+      def self.note_id_from_text(element)
+        element.text.strip =~ /(\d+)/ ? Regexp.last_match(1) : nil
       end
 
       # Create a Hyperlink from an HTML <a href> element.
@@ -428,20 +463,19 @@ module Uniword
 
         hyperlink = Uniword::Wordprocessingml::Hyperlink.new
         hyperlink.target = href
-
-        element.children.each do |child|
-          if child.is_a?(Moxml::Text)
-            text = child.text.strip
-            next if text.empty?
-
-            hyperlink.runs << create_run(text)
-          elsif child.is_a?(Moxml::Element)
-            run = create_run_from_element(child)
-            hyperlink.runs << run if run
-          end
-        end
+        element.children.each { |child| append_hyperlink_run(hyperlink, child) }
 
         hyperlink.runs.any? ? hyperlink : nil
+      end
+
+      def self.append_hyperlink_run(hyperlink, child)
+        if child.is_a?(Moxml::Text)
+          text = child.text.strip
+          hyperlink.runs << create_run(text) unless text.empty?
+        elsif child.is_a?(Moxml::Element)
+          run = create_run_from_element(child)
+          hyperlink.runs << run if run
+        end
       end
 
       # Create a vMerge continuation cell (empty cell with vMerge, no val).
