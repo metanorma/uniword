@@ -39,20 +39,36 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def convert(input_path, output_path)
-      from_format = options[:from]&.to_sym || :auto
-      to_format = options[:to]&.to_sym || :auto
-      say "Converting #{input_path} to #{output_path}...", :green if
-        options[:verbose]
-
-      doc = DocumentFactory.from_file(input_path, format: from_format)
+      announce_conversion(input_path, output_path)
+      doc = convert_document(input_path)
       report_convert_load(doc) if options[:verbose]
-
-      doc.save(output_path, format: to_format)
-      say "Conversion complete!", :green if options[:verbose]
-    rescue Uniword::Error => e
-      handle_error(e)
+      save_converted(doc, output_path)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
+    end
+
+    no_commands do
+      def save_converted(doc, output_path)
+        doc.save(output_path, format: convert_format(options[:to]))
+        say "Conversion complete!", :green if options[:verbose]
+      end
+    end
+
+    no_commands do
+      def announce_conversion(input_path, output_path)
+        return unless options[:verbose]
+
+        say "Converting #{input_path} to #{output_path}...", :green
+      end
+
+      def convert_document(input_path)
+        DocumentFactory.from_file(input_path, format: convert_format(options[:from]))
+      end
+
+      # nil options collapse to :auto.
+      def convert_format(option)
+        option&.to_sym || :auto
+      end
     end
 
     desc "info FILE", "Display document information"
@@ -70,21 +86,21 @@ module Uniword
     def info(path)
       format = ::Uniword::FormatDetector.new.detect(path)
       doc = load_document(path)
+      return report_info_json(path, format, doc) if options[:json]
 
-      if options[:json]
-        report_info_json(path, format, doc)
-        return
-      end
-
-      say "Analyzing #{path}...", :green
-      say "\nFormat: #{format.to_s.upcase}", :cyan
-      report_info_stats(doc)
-      display_verbose_info(doc) if options[:verbose]
+      print_info_overview(path, format, doc)
       say "\nAnalysis complete!", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
+    end
+
+    no_commands do
+      def print_info_overview(path, format, doc)
+        say "Analyzing #{path}...", :green
+        say "\nFormat: #{format.to_s.upcase}", :cyan
+        report_info_stats(doc)
+        display_verbose_info(doc) if options[:verbose]
+      end
     end
 
     desc "repair INPUT OUTPUT", "Repair a document and report the fixes"
@@ -108,12 +124,18 @@ module Uniword
       report_repairs(fixes)
       say "Saved to #{output_path}", :green
     rescue Uniword::ValidationError => e
-      say "Repair failed — the document has issues the Reconciler " \
-          "cannot fix:", :red
-      e.issues.each { |issue| say "  #{issue.code}: #{issue.message}", :red }
-      exit 1
-    rescue Uniword::Error, StandardError => e
+      report_unrepairable(e)
+    rescue StandardError => e
       handle_error(e)
+    end
+
+    no_commands do
+      def report_unrepairable(error)
+        say "Repair failed — the document has issues the Reconciler " \
+            "cannot fix:", :red
+        error.issues.each { |issue| say "  #{issue.code}: #{issue.message}", :red }
+        exit 1
+      end
     end
 
     desc "validate FILE", "Validate document structure"
@@ -131,26 +153,25 @@ module Uniword
     def validate(path)
       doc = load_document(path)
       issues = run_validation_engine(doc)
+      return report_validate_json(path, issues) if options[:json]
 
-      if options[:json]
-        report_validate_json(path, issues)
-        exit 1 if issues.any?(&:error?)
-        return
-      end
-
-      say "Validating #{path}...", :green
-      say "File format is valid", :green
-
-      report_validation_issues(issues)
-      report_content_presence(doc)
-
-      display_detailed_validation(doc) if options[:verbose]
-      say "\nValidation complete!", :green
+      print_validation_report(path, doc, issues)
       exit 1 if issues.any?(&:error?)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
+    end
+
+    no_commands do
+      def print_validation_report(path, doc, issues)
+        say "Validating #{path}...", :green
+        say "File format is valid", :green
+
+        report_validation_issues(issues)
+        report_content_presence(doc)
+
+        display_detailed_validation(doc) if options[:verbose]
+        say "\nValidation complete!", :green
+      end
     end
 
     desc "build TEMPLATE OUTPUT", "Build document from a .docx template"
@@ -168,18 +189,21 @@ module Uniword
     def build(template_path, output_path)
       verify_build_template!(template_path)
       template = Uniword::Template::Template.load(template_path)
-
-      if options[:verbose]
-        say("Loaded template: #{template_path}", :cyan)
-        say("  Markers found: #{template.markers.count}")
-      end
+      announce_template(template_path, template)
 
       template.render(load_build_data).save(output_path)
       say("Built document: #{output_path}", :green)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
+    end
+
+    no_commands do
+      def announce_template(template_path, template)
+        return unless options[:verbose]
+
+        say("Loaded template: #{template_path}", :cyan)
+        say("  Markers found: #{template.markers.count}")
+      end
     end
 
     desc "check FILE", "Run accessibility and quality checks on a document"
@@ -201,16 +225,9 @@ module Uniword
     def check(path)
       verify_check_type!(options[:type])
       reports = run_checkers(load_document(path), options[:type])
-
-      if options[:json]
-        report_check_json(reports)
-      else
-        display_check_reports(reports)
-      end
+      print_check_results(reports)
 
       exit 1 if reports.values.any? { |report| !report.valid? }
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -229,25 +246,28 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def batch(pattern, output_dir)
-      require "fileutils"
-      FileUtils.mkdir_p(output_dir)
-
+      prepare_batch_output(output_dir)
       files = Dir.glob(pattern)
-      if files.empty?
-        say("No files found matching '#{pattern}'", :yellow)
-        return
-      end
+      return say("No files found matching '#{pattern}'", :yellow) if files.empty?
 
       say("Processing #{files.count} files...", :green) if options[:verbose]
-
-      success, errors = batch_convert_files(files, output_dir)
-
-      say("\nBatch complete: #{success} converted, #{errors.count} errors",
-          :green)
-      errors.each { |e| say("  - #{e}", :red) } unless errors.empty?
+      report_batch_results(batch_convert_files(files, output_dir))
     rescue StandardError => e
       say "Error: #{e.message}", :red
       exit 1
+    end
+
+    no_commands do
+      def prepare_batch_output(output_dir)
+        require "fileutils"
+        FileUtils.mkdir_p(output_dir)
+      end
+
+      def report_batch_results(success, errors)
+        say("\nBatch complete: #{success} converted, #{errors.count} errors",
+            :green)
+        errors.each { |e| say("  - #{e}", :red) } unless errors.empty?
+      end
     end
 
     desc "metadata FILE", "Display or edit document metadata"
@@ -269,11 +289,17 @@ module Uniword
                     type: :string
     def metadata(path)
       doc = load_document(path)
-      cp = doc.core_properties
+      core_properties = doc.core_properties
 
-      updated = apply_metadata_updates(cp)
+      return save_metadata_updates(doc) if apply_metadata_updates(core_properties)
 
-      if updated
+      display_metadata(core_properties)
+    rescue StandardError => e
+      handle_error(e)
+    end
+
+    no_commands do
+      def save_metadata_updates(doc)
         output_path = options[:output]
         unless output_path
           say("Error: --output is required when setting metadata", :red)
@@ -281,14 +307,7 @@ module Uniword
         end
         doc.save(output_path)
         say("Metadata updated and saved to #{output_path}", :green)
-        return
       end
-
-      display_metadata(cp)
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e)
     end
 
     desc "verify FILE", "Verify DOCX against OPC and XSD schemas"
@@ -311,30 +330,41 @@ module Uniword
     option :xsd, desc: "Enable XSD schema validation", type: :boolean,
                  default: false
     def verify(path)
-      unless File.exist?(path)
+      verify_verify_path!(path)
+
+      orchestrator = Uniword::Validation::VerifyOrchestrator.new(xsd_validation: options[:xsd])
+      report = orchestrator.verify(path)
+      print_verify_report(report)
+
+      exit(report.valid ? 0 : 1)
+    rescue StandardError => e
+      say(Rainbow("  Error: #{e.message}").red.bright)
+      exit 1
+    end
+
+    no_commands do
+      def verify_verify_path!(path)
+        return if File.exist?(path)
+
         say(Rainbow("  File not found: #{path}").red.bright)
         exit 1
       end
 
-      orchestrator = Uniword::Validation::VerifyOrchestrator.new(
-        xsd_validation: options[:xsd],
-      )
-      report = orchestrator.verify(path)
-
-      if options[:json]
-        puts report.to_json
-      elsif options[:yaml]
-        require "yaml"
-        puts YAML.dump(JSON.parse(report.to_json))
-      else
-        formatter = Uniword::Validation::Report::TerminalFormatter.new
-        puts formatter.format(report, verbose: options[:verbose])
+      def print_verify_report(report)
+        if options[:json]
+          puts report.to_json
+        elsif options[:yaml]
+          puts verify_report_yaml(report)
+        else
+          formatter = Uniword::Validation::Report::TerminalFormatter.new
+          puts formatter.format(report, verbose: options[:verbose])
+        end
       end
 
-      exit report.valid ? 0 : 1
-    rescue StandardError => e
-      say(Rainbow("  Error: #{e.message}").red.bright)
-      exit 1
+      def verify_report_yaml(report)
+        require "yaml"
+        YAML.dump(JSON.parse(report.to_json))
+      end
     end
 
     desc "version", "Show Uniword version"
@@ -381,25 +411,37 @@ module Uniword
     option :verbose, aliases: "-v", type: :boolean, default: false,
                      desc: "Show per-pattern counts"
     def redact(input_path, output_path)
-      validate_scopes!(options[:scope])
-      validate_redact_patterns!(options[:pattern])
+      validate_redact_options!
       doc = load_document(input_path)
-      patterns = resolve_redact_patterns(options[:pattern])
-      result = doc.redact(patterns: patterns,
-                          scope: expand_scopes(options[:scope]))
+      result = doc.redact(
+        patterns: resolve_redact_patterns(options[:pattern]),
+        scope: expand_scopes(options[:scope]),
+      )
+      finish_redaction(doc, result, output_path)
+    rescue StandardError => e
+      handle_error(e, verbose: options[:verbose])
+    end
 
-      if options[:verbose]
+    no_commands do
+      def validate_redact_options!
+        validate_scopes!(options[:scope])
+        validate_redact_patterns!(options[:pattern])
+      end
+
+      def finish_redaction(doc, result, output_path)
+        report_redactions(result)
+        say "Redacted #{result.count} match(es) in #{output_path}", :green
+        doc.save(output_path)
+      end
+
+      def report_redactions(result)
+        return unless options[:verbose]
+
         say "Redactions by pattern:", :cyan
         result.by_pattern.each do |name, count|
           say "  #{name}: #{count}" if count.positive?
         end
       end
-      say "Redacted #{result.count} match(es) in #{output_path}", :green
-      doc.save(output_path)
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e, verbose: options[:verbose])
     end
 
     desc "find-replace INPUT OUTPUT PATTERN REPLACEMENT",
@@ -428,24 +470,36 @@ module Uniword
     option :verbose, aliases: "-v", type: :boolean, default: false,
                      desc: "Show per-scope counts"
     def find_replace(input_path, output_path, pattern, replacement)
-      validate_scopes!(options[:scope])
-      validate_regex!(pattern) if options[:regex]
-      scopes = expand_scopes(options[:scope])
+      validate_find_replace!(pattern)
       doc = load_document(input_path)
-      result = run_find_replace(doc, pattern, replacement, scopes)
+      result = run_find_replace(doc, pattern, replacement, expand_scopes(options[:scope]))
+      finish_find_replace(doc, result, output_path)
+    rescue StandardError => e
+      handle_error(e, verbose: options[:verbose])
+    end
 
-      if options[:verbose]
+    no_commands do
+      def validate_find_replace!(pattern)
+        validate_scopes!(options[:scope])
+        validate_regex!(pattern) if options[:regex]
+      end
+    end
+
+    no_commands do
+      def finish_find_replace(doc, result, output_path)
+        report_find_replacements(result)
+        say "Replaced #{result.count} match(es) in #{output_path}", :green
+        doc.save(output_path)
+      end
+
+      def report_find_replacements(result)
+        return unless options[:verbose]
+
         say "Replacements by scope:", :cyan
         result.by_scope.each do |scope_name, count|
           say "  #{scope_name}: #{count}" if count.positive?
         end
       end
-      say "Replaced #{result.count} match(es) in #{output_path}", :green
-      doc.save(output_path)
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e, verbose: options[:verbose])
     end
 
     desc "to md|adoc INPUT", "Convert a DOCX to Markdown or AsciiDoc"
@@ -473,16 +527,12 @@ module Uniword
                   desc: "Report as JSON (requires an output file)"
     def to(format, input_path)
       validate_plain_text_json!
-      result = Cli::PlainTextCommand.convert_to(
-        format, input_path, strict: options[:strict]
-      )
+      result = Cli::PlainTextCommand.convert_to(format, input_path, strict: options[:strict])
       output_path = options[:output] || Cli::PlainTextCommand.default_output(
         input_path, Cli::PlainTextCommand.extension_for(format)
       )
       Cli::PlainTextCommand.write_text(result, output_path)
       report_plain_text(result, input_path, output_path)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -506,16 +556,10 @@ module Uniword
     option :json, type: :boolean, default: false,
                   desc: "Report as JSON"
     def from(format, input_path)
-      result = Cli::PlainTextCommand.convert_from(
-        format, input_path, strict: options[:strict]
-      )
-      output_path = options[:output] || Cli::PlainTextCommand.default_output(
-        input_path, ".docx"
-      )
+      result = Cli::PlainTextCommand.convert_from(format, input_path, strict: options[:strict])
+      output_path = options[:output] || Cli::PlainTextCommand.default_output(input_path, ".docx")
       result.document.save(output_path)
       report_plain_text(result, input_path, output_path)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -618,19 +662,29 @@ module Uniword
     end
 
     def batch_convert_one(input_path, output_dir)
-      basename = File.basename(input_path, ".*")
-      ext = options[:format] == "mhtml" ? ".mhtml" : ".docx"
-      output_path = File.join(output_dir, "#{basename}#{ext}")
-      DocumentFactory.from_file(input_path)
-        .save(output_path, format: options[:format].to_sym)
-      if options[:verbose]
-        say("  #{File.basename(input_path)} -> #{File.basename(output_path)}")
-      end
+      output_path = batch_output_path(input_path, output_dir)
+      convert_batch_file(input_path, output_path)
+      announce_batch_file(input_path, output_path) if options[:verbose]
       { ok: true }
     rescue StandardError => e
       say("  Error: #{File.basename(input_path)}: #{e.message}", :red) if
         options[:verbose]
       { ok: false, error: "#{File.basename(input_path)}: #{e.message}" }
+    end
+
+    def convert_batch_file(input_path, output_path)
+      DocumentFactory.from_file(input_path)
+        .save(output_path, format: options[:format].to_sym)
+    end
+
+    def announce_batch_file(input_path, output_path)
+      say("  #{File.basename(input_path)} -> #{File.basename(output_path)}")
+    end
+
+    def batch_output_path(input_path, output_dir)
+      basename = File.basename(input_path, ".*")
+      ext = options[:format] == "mhtml" ? ".mhtml" : ".docx"
+      File.join(output_dir, "#{basename}#{ext}")
     end
 
     def verify_build_template!(template_path)
@@ -646,6 +700,10 @@ module Uniword
       say("Unknown check type: #{check_type} " \
           "(valid: #{CHECK_TYPES.join(', ')})", :red)
       exit 1
+    end
+
+    def print_check_results(reports)
+      options[:json] ? report_check_json(reports) : display_check_reports(reports)
     end
 
     def run_checkers(doc, check_type)
@@ -691,7 +749,13 @@ module Uniword
       say "  Paragraphs: #{doc.paragraphs.count}"
       say "  Tables: #{doc.tables.count}"
       say "  Text length: #{doc.text.length} characters"
-      say "  Styles: #{doc.styles_configuration.styles.count}" if doc.styles_configuration&.styles&.any?
+      print_styles_line(doc)
+    end
+
+    def print_styles_line(doc)
+      return unless doc.styles_configuration&.styles&.any?
+
+      say "  Styles: #{doc.styles_configuration.styles.count}"
     end
 
     # --json pairs with an output file; stdout text and a JSON report
@@ -834,16 +898,22 @@ module Uniword
 
     def display_verbose_info(doc)
       say "\nDetailed Information:", :cyan
+      print_first_paragraphs(doc)
+      print_table_summary(doc)
+    end
 
-      if doc.paragraphs.any?
-        say "  First paragraphs:"
-        doc.paragraphs.first(3).each_with_index do |para, i|
-          text = para.text[0..80]
-          text += "..." if para.text.length > 80
-          say "    #{i + 1}. #{text}"
-        end
+    def print_first_paragraphs(doc)
+      return unless doc.paragraphs.any?
+
+      say "  First paragraphs:"
+      doc.paragraphs.first(3).each_with_index do |para, i|
+        text = para.text[0..80]
+        text += "..." if para.text.length > 80
+        say "    #{i + 1}. #{text}"
       end
+    end
 
+    def print_table_summary(doc)
       return unless doc.tables.any?
 
       say "  Tables:"
@@ -878,14 +948,20 @@ module Uniword
 
     def display_detailed_validation(doc)
       say "\nDetailed Validation:", :cyan
+      report_empty_paragraphs(doc)
+      report_empty_tables(doc)
+    end
 
+    def report_empty_paragraphs(doc)
       empty_paras = doc.paragraphs.count(&:empty?)
       if empty_paras.positive?
         say "  #{empty_paras} empty paragraph(s) found", :yellow
       else
         say "  All paragraphs have content", :green
       end
+    end
 
+    def report_empty_tables(doc)
       return unless doc.tables.any?
 
       empty_tables = doc.tables.count(&:empty?)
@@ -897,19 +973,21 @@ module Uniword
     end
 
     def display_check_reports(reports)
-      reports.each do |type, report|
-        label = type.to_s.capitalize
-        if report.valid?
-          say("#{label}: No issues found", :green)
-          next
-        end
+      reports.each { |type, report| display_check_report(type, report) }
+    end
 
-        say("#{label}: #{report.violations.count} issue(s) found", :yellow)
-        next unless options[:verbose]
+    def display_check_report(type, report)
+      label = type.to_s.capitalize
+      if report.valid?
+        say("#{label}: No issues found", :green)
+        return
+      end
 
-        report.violations.each do |violation|
-          say("  - #{violation.message}", :yellow)
-        end
+      say("#{label}: #{report.violations.count} issue(s) found", :yellow)
+      return unless options[:verbose]
+
+      report.violations.each do |violation|
+        say("  - #{violation.message}", :yellow)
       end
     end
 
@@ -931,6 +1009,10 @@ module Uniword
         exit 1
       end
 
+      parse_build_data_file(path)
+    end
+
+    def parse_build_data_file(path)
       content = File.read(path)
       if File.extname(path) == ".json"
         require "json"
@@ -941,16 +1023,18 @@ module Uniword
       YAML.safe_load(content) || {}
     end
 
+    # CLI option → core property setter.
+    METADATA_SETTERS = {
+      "set-title" => ->(cp, v) { cp.title = v },
+      "set-author" => ->(cp, v) { cp.creator = v },
+      "set-subject" => ->(cp, v) { cp.subject = v },
+      "set-keywords" => ->(cp, v) { cp.keywords = v },
+      "set-description" => ->(cp, v) { cp.description = v },
+    }.freeze
+
     def apply_metadata_updates(core_properties)
-      setters = {
-        "set-title" => ->(cp, v) { cp.title = v },
-        "set-author" => ->(cp, v) { cp.creator = v },
-        "set-subject" => ->(cp, v) { cp.subject = v },
-        "set-keywords" => ->(cp, v) { cp.keywords = v },
-        "set-description" => ->(cp, v) { cp.description = v },
-      }
       updated = false
-      setters.each do |opt, setter|
+      METADATA_SETTERS.each do |opt, setter|
         next unless options[opt]
 
         setter.call(core_properties, options[opt]) if core_properties
@@ -984,15 +1068,11 @@ module Uniword
 
     def metadata_hash(props)
       {
-        title: props&.title,
-        author: props&.creator,
-        subject: props&.subject,
-        keywords: props&.keywords,
-        description: props&.description,
-        last_modified_by: props&.last_modified_by,
-        revision: props&.revision,
-        created: props&.created,
-        modified: props&.modified,
+        title: props&.title, author: props&.creator,
+        subject: props&.subject, keywords: props&.keywords,
+        description: props&.description, last_modified_by: props&.last_modified_by,
+        revision: props&.revision, created: props&.created,
+        modified: props&.modified
       }
     end
 
