@@ -25,26 +25,10 @@ module Uniword
       # @raise [Zip::Error] if ZIP extraction fails
       def extract(path)
         # Handle streams directly
-        return extract_from_stream(path) if path.is_a?(IO) || path.is_a?(StringIO)
+        return extract_from_stream(path) if stream?(path)
 
         validate_path(path)
-
-        # Windows AV scanners and the indexer can hold a freshly-saved
-        # file for a moment, rejecting the open with EACCES (the same
-        # tolerance move_temp_to_output applies to the write side).
-        content = nil
-        retries = 5
-        begin
-          content = extract_entries(path)
-        rescue Errno::EACCES
-          retries -= 1
-          raise unless retries.positive?
-
-          sleep(0.3)
-          retry
-        end
-
-        content
+        extract_with_retry(path)
       end
 
       # Extract from IO or StringIO stream
@@ -53,23 +37,9 @@ module Uniword
       # @return [Hash<String, String>] Hash mapping file paths to contents
       def extract_from_stream(stream)
         content = {}
-
         Zip::File.open_buffer(stream) do |zip_file|
-          zip_file.each do |entry|
-            next if entry.directory?
-
-            content[entry.name] =
-              entry.get_input_stream.read.force_encoding("UTF-8")
-          end
-
-          # Explicitly extract theme if present
-          theme_entry = zip_file.find_entry("word/theme/theme1.xml")
-          if theme_entry && !content.key?("word/theme/theme1.xml")
-            content["word/theme/theme1.xml"] =
-              theme_entry.get_input_stream.read.force_encoding("UTF-8")
-          end
+          collect_zip_entries(zip_file, content)
         end
-
         content
       end
 
@@ -111,30 +81,53 @@ module Uniword
 
       private
 
+      # Windows AV scanners and the indexer can hold a freshly-saved
+      # file for a moment, rejecting the open with EACCES (the same
+      # tolerance move_temp_to_output applies to the write side).
+      def extract_with_retry(path)
+        retries = 5
+        begin
+          extract_entries(path)
+        rescue Errno::EACCES
+          retries -= 1
+          raise unless retries.positive?
+
+          sleep(0.3)
+          retry
+        end
+      end
+
       # Extract all ZIP entries into a hash of UTF-8 contents.
       #
       # @param path [String] The path to the ZIP file
       # @return [Hash<String, String>] Hash mapping file paths to contents
       def extract_entries(path)
         content = {}
-
         Zip::File.open(path) do |zip_file|
-          zip_file.each do |entry|
-            next if entry.directory?
-
-            content[entry.name] =
-              entry.get_input_stream.read.force_encoding("UTF-8")
-          end
-
-          # Explicitly extract theme if present
-          theme_entry = zip_file.find_entry("word/theme/theme1.xml")
-          if theme_entry && !content.key?("word/theme/theme1.xml")
-            content["word/theme/theme1.xml"] =
-              theme_entry.get_input_stream.read.force_encoding("UTF-8")
-          end
+          collect_zip_entries(zip_file, content)
         end
-
         content
+      end
+
+      def collect_zip_entries(zip_file, content)
+        zip_file.each do |entry|
+          next if entry.directory?
+
+          content[entry.name] = entry_content(entry)
+        end
+        add_theme_entry(zip_file, content)
+      end
+
+      def add_theme_entry(zip_file, content)
+        theme_name = "word/theme/theme1.xml"
+        theme_entry = zip_file.find_entry(theme_name)
+        return unless theme_entry && !content.key?(theme_name)
+
+        content[theme_name] = entry_content(theme_entry)
+      end
+
+      def entry_content(entry)
+        entry.get_input_stream.read.force_encoding("UTF-8")
       end
 
       # Validate the file path.
@@ -144,20 +137,25 @@ module Uniword
       # @raise [ArgumentError] if path is invalid
       def validate_path(path)
         raise ArgumentError, "Path cannot be nil" if path.nil?
+        return if stream?(path)
 
-        # Allow IO and StringIO objects
-        return if path.is_a?(IO) || path.is_a?(StringIO)
+        validate_string_path(path)
+      end
 
-        # For strings, validate as file path
-        if path.is_a?(String) && path.empty?
-          raise ArgumentError,
-                "Path cannot be empty"
-        end
+      def stream?(path)
+        path.is_a?(IO) || path.is_a?(StringIO)
+      end
+
+      def validate_string_path(path)
+        validate_not_empty_string(path)
         raise ArgumentError, "File not found: #{path}" unless File.exist?(path)
-        if File.directory?(path)
-          raise ArgumentError,
-                "Path is a directory: #{path}"
-        end
+        raise ArgumentError, "Path is a directory: #{path}" if File.directory?(path)
+      end
+
+      def validate_not_empty_string(path)
+        return unless path.is_a?(String) && path.empty?
+
+        raise ArgumentError, "Path cannot be empty"
       end
     end
   end
