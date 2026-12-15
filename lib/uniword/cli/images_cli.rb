@@ -29,39 +29,14 @@ module Uniword
     DESC
     option :json, type: :boolean, default: false, desc: "Output as JSON"
     def list(path)
-      doc = load_document(path)
-      manager = Images::ImageManager.new(doc)
-      images = manager.list
-
+      images = Images::ImageManager.new(load_document(path)).list
       if images.empty?
         say "No images found.", :yellow
-        return
-      end
-
-      if options[:json]
-        data = images.map do |img|
-          {
-            name: img.name,
-            path: img.path,
-            content_type: img.content_type,
-            size: img.size,
-            width: img.width,
-            height: img.height,
-          }
-        end
-        puts JSON.pretty_generate(data)
+      elsif options[:json]
+        puts JSON.pretty_generate(images.map { |img| image_summary(img) })
       else
-        say "Images (#{images.count}):", :green
-        images.each_with_index do |img, idx|
-          dims = img.width && img.height ? " #{img.width}x#{img.height}" : ""
-          say "  #{idx + 1}. #{img.name}"
-          say "     Type:  #{img.content_type}"
-          say "     Size:  #{img.size} bytes#{dims}"
-          say "     Path:  #{img.path}"
-        end
+        print_images(images)
       end
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -77,8 +52,7 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Show extracted file names",
                      type: :boolean, default: false
     def extract(path, output_dir)
-      doc = load_document(path)
-      manager = Images::ImageManager.new(doc)
+      manager = Images::ImageManager.new(load_document(path))
       count = manager.extract(output_dir)
 
       if count.positive?
@@ -86,8 +60,6 @@ module Uniword
       else
         say "No images to extract.", :yellow
       end
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -109,29 +81,12 @@ module Uniword
     option :height, type: :string, desc: "Height (e.g., '4in', '10cm')"
     option :description, type: :string, desc: "Alt text / description"
     def insert(path, image_path)
+      validate_image_file(image_path)
       doc = load_document(path)
-
-      unless File.exist?(image_path)
-        say "Image not found: #{image_path}", :red
-        exit 1
-      end
-
       manager = Images::ImageManager.new(doc)
-      insert_options = {}
-      insert_options[:position] = options[:position] if options[:position]
-      insert_options[:width] = options[:width] if options[:width]
-      insert_options[:height] = options[:height] if options[:height]
-      if options[:description]
-        insert_options[:description] =
-          options[:description]
-      end
-
       r_id = manager.insert(image_path, **insert_options)
       doc.save(options[:output])
-
       say "Inserted image (#{r_id}) into #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -149,17 +104,62 @@ module Uniword
       doc = load_document(path)
       manager = Images::ImageManager.new(doc)
 
-      unless manager.remove(image_name)
-        say "Image '#{image_name}' not found.", :red
-        exit 1
-      end
+      fail_missing_image(image_name) unless manager.remove(image_name)
 
       doc.save(options[:output])
       say "Removed '#{image_name}' from #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
+    end
+
+    private
+
+    def image_summary(img)
+      {
+        name: img.name,
+        path: img.path,
+        content_type: img.content_type,
+        size: img.size,
+        width: img.width,
+        height: img.height,
+      }
+    end
+
+    def print_images(images)
+      say "Images (#{images.count}):", :green
+      images.each_with_index do |img, idx|
+        say "  #{idx + 1}. #{img.name}"
+        say "     Type:  #{img.content_type}"
+        say "     Size:  #{img.size} bytes#{image_dimensions(img)}"
+        say "     Path:  #{img.path}"
+      end
+    end
+
+    def image_dimensions(img)
+      return "" unless img.width && img.height
+
+      " #{img.width}x#{img.height}"
+    end
+
+    def insert_options
+      opts = {}
+      %i[position width height description].each do |key|
+        value = options[key]
+        opts[key] = value if value
+      end
+      opts
+    end
+
+    def validate_image_file(image_path)
+      return if File.exist?(image_path)
+
+      say "Image not found: #{image_path}", :red
+      exit 1
+    end
+
+    def fail_missing_image(image_name)
+      say "Image '#{image_name}' not found.", :red
+      exit 1
     end
   end
 end
