@@ -56,7 +56,12 @@ module Uniword
         raise ArgumentError, "Entry path cannot be nil" if entry_path.nil?
         raise ArgumentError, "Entry path cannot be empty" if entry_path.empty?
 
-        # Extract existing content into a local variable
+        content = read_zip_content(zip_path)
+        content[entry_path] = entry_content
+        write_to_zip_file(content, zip_path)
+      end
+
+      def read_zip_content(zip_path)
         content = {}
         Zip::File.open(zip_path) do |zip_file|
           zip_file.each do |entry|
@@ -65,11 +70,7 @@ module Uniword
             content[entry.name] = entry.get_input_stream.read
           end
         end
-        # Handle is now fully closed before we modify the file
-
-        # Add new entry and write to a temp file first, then move
-        content[entry_path] = entry_content
-        write_to_zip_file(content, zip_path)
+        content
       end
 
       # Remove a file from a ZIP archive.
@@ -85,26 +86,25 @@ module Uniword
       def remove_file(zip_path, entry_path)
         validate_zip_path(zip_path)
 
-        # Extract existing content into a local variable
+        content, found = read_zip_content_without(zip_path, entry_path)
+        return false unless found
+
+        write_to_zip_file(content, zip_path)
+        true
+      end
+
+      def read_zip_content_without(zip_path, entry_path)
         content = {}
         found = false
         Zip::File.open(zip_path) do |zip_file|
           zip_file.each do |entry|
             next if entry.directory?
 
-            if entry.name == entry_path
-              found = true
-            else
-              content[entry.name] = entry.get_input_stream.read
-            end
+            found ||= entry.name == entry_path
+            content[entry.name] = entry.get_input_stream.read unless entry.name == entry_path
           end
         end
-        # Handle is now fully closed before we modify the file
-
-        return false unless found
-
-        write_to_zip_file(content, zip_path)
-        true
+        [content, found]
       end
 
       private
@@ -132,7 +132,6 @@ module Uniword
       # @param output_path [String] final archive path
       # @return [void]
       def write_archive(content, output_path)
-        # Ensure output directory exists
         FileUtils.mkdir_p(File.dirname(output_path))
 
         # Use Zip::OutputStream directly (not Zip::File) so that Entry objects
@@ -140,13 +139,15 @@ module Uniword
         # Zip::File wraps entries in StreamableStream which is NOT kind_of?(Entry),
         # causing put_next_entry to discard our Entry and create a fresh one.
         temp_path = "#{output_path}.#{Process.pid}.tmp"
+        write_archive_via_temp(content, output_path, temp_path)
+      end
 
+      def write_archive_via_temp(content, output_path, temp_path)
         ordered_content = order_content(content)
         fixed_time = deterministic_timestamp
 
         begin
           write_entries_to_stream(temp_path, ordered_content, fixed_time)
-
           move_temp_to_output(temp_path, output_path)
         ensure
           remove_temp_file(temp_path)
@@ -160,24 +161,36 @@ module Uniword
       # @param fixed_time [Time, nil] deterministic timestamp, or nil
       # @return [void]
       def write_entries_to_stream(temp_path, entries, fixed_time)
-        was_zip64 = Zip.write_zip64_support
-        Zip.write_zip64_support = false
-        begin
+        with_zip64_disabled do
           Zip::OutputStream.open(temp_path) do |zos|
             entries.each do |entry_path, entry_content|
-              entry = Zip::Entry.new(temp_path, entry_path.to_s)
-              entry.internal_file_attributes = 0
-              entry.external_file_attributes = 0
-              entry.fstype = Zip::FSTYPE_FAT
-              entry.time = fixed_time if fixed_time
-
-              zos.put_next_entry(entry)
-              zos.write(encode_entry_content(entry_content))
+              write_stream_entry(zos, temp_path, entry_path, entry_content, fixed_time)
             end
           end
-        ensure
-          Zip.write_zip64_support = was_zip64
         end
+      end
+
+      def with_zip64_disabled
+        was_zip64 = Zip.write_zip64_support
+        Zip.write_zip64_support = false
+        yield
+      ensure
+        Zip.write_zip64_support = was_zip64
+      end
+
+      def write_stream_entry(zos, temp_path, entry_path, entry_content, fixed_time)
+        entry = build_zip_entry(temp_path, entry_path, fixed_time)
+        zos.put_next_entry(entry)
+        zos.write(encode_entry_content(entry_content))
+      end
+
+      def build_zip_entry(temp_path, entry_path, fixed_time)
+        entry = Zip::Entry.new(temp_path, entry_path.to_s)
+        entry.internal_file_attributes = 0
+        entry.external_file_attributes = 0
+        entry.fstype = Zip::FSTYPE_FAT
+        entry.time = fixed_time if fixed_time
+        entry
       end
 
       # @param entry_content [String]
@@ -237,10 +250,7 @@ module Uniword
       def move_temp_to_output(temp_path, output_path)
         retries = 10
         begin
-          FileUtils.rm_f(output_path)
-          sleep(0.5)
-          File.binwrite(output_path, File.binread(temp_path))
-          FileUtils.rm_f(temp_path)
+          copy_temp_to_output(temp_path, output_path)
         rescue Errno::EACCES
           retries -= 1
           raise unless retries.positive?
@@ -250,22 +260,29 @@ module Uniword
         end
       end
 
+      def copy_temp_to_output(temp_path, output_path)
+        FileUtils.rm_f(output_path)
+        sleep(0.5)
+        File.binwrite(output_path, File.binread(temp_path))
+        FileUtils.rm_f(temp_path)
+      end
+
       # Best-effort temp file removal with Windows-safe retries. AV
       # scanners and the indexer briefly hold newly-written files; a
       # single `FileUtils.rm_f` can return EACCES and leak the temp.
       def remove_temp_file(temp_path)
-        return unless defined?(temp_path) && temp_path
-        return unless File.exist?(temp_path)
+        return unless defined?(temp_path) && temp_path && File.exist?(temp_path)
 
-        retries = 5
-        begin
-          FileUtils.rm_f(temp_path)
-        rescue Errno::EACCES
-          retries -= 1
-          if retries.positive?
-            sleep(0.3)
-            retry
-          end
+        remove_temp_file_with_retry(temp_path, 5)
+      end
+
+      def remove_temp_file_with_retry(temp_path, retries)
+        FileUtils.rm_f(temp_path)
+      rescue Errno::EACCES
+        retries -= 1
+        if retries.positive?
+          sleep(0.3)
+          retry
         end
       end
 
@@ -280,13 +297,16 @@ module Uniword
         raise ArgumentError, "Content cannot be empty" if content.empty?
 
         content.each do |path, data|
-          raise ArgumentError, "Entry path cannot be nil" if path.nil?
-          raise ArgumentError, "Entry path cannot be empty" if path.empty?
-          if data.nil?
-            raise ArgumentError,
-                  "Entry content cannot be nil for #{path}"
-          end
+          validate_content_entry(path, data)
         end
+      end
+
+      def validate_content_entry(path, data)
+        raise ArgumentError, "Entry path cannot be nil" if path.nil?
+        raise ArgumentError, "Entry path cannot be empty" if path.empty?
+        return unless data.nil?
+
+        raise ArgumentError, "Entry content cannot be nil for #{path}"
       end
 
       # Validate the output path.
