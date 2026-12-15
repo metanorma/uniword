@@ -20,44 +20,10 @@ module Uniword
     DESC
     option :json, desc: "Output as JSON", type: :boolean, default: false
     def list(path)
-      doc = load_document(path)
-      manager = HeadersFooters::Manager.new(doc)
+      manager = HeadersFooters::Manager.new(load_document(path))
+      return print_json(manager) if options[:json]
 
-      if options[:json]
-        require "json"
-        data = {
-          headers: manager.list_headers,
-          footers: manager.list_footers,
-        }
-        puts JSON.pretty_generate(data)
-        return
-      end
-
-      headers = manager.list_headers
-      footers = manager.list_footers
-
-      if headers.empty? && footers.empty?
-        say "No headers or footers found.", :yellow
-        return
-      end
-
-      unless headers.empty?
-        say "Headers:", :cyan
-        headers.each do |h|
-          text = h[:empty] ? "(empty)" : truncate(h[:text])
-          say "  [#{h[:type]}] #{text}"
-        end
-      end
-
-      unless footers.empty?
-        say "Footers:", :cyan
-        footers.each do |f|
-          text = f[:empty] ? "(empty)" : truncate(f[:text])
-          say "  [#{f[:type]}] #{text}"
-        end
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      print_headers_and_footers(manager)
     rescue StandardError => e
       handle_error(e)
     end
@@ -74,14 +40,7 @@ module Uniword
     option :type, desc: "Header type (default/first/even)",
                   type: :string, default: "default"
     def add_header(path, text)
-      doc = load_document(path)
-      manager = HeadersFooters::Manager.new(doc)
-
-      manager.add_header(text, type: options[:type])
-      doc.save(options[:output])
-      say "Added #{options[:type]} header to #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
+      add_header_or_footer(:header, path, text)
     rescue StandardError => e
       handle_error(e)
     end
@@ -97,14 +56,7 @@ module Uniword
     option :type, desc: "Footer type (default/first/even)",
                   type: :string, default: "default"
     def add_footer(path, text)
-      doc = load_document(path)
-      manager = HeadersFooters::Manager.new(doc)
-
-      manager.add_footer(text, type: options[:type])
-      doc.save(options[:output])
-      say "Added #{options[:type]} footer to #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
+      add_header_or_footer(:footer, path, text)
     rescue StandardError => e
       handle_error(e)
     end
@@ -125,31 +77,93 @@ module Uniword
     def remove(path)
       doc = load_document(path)
       manager = HeadersFooters::Manager.new(doc)
-
-      case options[:what]
-      when "headers"
-        count = manager.remove_headers(type: options[:type])
-        say "Removed #{count} header(s)", :green
-      when "footers"
-        count = manager.remove_footers(type: options[:type])
-        say "Removed #{count} footer(s)", :green
-      when "all"
-        manager.clear_all
-        say "Removed all headers and footers", :green
-      else
-        say "Invalid --what: #{options[:what]}. " \
-            "Use headers, footers, or all.", :red
-        exit 1
-      end
-
+      remove_selected(manager)
       doc.save(options[:output])
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
 
     private
+
+    def print_json(manager)
+      require "json"
+      data = {
+        headers: manager.list_headers,
+        footers: manager.list_footers,
+      }
+      puts JSON.pretty_generate(data)
+    end
+
+    def print_headers_and_footers(manager)
+      headers = manager.list_headers
+      footers = manager.list_footers
+      if headers.empty? && footers.empty?
+        say "No headers or footers found.", :yellow
+        return
+      end
+
+      print_section("Headers", headers)
+      print_section("Footers", footers)
+    end
+
+    def print_section(label, entries)
+      return if entries.empty?
+
+      say "#{label}:", :cyan
+      entries.each do |entry|
+        text = entry[:empty] ? "(empty)" : truncate(entry[:text])
+        say "  [#{entry[:type]}] #{text}"
+      end
+    end
+
+    def add_header_or_footer(kind, path, text)
+      doc = load_document(path)
+      manager = HeadersFooters::Manager.new(doc)
+      add_text_part(manager, kind, text)
+      doc.save(options[:output])
+      say_added_part(kind)
+    end
+
+    def add_text_part(manager, kind, text)
+      if kind == :header
+        manager.add_header(text, type: options[:type])
+      else
+        manager.add_footer(text, type: options[:type])
+      end
+    end
+
+    def say_added_part(kind)
+      say "Added #{options[:type]} #{kind} to #{options[:output]}", :green
+    end
+
+    def remove_selected(manager)
+      case options[:what]
+      when "headers" then remove_headers(manager)
+      when "footers" then remove_footers(manager)
+      when "all" then remove_all(manager)
+      else invalid_what_option
+      end
+    end
+
+    def remove_headers(manager)
+      count = manager.remove_headers(type: options[:type])
+      say "Removed #{count} header(s)", :green
+    end
+
+    def remove_footers(manager)
+      count = manager.remove_footers(type: options[:type])
+      say "Removed #{count} footer(s)", :green
+    end
+
+    def remove_all(manager)
+      manager.clear_all
+      say "Removed all headers and footers", :green
+    end
+
+    def invalid_what_option
+      say "Invalid --what: #{options[:what]}. Use headers, footers, or all.", :red
+      exit 1
+    end
 
     def truncate(text, max_len = 60)
       text.length > max_len ? "#{text[0...max_len]}..." : text
