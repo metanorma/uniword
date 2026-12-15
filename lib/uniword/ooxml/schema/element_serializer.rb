@@ -44,53 +44,30 @@ module Uniword
         #   # => "<w:p>...</w:p>"
         def serialize(element, options = {})
           validate_element(element)
+          xml_str = if element.is_a?(Lutaml::Model::Serializable) && !options[:use_schema]
+                      element.to_xml(pretty: options[:pretty])
+                    else
+                      serialize_via_schema(element, options)
+                    end
+          adjust_declaration(xml_str, options).strip
+        end
 
-          # If element has its own to_xml method, use it directly
-          # This ensures proper serialization with all attributes and content
-          if element.is_a?(Lutaml::Model::Serializable) && !options[:use_schema]
-            xml_str = element.to_xml(pretty: options[:pretty])
-
-            # Remove XML declaration unless standalone
-            xml_str = xml_str.sub(/<\?xml[^?]*\?>\n?/, "") unless options.fetch(
-              :standalone, false
-            )
-
-            # Add XML declaration if standalone
-            xml_str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n#{xml_str}" if options.fetch(
-              :standalone, false
-            )
-
-            return xml_str.strip
-          end
-
-          # Get schema definition
+        def serialize_via_schema(element, options)
           schema_def = @schema.definition_for(element.class)
-
-          # Build XML document
           doc = Moxml.new.create_document
-
-          # Create root element with proper namespace
           root = serialize_element_to_node(doc, element, schema_def, options)
           doc.root = root
+          options[:pretty] ? doc.to_xml(indent: 2) : root.to_xml
+        end
 
-          # Format output
-          xml_str = if options[:pretty]
-                      doc.to_xml(indent: 2)
-                    else
-                      root.to_xml
-                    end
+        def adjust_declaration(xml_str, options)
+          return prepend_declaration(xml_str) if options.fetch(:standalone, false)
 
-          # Remove XML declaration unless standalone
-          xml_str = xml_str.sub(/<\?xml[^?]*\?>\n?/, "") unless options.fetch(
-            :standalone, false
-          )
+          xml_str.sub(/<\?xml[^?]*\?>\n?/, "")
+        end
 
-          # Add XML declaration if standalone
-          xml_str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n#{xml_str}" if options.fetch(
-            :standalone, false
-          )
-
-          xml_str.strip
+        def prepend_declaration(xml_str)
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n#{xml_str}"
         end
 
         private
@@ -137,22 +114,20 @@ module Uniword
         # @param schema_def [ElementDefinition] Schema definition
         def serialize_attributes_to_node(node, element, schema_def)
           schema_def.attributes.each do |attr_def|
-            # Get attribute value from element
             value = get_attribute_value(element, attr_def)
-
-            # Skip if nil (whether required or not - allows auto-generation in models)
             next if value.nil?
 
-            # Validate value
-            unless attr_def.valid_value?(value)
-              raise ArgumentError,
-                    "Invalid value for attribute #{attr_def.name}: #{value.inspect}"
-            end
-
-            # Format and set attribute
-            formatted_value = attr_def.format_value(value)
-            node[attr_def.attribute_name] = formatted_value
+            assign_attribute(node, attr_def, value)
           end
+        end
+
+        def assign_attribute(node, attr_def, value)
+          unless attr_def.valid_value?(value)
+            raise ArgumentError,
+                  "Invalid value for attribute #{attr_def.name}: #{value.inspect}"
+          end
+
+          node[attr_def.attribute_name] = attr_def.format_value(value)
         end
 
         # Serialize element children to node
@@ -164,28 +139,32 @@ module Uniword
         # @param options [Hash] Serialization options
         def serialize_children_to_node(doc, node, element, schema_def, options)
           schema_def.children.each do |child_def|
-            # Get child element(s) from parent
             children = get_child_elements(element, child_def)
+            next if skip_child?(children, child_def)
 
-            # Skip if no children and optional
-            next if children.nil? && child_def.optional?
-            next if children.is_a?(Array) && children.empty? && child_def.optional?
-
-            # Serialize child elements
-            if child_def.multiple?
-              # Serialize each child in collection
-              Array(children).each do |child|
-                child_node = serialize_child_to_node(doc, child, child_def,
-                                                     options)
-                node.add_child(child_node) if child_node
-              end
-            elsif children
-              # Serialize single child
-              child_node = serialize_child_to_node(doc, children, child_def,
-                                                   options)
-              node.add_child(child_node) if child_node
-            end
+            append_child_nodes(doc, node, children, child_def, options)
           end
+        end
+
+        def skip_child?(children, child_def)
+          return false unless child_def.optional?
+
+          children.nil? || (children.is_a?(Array) && children.empty?)
+        end
+
+        def append_child_nodes(doc, node, children, child_def, options)
+          if child_def.multiple?
+            Array(children).each do |child|
+              append_child_node(doc, node, child, child_def, options)
+            end
+          elsif children
+            append_child_node(doc, node, children, child_def, options)
+          end
+        end
+
+        def append_child_node(doc, node, child, child_def, options)
+          child_node = serialize_child_to_node(doc, child, child_def, options)
+          node.add_child(child_node) if child_node
         end
 
         # Serialize a single child element to node
@@ -196,92 +175,84 @@ module Uniword
         # @param options [Hash] Serialization options
         # @return [Moxml::Element, nil] Created node
         def serialize_child_to_node(doc, child, child_def, options)
-          # Get namespace prefix from tag (e.g., 'w:p' -> 'w')
-          tag_parts = child_def.tag.split(":")
-          prefix = tag_parts.length > 1 ? tag_parts.first : "w"
-          local_name = tag_parts.last
-          namespace_uri = @schema.namespace[:uri]
+          tag = child_tag(child_def)
+          return create_namespaced_node(doc, tag) if child_def.presence_only?
+          return build_content_node(doc, tag, child) if child.is_a?(String)
+          return serialize_element_child(doc, child, tag, options) if child.is_a?(Uniword::Element)
+          return serialize_model_child(doc, child, child_def, tag, options) if child.is_a?(Lutaml::Model::Serializable)
 
-          if child_def.presence_only?
-            # Presence-only element (e.g., <w:b/> for bold)
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
-            node
-          elsif child.is_a?(String)
-            # Simple string value (e.g., text content)
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
-            node.content = child
-            node
-          elsif child.is_a?(Uniword::Element)
-            # Check if this is a TextElement that needs special handling
-            if child.instance_of?(::Uniword::TextElement) && child.is_a?(Uniword::TextElement)
-              # TextElement: serialize as element with text content
-              node = doc.create_element(local_name)
-              node.add_namespace(prefix, namespace_uri)
-              node.content = child.content.to_s if child.content
-              node
-            else
-              # Recursively serialize element child
-              child_schema_def = @schema.definition_for(child.class)
-              serialize_element_to_node(doc, child, child_schema_def, options)
-            end
-          elsif child.is_a?(Lutaml::Model::Serializable)
-            # Child is a Lutaml::Model object (like properties) - serialize it recursively
-            # Try to find schema definition
-            if @schema.has_element?(child.class)
-              child_schema_def = @schema.definition_for(child.class)
-              serialize_element_to_node(doc, child, child_schema_def, options)
-            else
-              # For properties without schema, create empty element
-              # (will be filled with children if schema definition exists for element type)
-              node = doc.create_element(local_name)
-              node.add_namespace(prefix, namespace_uri)
+          build_other_child_node(doc, child, child_def, tag)
+        end
 
-              if child_def.has_attributes?
-                child_def.attributes.each do |attr_config|
-                  attr_def = AttributeDefinition.new(attr_config)
-                  value = get_attribute_value(child, attr_def)
-                  if value
-                    node[attr_def.attribute_name] =
-                      attr_def.format_value(value)
-                  end
-                end
-              end
-              node
-            end
-          elsif child_def.has_attributes?
-            # Element with attributes but no child elements
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
+        def build_other_child_node(doc, child, child_def, tag)
+          return build_attribute_node(doc, child, child_def, tag) if child_def.has_attributes?
+          return build_content_node(doc, tag, child.to_s) if child
 
-            child_def.attributes.each do |attr_config|
-              attr_def = AttributeDefinition.new(attr_config)
-              value = get_attribute_value(child, attr_def)
-              if value
-                node[attr_def.attribute_name] =
-                  attr_def.format_value(value)
-              end
-            end
+          nil
+        end
+
+        def child_tag(child_def)
+          parts = child_def.tag.split(":")
+          prefix = parts.length > 1 ? parts.first : "w"
+          [prefix, parts.last]
+        end
+
+        def namespace_uri
+          @schema.namespace[:uri]
+        end
+
+        def create_namespaced_node(doc, tag)
+          prefix, local_name = tag
+          node = doc.create_element(local_name)
+          node.add_namespace(prefix, namespace_uri)
+          node
+        end
+
+        def build_content_node(doc, tag, content)
+          node = create_namespaced_node(doc, tag)
+          node.content = content
+          node
+        end
+
+        def build_attribute_node(doc, child, child_def, tag)
+          node = create_namespaced_node(doc, tag)
+          add_attributes_to_node(node, child, child_def)
+          node
+        end
+
+        def serialize_element_child(doc, child, tag, options)
+          if child.instance_of?(::Uniword::TextElement) && child.is_a?(Uniword::TextElement)
+            build_text_element_node(doc, tag, child)
+          else
+            child_schema_def = @schema.definition_for(child.class)
+            serialize_element_to_node(doc, child, child_schema_def, options)
+          end
+        end
+
+        def build_text_element_node(doc, tag, child)
+          node = create_namespaced_node(doc, tag)
+          node.content = child.content.to_s if child.content
+          node
+        end
+
+        def serialize_model_child(doc, child, child_def, tag, options)
+          if @schema.has_element?(child.class)
+            child_schema_def = @schema.definition_for(child.class)
+            serialize_element_to_node(doc, child, child_schema_def, options)
+          else
+            node = create_namespaced_node(doc, tag)
+            add_attributes_to_node(node, child, child_def) if child_def.has_attributes?
             node
-          elsif child.is_a?(String)
-            # Simple string value
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
-            node.content = child
-            node
-          elsif child.is_a?(Uniword::TextElement)
-            # TextElement or similar - get the content
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
-            node.content = child.content.to_s if child.content
-            node
-          elsif child
-            # Other value element - convert to string
-            node = doc.create_element(local_name)
-            node.add_namespace(prefix, namespace_uri)
-            node.content = child.to_s
-            node
+          end
+        end
+
+        def add_attributes_to_node(node, child, child_def)
+          child_def.attributes.each do |attr_config|
+            attr_def = AttributeDefinition.new(attr_config)
+            value = get_attribute_value(child, attr_def)
+            next unless value
+
+            node[attr_def.attribute_name] = attr_def.format_value(value)
           end
         end
 
