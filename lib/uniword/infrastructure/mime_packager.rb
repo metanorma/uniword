@@ -14,6 +14,10 @@ module Uniword
     #   packager = MimePackager.from_document(document)
     #   packager.package("output.doc")
     class MimePackager
+      # RFC 2045: lines are at most 76 chars; the soft break '=' is the
+      # 76th char, so it is emitted once 75 chars are on the line.
+      QP_SOFT_BREAK_AT = 75
+
       attr_reader :document, :boundary
 
       # Create packager from an Mhtml::Document.
@@ -43,68 +47,84 @@ module Uniword
       #
       # @return [String] The complete MHTML content
       def build_mime_content
-        parts = []
-
-        # MIME global header
-        parts << "MIME-Version: 1.0"
-        parts << "Content-Type: multipart/related; boundary=\"#{boundary}\""
-        parts << ""
-
-        # HTML part (main document)
+        parts = mime_header_lines
         parts << build_part(document.html_part) if document.html_part
-
-        # All other parts (XML, images, theme, etc.)
-        document.parts.each do |part|
-          next if part == document.html_part
-
-          parts << build_part(part)
-        end
-
-        # Final boundary
-        parts << "--#{boundary}--"
-        parts << ""
-
+        parts.concat(other_part_lines)
+        parts.concat(closing_lines)
         parts.join("\r\n")
       end
 
       private
 
+      def mime_header_lines
+        ["MIME-Version: 1.0",
+         "Content-Type: multipart/related; boundary=\"#{boundary}\"",
+         ""]
+      end
+
+      def other_part_lines
+        document.parts.each_with_object([]) do |part, lines|
+          lines << build_part(part) unless part == document.html_part
+        end
+      end
+
+      def closing_lines
+        ["--#{boundary}--", ""]
+      end
+
       # Build a single MIME part.
       def build_part(part)
-        lines = []
-
-        # Boundary
-        lines << "--#{boundary}"
-
-        # Headers
-        lines << "Content-Location: #{part.content_location}" if part.content_location
-        lines << "Content-Transfer-Encoding: #{part.content_transfer_encoding}" if part.content_transfer_encoding
-
-        if part.content_type
-          ct = part.content_type
-          # Add charset for text types
-          ct += '; charset="utf-8"' if ct.start_with?("text/") && !ct.include?("charset")
-          lines << "Content-Type: #{ct}"
-        end
-
-        lines << "Content-ID: <#{part.content_id}>" if part.content_id
-
-        # Empty line separating headers from body
+        lines = ["--#{boundary}"]
+        lines.concat(part_header_lines(part))
         lines << ""
-
-        # Body — encode if needed (part content is always decoded)
-        encoding = part.content_transfer_encoding
-        if encoding == "quoted-printable"
-          body = quoted_printable_encode(part.raw_content)
-        elsif encoding == "base64"
-          body = Base64.strict_encode64(part.raw_content)
-          body = body.gsub(/.{1,76}/, "\\0\r\n").rstrip
-        else
-          body = part.raw_content
-        end
-        lines << body
-
+        lines << encoded_part_body(part)
         lines.join("\r\n")
+      end
+
+      def part_header_lines(part)
+        lines = []
+        add_header(lines, "Content-Location", part.content_location)
+        add_header(lines, "Content-Transfer-Encoding",
+                   part.content_transfer_encoding)
+        if part.content_type
+          add_header(lines, "Content-Type",
+                     content_type_with_charset(part.content_type))
+        end
+        add_header(lines, "Content-ID", content_id_value(part.content_id))
+        lines
+      end
+
+      def add_header(lines, name, value)
+        return unless value
+
+        lines << "#{name}: #{value}"
+      end
+
+      def content_type_with_charset(content_type)
+        unless content_type.start_with?("text/") && !content_type.include?("charset")
+          return content_type
+        end
+
+        "#{content_type}; charset=\"utf-8\""
+      end
+
+      def content_id_value(content_id)
+        content_id && "<#{content_id}>"
+      end
+
+      def encoded_part_body(part)
+        case part.content_transfer_encoding
+        when "quoted-printable"
+          quoted_printable_encode(part.raw_content)
+        when "base64"
+          base64_body(part.raw_content)
+        else
+          part.raw_content
+        end
+      end
+
+      def base64_body(content)
+        Base64.strict_encode64(content).gsub(/.{1,76}/, "\\0\r\n").rstrip
       end
 
       # Generate unique MIME boundary.
@@ -119,27 +139,30 @@ module Uniword
       def quoted_printable_encode(content)
         result = []
         line_length = 0
-        max_line_length = 76
-
         content.bytes.each do |byte|
-          char = byte.chr
-          # Encode only '=' and control characters per RFC 2045
-          if byte == 61 || byte < 33 || byte > 126
-            result << ("=%02X" % byte)
-            line_length += 3
-          else
-            result << char
-            line_length += 1
-          end
-
-          # Soft line break if line gets too long
-          if line_length >= max_line_length - 1
-            result << "=\r\n"
-            line_length = 0
-          end
+          line_length = append_qp_byte(result, byte, line_length)
         end
-
         result.join
+      end
+
+      def append_qp_byte(result, byte, line_length)
+        token, added = quoted_printable_token(byte)
+        result << token
+        line_length += added
+        return line_length if line_length < QP_SOFT_BREAK_AT
+
+        result << "=\r\n"
+        0
+      end
+
+      def quoted_printable_token(byte)
+        return ["=%02X" % byte, 3] if qp_escape?(byte)
+
+        [byte.chr, 1]
+      end
+
+      def qp_escape?(byte)
+        byte == 61 || byte < 33 || byte > 126
       end
     end
   end
