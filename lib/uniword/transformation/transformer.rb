@@ -30,6 +30,19 @@ module Uniword
     #   mhtml_doc = transformer.docx_to_mhtml(docx_doc)
     #   docx_doc = transformer.mhtml_to_docx(mhtml_doc)
     class Transformer
+      VALID_FORMATS = %i[docx docm dotx dotm mhtml].freeze
+
+      # Rule classes registered for both directions of every format pair.
+      DEFAULT_RULE_CLASSES = [
+        ParagraphTransformationRule,
+        RunTransformationRule,
+        TableTransformationRule,
+        ImageTransformationRule,
+        HyperlinkTransformationRule,
+      ].freeze
+
+      FORMAT_PAIRS = [%i[docx mhtml], %i[mhtml docx]].freeze
+
       # Initialize transformer with transformation rules
       def initialize
         @rule_registry = TransformationRuleRegistry.new
@@ -54,22 +67,16 @@ module Uniword
       #   )
       def transform(source:, source_format:, target_format:)
         validate_transformation(source, source_format, target_format)
-
-        # When targeting MHTML, produce an Mhtml::Document with HTML content
         return transform_to_mhtml(source) if target_format == :mhtml
-
-        # When source is MHTML, transform to OOXML document
         return transform_from_mhtml(source) if source_format == :mhtml
 
-        # Create new target document
+        transform_to_target(source, source_format, target_format)
+      end
+
+      def transform_to_target(source, source_format, target_format)
         target = Wordprocessingml::DocumentRoot.new
-
-        # Transform document-level metadata
         transform_metadata(source, target, source_format, target_format)
-
-        # Transform body elements (paragraphs and tables)
         transform_body_elements(source, target, source_format, target_format)
-
         target
       end
 
@@ -162,45 +169,57 @@ module Uniword
       # @param source [Uniword::Mhtml::Document] MHTML source document
       # @return [Uniword::Wordprocessingml::DocumentRoot] OOXML document
       def transform_from_mhtml(source)
-        # Create OOXML document
         ooxml_doc = Wordprocessingml::DocumentRoot.new
-
-        # Get HTML content - use raw_html which is the correct method on Mhtml::Document
-        html_content = source.raw_html if source.is_a?(Uniword::Mhtml::Document) && source.raw_html
+        html_content = mhtml_html_content(source)
         return ooxml_doc if html_content.nil? || html_content.empty?
 
-        # Convert HTML to OOXML paragraphs
-        paragraphs = HtmlToOoxmlConverter.html_to_paragraphs(html_content)
+        append_html_content(ooxml_doc, html_content)
+        apply_mhtml_metadata(ooxml_doc, source.document_properties)
+        ooxml_doc
+      end
 
-        # Add paragraphs to document
-        ooxml_doc.body.paragraphs.concat(paragraphs)
+      def mhtml_html_content(source)
+        source.raw_html if source.is_a?(Uniword::Mhtml::Document) && source.raw_html
+      end
 
-        # Convert HTML tables to OOXML tables
-        tables = HtmlToOoxmlConverter.html_to_tables(html_content)
-        tables.each do |table|
+      def append_html_content(ooxml_doc, html_content)
+        ooxml_doc.body.paragraphs.concat(
+          HtmlToOoxmlConverter.html_to_paragraphs(html_content),
+        )
+        HtmlToOoxmlConverter.html_to_tables(html_content).each do |table|
           ooxml_doc.body.tables << table
         end
+      end
 
-        # Transfer metadata from MHTML DocumentProperties to OOXML
-        doc_props = source.document_properties
-        if doc_props
-          ooxml_doc.core_properties ||= Uniword::Ooxml::CoreProperties.new
-          ooxml_doc.core_properties.creator = doc_props.author if doc_props.author
-          ooxml_doc.core_properties.creator = doc_props.author if doc_props.author
-          if doc_props.created
-            ooxml_doc.core_properties.created = Uniword::Ooxml::Types::DctermsCreatedType.new(
-              value: doc_props.created, type: "dcterms:W3CDTF",
-            )
-          end
-          ooxml_doc.core_properties.last_modified_by = doc_props.last_author if doc_props.last_author
-          if doc_props.last_saved
-            ooxml_doc.core_properties.modified = Uniword::Ooxml::Types::DctermsModifiedType.new(
-              value: doc_props.last_saved, type: "dcterms:W3CDTF",
-            )
-          end
-        end
+      def apply_mhtml_metadata(ooxml_doc, doc_props)
+        return unless doc_props
 
-        ooxml_doc
+        ooxml_doc.core_properties ||= Uniword::Ooxml::CoreProperties.new
+        props = ooxml_doc.core_properties
+        apply_author_metadata(props, doc_props)
+        apply_date_metadata(props, doc_props)
+      end
+
+      def apply_author_metadata(props, doc_props)
+        props.creator = doc_props.author if doc_props.author
+        props.last_modified_by = doc_props.last_author if doc_props.last_author
+      end
+
+      def apply_date_metadata(props, doc_props)
+        props.created = dcterms_created(doc_props.created) if doc_props.created
+        props.modified = dcterms_modified(doc_props.last_saved) if doc_props.last_saved
+      end
+
+      def dcterms_created(value)
+        Uniword::Ooxml::Types::DctermsCreatedType.new(
+          value: value, type: "dcterms:W3CDTF",
+        )
+      end
+
+      def dcterms_modified(value)
+        Uniword::Ooxml::Types::DctermsModifiedType.new(
+          value: value, type: "dcterms:W3CDTF",
+        )
       end
 
       # Transform body elements (paragraphs and tables)
@@ -210,23 +229,23 @@ module Uniword
       # @param source_format [Symbol] Source format
       # @param target_format [Symbol] Target format
       def transform_body_elements(source, target, source_format, target_format)
-        # Transform elements in order they appear
         source.body.elements.each do |element|
           transformed = transform_element(
             element: element,
             source_format: source_format,
             target_format: target_format,
           )
+          append_transformed_elements(target, transformed)
+        end
+      end
 
-          # Add transformed element to target
-          # Handle both single elements and arrays (for 1-to-many transformations)
-          Array(transformed).each do |e|
-            case e
-            when Wordprocessingml::Paragraph
-              target.body.paragraphs << e
-            when Wordprocessingml::Table
-              target.body.tables << e
-            end
+      def append_transformed_elements(target, transformed)
+        Array(transformed).each do |element|
+          case element
+          when Wordprocessingml::Paragraph
+            target.body.paragraphs << element
+          when Wordprocessingml::Table
+            target.body.tables << element
           end
         end
       end
@@ -260,97 +279,30 @@ module Uniword
       # @param source_format [Symbol] Source format
       # @param target_format [Symbol] Target format
       def transform_metadata(source, target, _source_format, target_format)
-        # Copy styles configuration
-        target.styles_configuration = source.styles_configuration.dup if source.styles_configuration
-
-        # Copy numbering configuration
-        target.numbering_configuration = source.numbering_configuration.dup if source.numbering_configuration
-
-        # Theme is DOCX-specific, copy only if target is DOCX
+        copy_style_metadata(source, target)
         target.theme = source.theme.dup if source.theme && target_format == :docx
-
-        # Copy sections
         target.sections = source.sections.map(&:dup) if source.sections
+        target.bookmarks = source.bookmarks.dup if source.bookmarks
+      end
 
-        # Copy bookmarks
-        return unless source.bookmarks
-
-        target.bookmarks = source.bookmarks.dup
+      def copy_style_metadata(source, target)
+        target.styles_configuration = source.styles_configuration.dup if source.styles_configuration
+        target.numbering_configuration = source.numbering_configuration.dup if source.numbering_configuration
       end
 
       # Register default transformation rules
       #
       # Creates rules for all standard element types
       def register_default_rules
-        # Register Paragraph transformation (bidirectional)
-        @rule_registry.register(
-          ParagraphTransformationRule.new(
-            source_format: :docx,
-            target_format: :mhtml,
-          ),
-        )
-        @rule_registry.register(
-          ParagraphTransformationRule.new(
-            source_format: :mhtml,
-            target_format: :docx,
-          ),
-        )
+        DEFAULT_RULE_CLASSES.each { |klass| register_rule_class(klass) }
+      end
 
-        # Register Run transformation (bidirectional)
-        @rule_registry.register(
-          RunTransformationRule.new(
-            source_format: :docx,
-            target_format: :mhtml,
-          ),
-        )
-        @rule_registry.register(
-          RunTransformationRule.new(
-            source_format: :mhtml,
-            target_format: :docx,
-          ),
-        )
-
-        # Register Table transformation (bidirectional)
-        @rule_registry.register(
-          TableTransformationRule.new(
-            source_format: :docx,
-            target_format: :mhtml,
-          ),
-        )
-        @rule_registry.register(
-          TableTransformationRule.new(
-            source_format: :mhtml,
-            target_format: :docx,
-          ),
-        )
-
-        # Register Image transformation (bidirectional)
-        @rule_registry.register(
-          ImageTransformationRule.new(
-            source_format: :docx,
-            target_format: :mhtml,
-          ),
-        )
-        @rule_registry.register(
-          ImageTransformationRule.new(
-            source_format: :mhtml,
-            target_format: :docx,
-          ),
-        )
-
-        # Register Hyperlink transformation (bidirectional)
-        @rule_registry.register(
-          HyperlinkTransformationRule.new(
-            source_format: :docx,
-            target_format: :mhtml,
-          ),
-        )
-        @rule_registry.register(
-          HyperlinkTransformationRule.new(
-            source_format: :mhtml,
-            target_format: :docx,
-          ),
-        )
+      def register_rule_class(klass)
+        FORMAT_PAIRS.each do |source_format, target_format|
+          @rule_registry.register(
+            klass.new(source_format: source_format, target_format: target_format),
+          )
+        end
       end
 
       # Validate transformation parameters
@@ -360,21 +312,19 @@ module Uniword
       # @param target_format [Symbol] Target format
       # @raise [ArgumentError] if parameters are invalid
       def validate_transformation(source, source_format, target_format)
-        # Accept OOXML Document or MHTML Document
         unless source.is_a?(Wordprocessingml::DocumentRoot) || source.is_a?(Uniword::Mhtml::Document)
-          raise ArgumentError,
-                "Source must be a Document or Mhtml::Document"
+          raise ArgumentError, "Source must be a Document or Mhtml::Document"
         end
 
-        unless %i[docx docm dotx dotm mhtml].include?(source_format)
-          raise ArgumentError,
-                "Source format must be :docx, :docm, :dotx, :dotm or :mhtml, got #{source_format.inspect}"
-        end
+        validate_format(source_format, "Source")
+        validate_format(target_format, "Target")
+      end
 
-        return if %i[docx docm dotx dotm mhtml].include?(target_format)
+      def validate_format(format, label)
+        return if VALID_FORMATS.include?(format)
 
         raise ArgumentError,
-              "Target format must be :docx, :docm, :dotx, :dotm or :mhtml, got #{target_format.inspect}"
+              "#{label} format must be :docx, :docm, :dotx, :dotm or :mhtml, got #{format.inspect}"
       end
     end
   end
