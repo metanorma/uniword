@@ -22,31 +22,10 @@ module Uniword
                      default: false
     def list
       stylesets = StyleSet.available_stylesets
-
-      if stylesets.empty?
-        say "No bundled StyleSets found.", :yellow
-        say "Run 'uniword styleset import' to import .dotx StyleSets.", :yellow
-        return
-      end
+      return report_no_stylesets if stylesets.empty?
 
       say "Available StyleSets (#{stylesets.count}):", :green
-      stylesets.each do |styleset_name|
-        if options[:verbose]
-          begin
-            styleset = StyleSet.load(styleset_name)
-            say "  #{styleset_name}:", :cyan
-            say "    Name: #{styleset.name}"
-            say "    Styles: #{styleset.styles.count}"
-            say "    Paragraph styles: #{styleset.paragraph_styles.count}"
-            say "    Character styles: #{styleset.character_styles.count}"
-            say "    Table styles: #{styleset.table_styles.count}"
-          rescue StandardError => e
-            say "  #{styleset_name}: Error loading - #{e.message}", :red
-          end
-        else
-          say "  - #{styleset_name}"
-        end
-      end
+      stylesets.each { |styleset_name| print_styleset_entry(styleset_name) }
     end
 
     desc "import", "Import .dotx files to YAML StyleSet library"
@@ -64,24 +43,10 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def import
-      if options[:verbose]
-        say "Importing StyleSet from #{options[:source]}...",
-            :green
-      end
-
-      importer = Stylesets::StyleSetImporter.new
-      count = importer.import_all(options[:source], options[:output])
-
-      say "Successfully imported #{count} StyleSets to #{options[:output]}/",
-          :green
-
-      if options[:verbose]
-        stylesets = Dir.glob(File.join(options[:output], "*.yml")).map do |f|
-          File.basename(f, ".yml")
-        end.sort
-        say "\nAvailable StyleSets:", :cyan
-        stylesets.each { |name| say "  - #{name}" }
-      end
+      announce_import if options[:verbose]
+      count = import_stylesets
+      say "Successfully imported #{count} StyleSets to #{options[:output]}/", :green
+      list_imported_stylesets if options[:verbose]
     rescue StandardError => e
       say "Error importing StyleSet: #{e.message}", :red
       exit 1
@@ -108,39 +73,12 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def apply(input_path, output_path)
-      unless options[:name] || options[:file]
-        say "Error: Must specify either --name for bundled StyleSet or --file for .dotx file",
-            :red
-        exit 1
-      end
-
-      if options[:name] && options[:file]
-        say "Error: Cannot specify both --name and --file", :red
-        exit 1
-      end
-
-      say "Loading document #{input_path}...", :green if options[:verbose]
-
-      doc = load_document(input_path)
-
-      if options[:verbose]
-        say "  Loaded document:", :cyan
-        say "    Paragraphs: #{doc.paragraphs.count}"
-        say "    Current styles: #{doc.styles.count}"
-      end
-
+      validate_styleset_selection!
+      doc = load_styleset_document(input_path)
       apply_styleset_to(doc)
-
-      if options[:verbose]
-        say "  Applied StyleSet:", :cyan
-        say "    Total styles: #{doc.styles.count}"
-        say "    Strategy: #{options[:strategy]}"
-      end
-
+      print_applied_styleset_details(doc) if options[:verbose]
       doc.save(output_path)
       say "StyleSet applied successfully to #{output_path}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -153,38 +91,124 @@ module Uniword
         "data/stylesets/#{options[:name]}.yml"
       Generation::StyleExtractor.extract_to_yaml(docx_path, output)
       say("StyleSet extracted: #{output}", :green)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
 
     private
 
-    def apply_styleset_to(doc)
-      strategy = options[:strategy].to_sym
+    def report_no_stylesets
+      say "No bundled StyleSets found.", :yellow
+      say "Run 'uniword styleset import' to import .dotx StyleSets.", :yellow
+    end
 
-      if options[:name]
-        if options[:verbose]
-          say "Applying bundled StyleSet '#{options[:name]}'...",
-              :green
-        end
-        doc.apply_styleset(options[:name], strategy: strategy)
+    def print_styleset_entry(styleset_name)
+      if options[:verbose]
+        print_styleset_details(styleset_name)
       else
-        unless File.exist?(options[:file])
-          say "StyleSet file not found: #{options[:file]}", :red
-          exit 1
-        end
-        if options[:verbose]
-          say "Applying StyleSet from #{options[:file]}...",
-              :green
-        end
-        styleset = StyleSet.from_dotx(options[:file])
-        styleset.apply_to(doc, strategy: strategy)
+        say "  - #{styleset_name}"
+      end
+    end
+
+    def print_styleset_details(styleset_name)
+      styleset = StyleSet.load(styleset_name)
+      say "  #{styleset_name}:", :cyan
+      say "    Name: #{styleset.name}"
+      print_styleset_counts(styleset)
+    rescue StandardError => e
+      say "  #{styleset_name}: Error loading - #{e.message}", :red
+    end
+
+    def print_styleset_counts(styleset)
+      say "    Styles: #{styleset.styles.count}"
+      say "    Paragraph styles: #{styleset.paragraph_styles.count}"
+      say "    Character styles: #{styleset.character_styles.count}"
+      say "    Table styles: #{styleset.table_styles.count}"
+    end
+
+    def announce_import
+      say "Importing StyleSet from #{options[:source]}...", :green
+    end
+
+    def import_stylesets
+      Stylesets::StyleSetImporter.new.import_all(options[:source], options[:output])
+    end
+
+    def list_imported_stylesets
+      say "\nAvailable StyleSets:", :cyan
+      imported_styleset_names.each { |name| say "  - #{name}" }
+    end
+
+    def imported_styleset_names
+      Dir.glob(File.join(options[:output], "*.yml")).map do |f|
+        File.basename(f, ".yml")
+      end.sort
+    end
+
+    def validate_styleset_selection!
+      unless options[:name] || options[:file]
+        say "Error: Must specify either --name for bundled StyleSet " \
+            "or --file for .dotx file", :red
+        exit 1
+      end
+
+      return unless options[:name] && options[:file]
+
+      say "Error: Cannot specify both --name and --file", :red
+      exit 1
+    end
+
+    def load_styleset_document(input_path)
+      say "Loading document #{input_path}...", :green if options[:verbose]
+      doc = load_document(input_path)
+      print_loaded_styleset_details(doc) if options[:verbose]
+      doc
+    end
+
+    def print_loaded_styleset_details(doc)
+      say "  Loaded document:", :cyan
+      say "    Paragraphs: #{doc.paragraphs.count}"
+      say "    Current styles: #{doc.styles.count}"
+    end
+
+    def print_applied_styleset_details(doc)
+      say "  Applied StyleSet:", :cyan
+      say "    Total styles: #{doc.styles.count}"
+      say "    Strategy: #{options[:strategy]}"
+    end
+
+    def apply_styleset_to(doc)
+      if options[:name]
+        apply_named_styleset(doc)
+      else
+        apply_styleset_file(doc)
       end
     rescue ArgumentError => e
       say "Error applying StyleSet: #{e.message}", :red
       exit 1
+    end
+
+    def apply_named_styleset(doc)
+      if options[:verbose]
+        say "Applying bundled StyleSet '#{options[:name]}'...", :green
+      end
+      doc.apply_styleset(options[:name], strategy: options[:strategy].to_sym)
+    end
+
+    def apply_styleset_file(doc)
+      unless File.exist?(options[:file])
+        say "StyleSet file not found: #{options[:file]}", :red
+        exit 1
+      end
+      if options[:verbose]
+        say "Applying StyleSet from #{options[:file]}...", :green
+      end
+      apply_dotx_styleset(doc)
+    end
+
+    def apply_dotx_styleset(doc)
+      styleset = StyleSet.from_dotx(options[:file])
+      styleset.apply_to(doc, strategy: options[:strategy].to_sym)
     end
   end
 end
