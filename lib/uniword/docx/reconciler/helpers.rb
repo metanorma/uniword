@@ -43,62 +43,90 @@ module Uniword
 
         # -- Traversal --
 
+        # True when the node tracks document order in element_order.
+        def ordered_element?(node)
+          node.element_order && !node.element_order.empty?
+        end
+
         def walk_body_paragraphs(body, &block)
-          if body.element_order && !body.element_order.empty?
-            p_idx = 0
-            tbl_idx = 0
-            body.element_order.each do |entry|
-              case entry.name
-              when "p"
-                yield body.paragraphs[p_idx] if body.paragraphs[p_idx]
-                p_idx += 1
-              when "tbl"
-                if body.tables[tbl_idx]
-                  walk_table_paragraphs(body.tables[tbl_idx], &block)
-                end
-                tbl_idx += 1
-              end
-            end
+          if ordered_element?(body)
+            walk_ordered_body_paragraphs(body, &block)
           else
             body.paragraphs.each(&block)
-            body.tables&.each do |tbl|
-              walk_table_paragraphs(tbl, &block)
-            end
+            body.tables&.each { |tbl| walk_table_paragraphs(tbl, &block) }
+          end
+        end
+
+        # Document order via element_order: paragraphs yield directly,
+        # tables recurse into their paragraphs.
+        def walk_ordered_body_paragraphs(body, &block)
+          indexes = { p: 0, tbl: 0 }
+          body.element_order.each do |entry|
+            walk_ordered_entry(body, entry, indexes, &block)
+          end
+        end
+
+        def walk_ordered_entry(body, entry, indexes, &block)
+          case entry.name
+          when "p"
+            para = body.paragraphs[indexes[:p]]
+            yield para if para
+            indexes[:p] += 1
+          when "tbl"
+            table = body.tables[indexes[:tbl]]
+            walk_table_paragraphs(table, &block) if table
+            indexes[:tbl] += 1
           end
         end
 
         def walk_body_tables(body, &block)
           return unless body
 
-          if body.element_order && !body.element_order.empty?
-            tbl_idx = 0
-            body.element_order.each do |entry|
-              next unless entry.name == "tbl"
-
-              yield body.tables[tbl_idx] if body.tables[tbl_idx]
-              tbl_idx += 1
-            end
+          if ordered_element?(body)
+            walk_ordered_body_tables(body, &block)
           else
             body.tables&.each(&block)
           end
         end
 
+        def walk_ordered_body_tables(body, &block)
+          tbl_idx = 0
+          body.element_order.each do |entry|
+            next unless entry.name == "tbl"
+
+            yield body.tables[tbl_idx] if body.tables[tbl_idx]
+            tbl_idx += 1
+          end
+        end
+
         def walk_all_paragraphs(&block)
           walk_body_paragraphs(package.document.body, &block)
+          header_footer_paragraphs(&block)
+        end
 
-          (package.document&.header_footer_parts || []).each do |part|
-            (part.content&.paragraphs || []).each(&block)
+        def header_footer_paragraphs(&block)
+          header_footer_parts.each do |part|
+            part_paragraphs(part).each(&block)
           end
+        end
+
+        def header_footer_parts
+          package.document&.header_footer_parts.to_a
+        end
+
+        def part_paragraphs(part)
+          part.content&.paragraphs.to_a
         end
 
         def walk_table_paragraphs(table, &block)
           return unless table
 
-          table.rows&.each do |row|
-            row.cells&.each do |cell|
-              cell.paragraphs.each(&block)
-            end
-          end
+          table_paragraphs(table).each(&block)
+        end
+
+        # Cell paragraphs in row/column order.
+        def table_paragraphs(table)
+          table.rows.to_a.flat_map { |row| row.cells.to_a.flat_map(&:paragraphs) }
         end
 
         # -- Element order (delegates to Ooxml::ElementOrder) --
@@ -175,43 +203,53 @@ module Uniword
           runs = paragraph.runs
           return if runs.nil? || runs.size < 2
 
-          run_indices = adjacent_run_indices(paragraph)
+          paragraph.runs = merge_adjacent_runs(paragraph, runs)
+        end
+
+        def merge_adjacent_runs(paragraph, runs)
+          mergeable = adjacent_run_indices(paragraph)
           merged = [runs.first]
           runs[1..].each_with_index do |run, idx|
-            prev = merged.last
-            if run_indices.include?(idx) &&
-                run_properties_match?(prev, run) && can_merge?(prev, run)
-              merge_run_into(prev, run)
+            if merge_run?(merged.last, run, mergeable, idx)
+              merge_run_into(merged.last, run)
             else
               merged << run
             end
           end
+          merged
+        end
 
-          paragraph.runs = merged
+        def merge_run?(prev, run, mergeable, idx)
+          mergeable.include?(idx) && run_properties_match?(prev, run) &&
+            can_merge?(prev, run)
         end
 
         # Returns the set of run indices (0-based into runs[1..]) where
         # the run at that index is immediately preceded by another run
         # in element_order (no non-run elements between them).
         def adjacent_run_indices(paragraph)
-          eo = paragraph.element_order
-          return (0...(paragraph.runs.size - 1)).to_a unless eo && !eo.empty?
+          return all_but_first_index(paragraph) unless ordered_element?(paragraph)
 
-          indices = Set.new
-          run_count = 0
-          prev_was_run = false
-          eo.each do |entry|
-            if entry.name == "r"
-              if prev_was_run
-                indices << (run_count - 1)
-              end
-              run_count += 1
-              prev_was_run = true
-            else
-              prev_was_run = false
-            end
+          adjacent = Set.new
+          state = { count: 0, prev_was_run: false }
+          paragraph.element_order.each do |entry|
+            track_adjacent_run(adjacent, state, entry)
           end
-          indices
+          adjacent
+        end
+
+        def track_adjacent_run(adjacent, state, entry)
+          if entry.name == "r"
+            adjacent << (state[:count] - 1) if state[:prev_was_run]
+            state[:count] += 1
+            state[:prev_was_run] = true
+          else
+            state[:prev_was_run] = false
+          end
+        end
+
+        def all_but_first_index(paragraph)
+          (0...(paragraph.runs.size - 1)).to_a
         end
 
         def consolidate_runs_in_body(body)
@@ -269,7 +307,11 @@ module Uniword
 
         def merge_run_into(target, source)
           Builder::RunUtils.merge_text(target, source)
+          inherit_source_extras(target, source)
+        end
 
+        # Optional singleton run children the source carries over.
+        def inherit_source_extras(target, source)
           target.tab ||= source.tab
           target.break ||= source.break
           target.position_tab ||= source.position_tab
