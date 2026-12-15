@@ -45,20 +45,23 @@ module Uniword
       # @return [Array<Report::ValidationIssue>] Issues found
       def validate(path)
         issues = []
-
         zip = open_zip(path, issues)
         return issues unless zip
 
         begin
-          check_required_parts(zip, issues)
-          check_content_types(zip, issues)
-          check_relationships(zip, issues)
-          check_xml_well_formedness(zip, issues)
+          run_checks(zip, issues)
         ensure
           zip.close
         end
 
         issues
+      end
+
+      def run_checks(zip, issues)
+        check_required_parts(zip, issues)
+        check_content_types(zip, issues)
+        check_relationships(zip, issues)
+        check_xml_well_formedness(zip, issues)
       end
 
       private
@@ -76,30 +79,45 @@ module Uniword
       end
 
       def check_required_parts(zip, issues)
+        check_missing_opc_parts(zip, issues)
+        check_missing_docx_parts(zip, issues)
+      end
+
+      def check_missing_opc_parts(zip, issues)
         REQUIRED_PARTS.each do |part|
           next if zip.find_entry(part)
 
-          issues << Report::ValidationIssue.new(
-            severity: "error",
-            code: "OPC-002",
-            message: "Missing required OPC part: #{part}",
-            part: part,
-            suggestion: "This is a required part per ISO/IEC 29500-2. " \
-                        "The file may be corrupted.",
-          )
+          issues << missing_opc_part_issue(part)
         end
+      end
 
+      def missing_opc_part_issue(part)
+        Report::ValidationIssue.new(
+          severity: "error",
+          code: "OPC-002",
+          message: "Missing required OPC part: #{part}",
+          part: part,
+          suggestion: "This is a required part per ISO/IEC 29500-2. " \
+                      "The file may be corrupted.",
+        )
+      end
+
+      def check_missing_docx_parts(zip, issues)
         DOCX_REQUIRED.each do |part|
           next if zip.find_entry(part)
 
-          issues << Report::ValidationIssue.new(
-            severity: "error",
-            code: "OPC-004",
-            message: "Missing required DOCX part: #{part}",
-            part: part,
-            suggestion: "The main document content is missing.",
-          )
+          issues << missing_docx_part_issue(part)
         end
+      end
+
+      def missing_docx_part_issue(part)
+        Report::ValidationIssue.new(
+          severity: "error",
+          code: "OPC-004",
+          message: "Missing required DOCX part: #{part}",
+          part: part,
+          suggestion: "The main document content is missing.",
+        )
       end
 
       def check_content_types(zip, issues)
@@ -107,40 +125,50 @@ module Uniword
         return unless ct_entry
 
         ct_doc = Moxml.parse(ct_entry.get_input_stream.read, strict: true)
-
-        # Get declared extensions
-        declared_exts = ct_doc.xpath("//xmlns:Default", "xmlns" => CT_NS)
-          .filter_map { |n| n["Extension"] }.to_set
-
-        # Get declared overrides
-        declared_overrides = ct_doc.xpath("//xmlns:Override", "xmlns" => CT_NS)
-          .filter_map { |n| n["PartName"] }.to_set
-
-        # Check all files have content types
-        # (skip .rels files — they have implicit content type per OPC spec)
-        zip.entries.each do |entry|
-          next if entry.directory?
-          next if entry.name.end_with?(".rels")
-
-          ext = File.extname(entry.name)[1..]
-          has_default = ext && declared_exts.include?(ext)
-          has_override = declared_overrides.include?("/#{entry.name}")
-
-          next if has_default || has_override
-
-          issues << Report::ValidationIssue.new(
-            severity: "warning",
-            code: "OPC-005",
-            message: "No content type declared for #{entry.name}",
-            part: entry.name,
-            suggestion: "Add a Default or Override entry in [Content_Types].xml.",
-          )
-        end
+        declared_exts, declared_overrides = content_type_declarations(ct_doc)
+        check_content_type_entries(zip, issues, declared_exts, declared_overrides)
       rescue Moxml::ParseError => e
-        issues << Report::ValidationIssue.new(
+        issues << malformed_content_types_issue(e)
+      end
+
+      def content_type_declarations(ct_doc)
+        [xpath_declared_values(ct_doc, "//xmlns:Default", "Extension"),
+         xpath_declared_values(ct_doc, "//xmlns:Override", "PartName")]
+      end
+
+      def xpath_declared_values(doc, path, attribute)
+        doc.xpath(path, "xmlns" => CT_NS).filter_map { |n| n[attribute] }.to_set
+      end
+
+      def check_content_type_entries(zip, issues, declared_exts, declared_overrides)
+        zip.entries.each do |entry|
+          next if entry.directory? || entry.name.end_with?(".rels")
+          next if content_type_declared?(entry.name, declared_exts, declared_overrides)
+
+          issues << missing_content_type_issue(entry.name)
+        end
+      end
+
+      def content_type_declared?(name, declared_exts, declared_overrides)
+        ext = File.extname(name)[1..]
+        (ext && declared_exts.include?(ext)) || declared_overrides.include?("/#{name}")
+      end
+
+      def missing_content_type_issue(name)
+        Report::ValidationIssue.new(
+          severity: "warning",
+          code: "OPC-005",
+          message: "No content type declared for #{name}",
+          part: name,
+          suggestion: "Add a Default or Override entry in [Content_Types].xml.",
+        )
+      end
+
+      def malformed_content_types_issue(error)
+        Report::ValidationIssue.new(
           severity: "error",
           code: "OPC-008",
-          message: "Malformed [Content_Types].xml: #{e.message}",
+          message: "Malformed [Content_Types].xml: #{error.message}",
           part: "[Content_Types].xml",
         )
       end
@@ -155,56 +183,72 @@ module Uniword
 
       def check_relationship_file(zip, entry, issues)
         doc = Moxml.parse(entry.get_input_stream.read, strict: true)
-
         base_dir = compute_base_dir(entry.name)
+        check_relationship_nodes(zip, entry.name, issues, doc, base_dir)
+      rescue Moxml::ParseError => e
+        issues << malformed_relationship_issue(entry, e)
+      end
 
+      def check_relationship_nodes(zip, entry_name, issues, doc, base_dir)
         doc.xpath("//xmlns:Relationship", "xmlns" => RELS_NS).each do |rel|
           target = rel["Target"]
-          mode = rel["TargetMode"]
-
-          # Skip external relationships
-          next if mode == "External"
-          next unless target
-          next if target.start_with?("#")
+          next unless internal_relationship_target?(target, rel["TargetMode"])
 
           target_path = resolve_target(base_dir, target)
           next if zip.find_entry(target_path)
 
-          issues << Report::ValidationIssue.new(
-            severity: "error",
-            code: "OPC-006",
-            message: "Relationship target not found: #{target_path} " \
-                     "(referenced from #{entry.name})",
-            part: entry.name,
-            suggestion: "The part '#{target_path}' is referenced but missing " \
-                        "from the package. Remove the relationship or add the part.",
-          )
+          issues << missing_relationship_target_issue(entry_name, target_path)
         end
-      rescue Moxml::ParseError => e
-        issues << Report::ValidationIssue.new(
+      end
+
+      def internal_relationship_target?(target, mode)
+        mode != "External" && target && !target.start_with?("#")
+      end
+
+      def missing_relationship_target_issue(entry_name, target_path)
+        Report::ValidationIssue.new(
+          severity: "error",
+          code: "OPC-006",
+          message: "Relationship target not found: #{target_path} " \
+                   "(referenced from #{entry_name})",
+          part: entry_name,
+          suggestion: "The part '#{target_path}' is referenced but missing " \
+                      "from the package. Remove the relationship or add the part.",
+        )
+      end
+
+      def malformed_relationship_issue(entry, error)
+        Report::ValidationIssue.new(
           severity: "error",
           code: "OPC-008",
-          message: "Malformed relationship file #{entry.name}: #{e.message}",
+          message: "Malformed relationship file #{entry.name}: #{error.message}",
           part: entry.name,
         )
       end
 
       def check_xml_well_formedness(zip, issues)
-        xml_entries = zip.entries.select { |e| e.name.end_with?(".xml") }
+        zip.entries.each do |entry|
+          next unless entry.name.end_with?(".xml")
 
-        xml_entries.each do |entry|
-          content = entry.get_input_stream.read
-          Moxml.parse(content, strict: true)
-        rescue Moxml::ParseError => e
-          issues << Report::ValidationIssue.new(
-            severity: "error",
-            code: "OPC-008",
-            message: "Malformed XML in #{entry.name}: #{e.message}",
-            part: entry.name,
-            suggestion: "The XML part is not well-formed and may cause " \
-                        "applications to reject the file.",
-          )
+          check_xml_entry(entry, issues)
         end
+      end
+
+      def check_xml_entry(entry, issues)
+        Moxml.parse(entry.get_input_stream.read, strict: true)
+      rescue Moxml::ParseError => e
+        issues << malformed_xml_issue(entry.name, e)
+      end
+
+      def malformed_xml_issue(name, error)
+        Report::ValidationIssue.new(
+          severity: "error",
+          code: "OPC-008",
+          message: "Malformed XML in #{name}: #{error.message}",
+          part: name,
+          suggestion: "The XML part is not well-formed and may cause " \
+                      "applications to reject the file.",
+        )
       end
 
       def compute_base_dir(rels_path)
