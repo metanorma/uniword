@@ -41,29 +41,32 @@ module Uniword
       # @return [Document] Processed document
       def process(document, context = {})
         log "Compressing images in #{context[:filename]}"
+        result = compress_images(collect_images(document))
+        log_compression_result(result)
+        document
+      end
 
-        images = collect_images(document)
-        compressed_count = 0
-        total_saved = 0
-
+      def compress_images(images)
+        result = { count: 0, saved: 0 }
         images.each do |image|
           next unless should_compress_image?(image)
 
           saved_bytes = compress_image(image)
-          if saved_bytes.positive?
-            compressed_count += 1
-            total_saved += saved_bytes
-          end
-        end
+          next unless saved_bytes.positive?
 
-        if compressed_count.positive?
-          saved_kb = (total_saved / 1024.0).round(2)
-          log "Compressed #{compressed_count} image(s), saved #{saved_kb} KB"
+          result[:count] += 1
+          result[:saved] += saved_bytes
+        end
+        result
+      end
+
+      def log_compression_result(result)
+        if result[:count].positive?
+          saved_kb = (result[:saved] / 1024.0).round(2)
+          log "Compressed #{result[:count]} image(s), saved #{saved_kb} KB"
         else
           log "No images needed compression"
         end
-
-        document
       end
 
       # Get stage description
@@ -81,28 +84,21 @@ module Uniword
       # @return [Array<Image>] Array of images
       def collect_images(document)
         images = []
-
-        # Scan paragraphs for images
-        document.paragraphs.each do |paragraph|
-          paragraph.runs.each do |run|
-            images << run if run.is_a?(Uniword::Image)
-          end
-        end
-
-        # Scan tables for images
+        collect_paragraph_images(document.paragraphs, images)
         document.tables.each do |table|
           table.rows.each do |row|
             row.cells.each do |cell|
-              cell.paragraphs.each do |paragraph|
-                paragraph.runs.each do |run|
-                  images << run if run.is_a?(Uniword::Image)
-                end
-              end
+              collect_paragraph_images(cell.paragraphs, images)
             end
           end
         end
-
         images
+      end
+
+      def collect_paragraph_images(paragraphs, images)
+        paragraphs.each do |paragraph|
+          paragraph.runs.each { |run| images << run if run.is_a?(Uniword::Image) }
+        end
       end
 
       # Check if image should be compressed
@@ -128,24 +124,24 @@ module Uniword
       # @return [Integer] Bytes saved (0 if not compressed)
       def compress_image(image)
         original_size = image.image_data.bytesize
-
-        # Get image dimensions
         width, height = get_image_dimensions(image)
+        return 0 unless needs_resize?(width, height)
 
-        # Check if resizing is needed
-        needs_resize = width > @max_width || height > @max_height
+        log_resize(width, height)
 
-        if needs_resize
-          new_width, new_height = calculate_new_dimensions(width, height)
-          log "  Resizing image from #{width}x#{height} to #{new_width}x#{new_height}"
+        # Placeholder for actual image compression
+        # In real implementation, would use image processing library
+        # For now, just log the action
+        original_size - original_size # Returns 0
+      end
 
-          # Placeholder for actual image compression
-          # In real implementation, would use image processing library
-          # For now, just log the action
-          original_size - original_size # Returns 0
-        else
-          0
-        end
+      def needs_resize?(width, height)
+        width > @max_width || height > @max_height
+      end
+
+      def log_resize(width, height)
+        new_width, new_height = calculate_new_dimensions(width, height)
+        log "  Resizing image from #{width}x#{height} to #{new_width}x#{new_height}"
       end
 
       # Get image dimensions
@@ -168,19 +164,16 @@ module Uniword
       def calculate_new_dimensions(width, height)
         return [width, height] unless @preserve_aspect_ratio
 
-        # Calculate scaling factor
+        scale = dimension_scale(width, height)
+        return [width, height] if scale >= 1.0
+
+        [(width * scale).round, (height * scale).round]
+      end
+
+      def dimension_scale(width, height)
         width_scale = @max_width.to_f / width
         height_scale = @max_height.to_f / height
-        scale = [width_scale, height_scale].min
-
-        # Apply scale if needed
-        if scale < 1.0
-          new_width = (width * scale).round
-          new_height = (height * scale).round
-          [new_width, new_height]
-        else
-          [width, height]
-        end
+        [width_scale, height_scale].min
       end
     end
   end
