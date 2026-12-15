@@ -26,38 +26,61 @@ module Uniword
         PACKAGE_REL_PARTS = %i[document core_properties app_properties].freeze
 
         def reconcile_content_types
-          ct = package.content_types
-          return unless ct
+          content_types = package.content_types
+          return unless content_types
 
-          ct.defaults = %i[rels xml].map do |key|
+          rebuild_content_type_defaults(content_types)
+          order_content_type_overrides(content_types)
+        end
+
+        def rebuild_content_type_defaults(content_types)
+          content_types.defaults = %i[rels xml].map do |key|
             defn = Ooxml::PartRegistry.find_by_key(key)
             Uniword::ContentTypes::Default.new(
               extension: defn.extension,
               content_type: defn.content_type,
             )
           end
+        end
 
+        # Standard overrides first (registry order), source-only
+        # entries for non-standard parts after.
+        def order_content_type_overrides(content_types)
           standard = content_type_overrides_for_present_parts
-          standard_parts = standard.to_set(&:part_name)
-          non_standard = ct.overrides.reject do |o|
-            standard_parts.include?(o.part_name)
-          end
+          content_types.overrides =
+            standard + preserved_overrides(content_types, standard)
 
-          ct.overrides = standard + non_standard
           record_fix(FixCodes::CONTENT_TYPES_ASSEMBLED,
                      "Rebuilt content types for standard parts",
                      part: "[Content_Types].xml")
+        end
+
+        def preserved_overrides(content_types, standard)
+          standard_parts = standard.to_set(&:part_name)
+          content_types.overrides.reject do |o|
+            standard_parts.include?(o.part_name)
+          end
         end
 
         def reconcile_package_rels
           rels = package.package_rels
           return unless rels
 
-          # Preserve-first: existing rels keep their position and rId;
-          # only genuinely missing standard parts are appended, with
-          # rIds allocated by the allocator (seeded from these rels).
-          # A later rel whose rId duplicates an already-kept one is
-          # dropped — duplicates are impossible by construction.
+          kept = deduplicated_existing_rels(rels)
+          append_missing_package_rels(kept)
+
+          rels.relationships = kept
+          record_fix(FixCodes::RELATIONSHIPS_ASSEMBLED,
+                     "Assembled package relationships (preserve-first)",
+                     part: "_rels/.rels")
+        end
+
+        # Preserve-first: existing rels keep their position and rId;
+        # only genuinely missing standard parts are appended, with
+        # rIds allocated by the allocator (seeded from these rels).
+        # A later rel whose rId duplicates an already-kept one is
+        # dropped — duplicates are impossible by construction.
+        def deduplicated_existing_rels(rels)
           kept = []
           seen_ids = Set.new
           rels.relationships.each do |rel|
@@ -66,10 +89,14 @@ module Uniword
             kept << rel
             seen_ids << rel.id if rel.id
           end
+          kept
+        end
 
+        def append_missing_package_rels(kept)
+          kept_targets = kept.to_set(&:target)
           PACKAGE_REL_PARTS.each do |key|
             defn = Ooxml::PartRegistry.find_by_key(key)
-            next if kept.any? { |r| r.target == defn.target }
+            next if kept_targets.include?(defn.target)
 
             kept << build_rel(
               allocator.alloc_rid(target: defn.target, type: defn.rel_type,
@@ -77,11 +104,6 @@ module Uniword
               defn.rel_type, defn.target
             )
           end
-
-          rels.relationships = kept
-          record_fix(FixCodes::RELATIONSHIPS_ASSEMBLED,
-                     "Assembled package relationships (preserve-first)",
-                     part: "_rels/.rels")
         end
 
         def reconcile_document_rels
@@ -96,7 +118,14 @@ module Uniword
         # [PartDefinition, package part] pairs for document-level parts
         # that must carry a relationship when present, in emission order.
         def document_rel_defs
-          defs = [
+          standard_document_rel_defs + notes_document_rel_defs +
+            optional_document_rel_defs
+        end
+
+        # The five core document-level parts, in emission order;
+        # absent parts are filtered at append time, not here.
+        def standard_document_rel_defs
+          [
             [Ooxml::PartRegistry.find_by_key(:styles), package.styles],
             [Ooxml::PartRegistry.find_by_key(:settings), package.settings],
             [Ooxml::PartRegistry.find_by_key(:web_settings),
@@ -104,18 +133,24 @@ module Uniword
             [Ooxml::PartRegistry.find_by_key(:font_table),
              package.font_table],
             [Ooxml::PartRegistry.find_by_key(:theme), package.theme],
+          ]
+        end
+
+        def notes_document_rel_defs
+          [
             [Ooxml::PartRegistry.find_by_key(:numbering), package.numbering],
             [Ooxml::PartRegistry.find_by_key(:footnotes), package.footnotes],
             [Ooxml::PartRegistry.find_by_key(:endnotes), package.endnotes],
             [Ooxml::PartRegistry.find_by_key(:comments), package.comments],
           ]
+        end
 
+        # The bibliography part only when the document carries sources.
+        def optional_document_rel_defs
           sources = package.document&.bibliography_sources
-          if sources
-            defs << [Ooxml::PartRegistry.find_by_key(:bibliography), sources]
-          end
+          return [] unless sources
 
-          defs
+          [[Ooxml::PartRegistry.find_by_key(:bibliography), sources]]
         end
 
         # Preserve-first assembly: existing relationships keep their
@@ -146,18 +181,27 @@ module Uniword
         def kept_existing_relationships(rels, alloc)
           used_ids = Set.new
           rels.relationships.filter_map do |rel|
-            next if unsupported_rel_type?(rel.type)
-            next if package_level_rel?(rel.type)
-            next unless header_footer_target_present?(rel.target)
+            next if unkeepable_rel?(rel)
 
-            rid = alloc.rid_for(target: rel.target, type: rel.type)
-            rid = rel.id if rid.nil? || used_ids.include?(rid)
+            rid = allocated_rel_id(rel, alloc, used_ids)
             next if rid && used_ids.include?(rid)
 
             used_ids << rid if rid
-            build_rel(rid, rel.type, rel.target,
-                      target_mode: rel.target_mode)
+            build_rel(rid, rel.type, rel.target, target_mode: rel.target_mode)
           end
+        end
+
+        def unkeepable_rel?(rel)
+          unsupported_rel_type?(rel.type) || package_level_rel?(rel.type) ||
+            !header_footer_target_present?(rel.target)
+        end
+
+        # The allocator's reallocated id when seeding resolved a
+        # collision for this target+type; nil otherwise.
+        def allocated_rel_id(rel, alloc, used_ids)
+          rid = alloc.rid_for(target: rel.target, type: rel.type)
+          rid = rel.id if rid.nil? || used_ids.include?(rid)
+          rid
         end
 
         # Register rels for package-carried parts outside the standard
@@ -165,11 +209,18 @@ module Uniword
         # seeded these already (no-op); programmatically added parts
         # get freshly allocated ids from the allocator.
         def register_auxiliary_part_rels(alloc)
+          register_embedding_rels(alloc)
+          register_chart_rels(alloc)
+        end
+
+        def register_embedding_rels(alloc)
           ole = Ooxml::PartRegistry.find_by_key(:ole_object)
           (package.embeddings&.keys || []).each do |target|
             alloc.alloc_rid(target: target, type: ole.rel_type)
           end
+        end
 
+        def register_chart_rels(alloc)
           chart = Ooxml::PartRegistry.find_by_key(:chart)
           (package.document&.chart_parts&.values || []).each do |part|
             next unless part.target
@@ -197,10 +248,7 @@ module Uniword
         # builder-added images, hyperlinks, charts, headers/footers.
         def append_allocator_rels(kept, kept_targets, alloc)
           alloc.all_rels(scope: :document).each do |entry|
-            next if kept_targets.include?(entry[:target])
-            next if unsupported_rel_type?(entry[:type])
-            next if package_level_rel?(entry[:type])
-            next unless header_footer_target_present?(entry[:target])
+            next unless appendable_allocator_rel?(entry, kept_targets)
 
             kept << build_rel(
               entry[:id], entry[:type], entry[:target],
@@ -208,6 +256,14 @@ module Uniword
             )
             kept_targets << entry[:target]
           end
+        end
+
+        def appendable_allocator_rel?(entry, kept_targets)
+          return false if kept_targets.include?(entry[:target])
+          return false if unsupported_rel_type?(entry[:type])
+          return false if package_level_rel?(entry[:type])
+
+          header_footer_target_present?(entry[:target])
         end
 
         def unsupported_rel_type?(type)
@@ -238,22 +294,7 @@ module Uniword
         # [registry key, package part] pairs in content-types emission
         # order; overrides are derived from Ooxml::PartRegistry.
         def content_type_overrides_for_present_parts
-          checks = [
-            [:document, package.document],
-            [:styles, package.styles],
-            [:settings, package.settings],
-            [:font_table, package.font_table],
-            [:web_settings, package.web_settings],
-            [:theme, package.theme],
-            [:core_properties, package.core_properties],
-            [:app_properties, package.app_properties],
-            [:footnotes, package.footnotes],
-            [:endnotes, package.endnotes],
-            [:comments, package.comments],
-            [:numbering, package.numbering],
-          ]
-
-          checks.filter_map do |key, obj|
+          present_part_checks.filter_map do |key, obj|
             next unless obj
 
             defn = Ooxml::PartRegistry.find_by_key(key)
@@ -262,6 +303,33 @@ module Uniword
               content_type: defn.content_type,
             )
           end
+        end
+
+        def present_part_checks
+          core_present_part_checks + aux_present_part_checks
+        end
+
+        # Document body and property parts, in emission order.
+        def core_present_part_checks
+          [
+            [:document, package.document],
+            [:styles, package.styles],
+            [:settings, package.settings],
+            [:font_table, package.font_table],
+            [:web_settings, package.web_settings],
+            [:theme, package.theme],
+          ]
+        end
+
+        def aux_present_part_checks
+          [
+            [:core_properties, package.core_properties],
+            [:app_properties, package.app_properties],
+            [:footnotes, package.footnotes],
+            [:endnotes, package.endnotes],
+            [:comments, package.comments],
+            [:numbering, package.numbering],
+          ]
         end
       end
     end
