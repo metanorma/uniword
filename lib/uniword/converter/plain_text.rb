@@ -137,11 +137,14 @@ module Uniword
         core = with_conversion_guards(document, drops) do
           ::Ceradoc::Docx.parse_to_core(document)
         end
-        adoc_model = ::Ceradoc::AsciiDoc::Transform::FromCoreModel
-          .transform(core)
-        normalize_emphasis_constraint!(adoc_model)
         build_result(format: :asciidoc, direction: :docx_to_asciidoc,
-                     core: core, drops: drops, text: adoc_model.to_adoc)
+                     core: core, drops: drops, text: asciidoc_text(core))
+      end
+
+      def asciidoc_text(core)
+        adoc_model = ::Ceradoc::AsciiDoc::Transform::FromCoreModel.transform(core)
+        normalize_emphasis_constraint!(adoc_model)
+        adoc_model.to_adoc
       end
 
       # CoreModel carries no emphasis constraint, and the framework's
@@ -201,20 +204,24 @@ module Uniword
       def detect_dropped_features(document)
         features = []
         features << "headers/footers" unless document.header_footer_parts.empty?
-        unless document.body&.section_properties.nil?
-          features << "section properties"
-        end
+        features << "section properties" unless document.body&.section_properties.nil?
         features << "comments" if comments_present?(document)
-        if any_paragraph?(document) { |p| tracked?(p) }
-          features << "tracked changes"
-        end
-        if any_paragraph?(document) { |p| sdt?(p) } ||
-            Array(document.body&.structured_document_tags).any?
-          features << "structured document tags (unwrapped)"
-        end
-        features << "math (OMML)" if any_paragraph?(document) { |p| math?(p) }
-        features << "images" if any_paragraph?(document) { |p| drawing?(p) }
+        features.concat(paragraph_feature_drops(document))
         features
+      end
+
+      def paragraph_feature_drops(document)
+        drops = []
+        drops << "tracked changes" if any_paragraph?(document) { |p| tracked?(p) }
+        drops << "structured document tags (unwrapped)" if sdt_document?(document)
+        drops << "math (OMML)" if any_paragraph?(document) { |p| math?(p) }
+        drops << "images" if any_paragraph?(document) { |p| drawing?(p) }
+        drops
+      end
+
+      def sdt_document?(document)
+        any_paragraph?(document) { |p| sdt?(p) } ||
+          Array(document.body&.structured_document_tags).any?
       end
 
       def assert_strict!(drops, format)
@@ -242,29 +249,44 @@ module Uniword
         return rewrites if rels.empty?
 
         each_document_hyperlink(document) do |hyperlink|
-          rel = rels[hyperlink.id.to_s]
-          next unless rel && rel[:target] &&
-            rel[:target_mode] == "External"
-
-          rewrites << [hyperlink, hyperlink.id]
-          hyperlink.id = rel[:target]
+          rewrite_link_target(hyperlink, rels, rewrites)
         end
         rewrites
+      end
+
+      def rewrite_link_target(hyperlink, rels, rewrites)
+        rel = rels[hyperlink.id.to_s]
+        return unless external_target?(rel)
+
+        rewrites << [hyperlink, hyperlink.id]
+        hyperlink.id = rel[:target]
+      end
+
+      def external_target?(rel)
+        rel && rel[:target] && rel[:target_mode] == "External"
       end
 
       # rId => { target:, target_mode: } across both relationship
       # sources; allocator entries never override explicit rels.
       def relationship_lookup(document)
         lookup = {}
+        add_explicit_relationships(lookup, document)
+        add_allocator_relationships(lookup, document)
+        lookup
+      end
+
+      def add_explicit_relationships(lookup, document)
         Array(document.document_rels&.relationships).each do |rel|
           lookup[rel.id.to_s] =
             { target: rel.target, target_mode: rel.target_mode }
         end
+      end
+
+      def add_allocator_relationships(lookup, document)
         Array(document.allocator&.all_rels).each do |entry|
           lookup[entry[:id].to_s] ||=
             { target: entry[:target], target_mode: entry[:target_mode] }
         end
-        lookup
       end
 
       def restore_link_targets(rewrites)
@@ -308,22 +330,36 @@ module Uniword
       def count_blocks(core)
         counts = Hash.new(0)
         Array(core).each do |root|
-          walk_core(root, skip_self: true) do |node|
-            case node
-            when ::Ceradoc::CoreModel::StructuralElement
-              counts[:headings] += 1 if heading?(node)
-            when ::Ceradoc::CoreModel::Block
-              counts[:paragraphs] += 1
-            when ::Ceradoc::CoreModel::ListBlock
-              counts[:lists] += 1
-            when ::Ceradoc::CoreModel::Table
-              counts[:tables] += 1
-            when ::Ceradoc::CoreModel::InlineElement
-              counts[:links] += 1 if link?(node)
-            end
-          end
+          walk_core(root, skip_self: true) { |node| count_block_node(counts, node) }
         end
         counts
+      end
+
+      def count_block_node(counts, node)
+        if node.is_a?(::Ceradoc::CoreModel::StructuralElement)
+          counts[:headings] += 1 if heading?(node)
+        else
+          count_leaf_block_node(counts, node)
+        end
+      end
+
+      def count_leaf_block_node(counts, node)
+        case node
+        when ::Ceradoc::CoreModel::Block
+          counts[:paragraphs] += 1
+        when ::Ceradoc::CoreModel::ListBlock
+          counts[:lists] += 1
+        when ::Ceradoc::CoreModel::Table
+          counts[:tables] += 1
+        else
+          count_inline_block_node(counts, node)
+        end
+      end
+
+      def count_inline_block_node(counts, node)
+        return unless node.is_a?(::Ceradoc::CoreModel::InlineElement)
+
+        counts[:links] += 1 if link?(node)
       end
 
       def heading?(element)
@@ -341,18 +377,21 @@ module Uniword
 
       def children_of(node)
         case node
-        when ::Ceradoc::CoreModel::StructuralElement
-          Array(node.children)
-        when ::Ceradoc::CoreModel::Block
-          content = node.renderable_content
-          content.is_a?(Array) ? content.grep(::Ceradoc::CoreModel::Base) : []
-        when ::Ceradoc::CoreModel::ListBlock
-          Array(node.items)
-        when ::Ceradoc::CoreModel::Table
-          Array(node.rows).flat_map { |row| Array(row.cells) }
-        else
-          []
+        when ::Ceradoc::CoreModel::StructuralElement then Array(node.children)
+        when ::Ceradoc::CoreModel::Block then block_children(node)
+        when ::Ceradoc::CoreModel::ListBlock then Array(node.items)
+        when ::Ceradoc::CoreModel::Table then table_children(node)
+        else []
         end
+      end
+
+      def block_children(node)
+        content = node.renderable_content
+        content.is_a?(Array) ? content.grep(::Ceradoc::CoreModel::Base) : []
+      end
+
+      def table_children(node)
+        Array(node.rows).flat_map { |row| Array(row.cells) }
       end
 
       # ---- DocumentRoot content traversal ---------------------------
