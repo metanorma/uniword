@@ -14,36 +14,61 @@ module Uniword
       # @param new_seq [Array] revised sequence
       # @return [Array<Array(Integer, Integer)>]
       def self.pairs(old_seq, new_seq)
+        dp = lcs_table(old_seq, new_seq)
+        backtrack_matches(old_seq, new_seq, dp)
+      end
+
+      def self.lcs_table(old_seq, new_seq)
         m = old_seq.size
         n = new_seq.size
-
         dp = Array.new(m + 1) { Array.new(n + 1, 0) }
         (1..m).each do |i|
           (1..n).each do |j|
-            dp[i][j] = if old_seq[i - 1] == new_seq[j - 1]
-                         dp[i - 1][j - 1] + 1
-                       else
-                         [dp[i - 1][j], dp[i][j - 1]].max
-                       end
+            dp[i][j] = lcs_cell(old_seq, new_seq, dp, i, j)
           end
         end
+        dp
+      end
 
+      def self.lcs_cell(old_seq, new_seq, matrix, row, col)
+        if same_element?(old_seq, new_seq, row, col)
+          diagonal(matrix, row, col) + 1
+        else
+          [matrix[row - 1][col], matrix[row][col - 1]].max
+        end
+      end
+
+      def self.same_element?(old_seq, new_seq, row, col)
+        old_seq[row - 1] == new_seq[col - 1]
+      end
+
+      def self.diagonal(matrix, row, col)
+        matrix[row - 1][col - 1]
+      end
+
+      def self.backtrack_matches(old_seq, new_seq, matrix)
         matches = []
-        i = m
-        j = n
+        i = old_seq.size
+        j = new_seq.size
         while i.positive? && j.positive?
-          if old_seq[i - 1] == new_seq[j - 1]
-            matches << [i - 1, j - 1]
-            i -= 1
-            j -= 1
-          elsif dp[i - 1][j] >= dp[i][j - 1]
-            i -= 1
-          else
-            j -= 1
-          end
+          i, j, match = backtrack_step(old_seq, new_seq, matrix, i, j)
+          matches << match if match
         end
-
         matches.reverse
+      end
+
+      def self.backtrack_step(old_seq, new_seq, matrix, row, col)
+        if same_element?(old_seq, new_seq, row, col)
+          [row - 1, col - 1, [row - 1, col - 1]]
+        elsif diagonal_greater_or_equal?(matrix, row, col)
+          [row - 1, col, nil]
+        else
+          [row, col - 1, nil]
+        end
+      end
+
+      def self.diagonal_greater_or_equal?(matrix, row, col)
+        matrix[row - 1][col] >= matrix[row][col - 1]
       end
 
       # Alignment walk over two sequences.
@@ -57,44 +82,70 @@ module Uniword
       # @return [Array<Array(Symbol, Integer, Integer)>]
       def self.alignment(old_seq, new_seq)
         lcs = pairs(old_seq, new_seq)
-
+        state = [0, 0, 0]
         result = []
-        old_i = 0
-        new_i = 0
-        lcs_idx = 0
-
-        while old_i < old_seq.size || new_i < new_seq.size
-          old_in_lcs = lcs_idx < lcs.size &&
-            lcs[lcs_idx][0] == old_i
-          new_in_lcs = lcs_idx < lcs.size &&
-            lcs[lcs_idx][1] == new_i
-
-          if old_in_lcs && new_in_lcs
-            action = old_seq[old_i] == new_seq[new_i] ? :kept : :modified
-            result << [action, old_i, new_i]
-            old_i += 1
-            new_i += 1
-            lcs_idx += 1
-          elsif old_in_lcs
-            result << [:added, nil, new_i]
-            new_i += 1
-          elsif new_in_lcs
-            result << [:removed, old_i, nil]
-            old_i += 1
-          elsif old_i < old_seq.size && new_i < new_seq.size
-            result << [:modified, old_i, new_i]
-            old_i += 1
-            new_i += 1
-          elsif old_i < old_seq.size
-            result << [:removed, old_i, nil]
-            old_i += 1
-          else
-            result << [:added, nil, new_i]
-            new_i += 1
-          end
+        while state[0] < old_seq.size || state[1] < new_seq.size
+          result << alignment_step(old_seq, new_seq, lcs, state)
         end
-
         result
+      end
+
+      def self.alignment_step(old_seq, new_seq, lcs, state)
+        old_in_lcs, new_in_lcs = lcs_flags(lcs, state)
+        if old_in_lcs && new_in_lcs
+          step_matched(old_seq, new_seq, state)
+        elsif old_in_lcs
+          step_add(state)
+        elsif new_in_lcs
+          step_remove(state)
+        else
+          step_unmatched(old_seq, new_seq, state)
+        end
+      end
+
+      def self.lcs_flags(lcs, state)
+        old_i, new_i, lcs_idx = state
+        [in_lcs?(lcs, lcs_idx, 0, old_i), in_lcs?(lcs, lcs_idx, 1, new_i)]
+      end
+
+      def self.in_lcs?(lcs, lcs_idx, pair_index, value)
+        lcs_idx < lcs.size && lcs[lcs_idx][pair_index] == value
+      end
+
+      def self.step_matched(old_seq, new_seq, state)
+        old_i, new_i, lcs_idx = state
+        action = old_seq[old_i] == new_seq[new_i] ? :kept : :modified
+        state.replace([old_i + 1, new_i + 1, lcs_idx + 1])
+        [action, old_i, new_i]
+      end
+
+      def self.step_add(state)
+        new_i = state[1]
+        state[1] = new_i + 1
+        [:added, nil, new_i]
+      end
+
+      def self.step_remove(state)
+        old_i = state[0]
+        state[0] = old_i + 1
+        [:removed, old_i, nil]
+      end
+
+      def self.step_unmatched(old_seq, new_seq, state)
+        old_i, new_i = state
+        if old_i < old_seq.size && new_i < new_seq.size
+          step_both(state, [:modified, old_i, new_i])
+        elsif old_i < old_seq.size
+          step_remove(state)
+        else
+          step_add(state)
+        end
+      end
+
+      def self.step_both(state, tuple)
+        state[0] += 1
+        state[1] += 1
+        tuple
       end
     end
   end
