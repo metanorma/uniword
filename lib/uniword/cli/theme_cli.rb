@@ -23,28 +23,10 @@ module Uniword
     def list
       themes = Themes::Theme.available_themes
 
-      if themes.empty?
-        say "No bundled themes found.", :yellow
-        say "Run 'uniword theme import' to import Office themes.", :yellow
-        return
-      end
+      return report_no_themes if themes.empty?
 
       say "Available themes (#{themes.count}):", :green
-      themes.each do |theme_name|
-        if options[:verbose]
-          begin
-            friendly = Themes::Theme.load(theme_name)
-            say "  #{theme_name}:", :cyan
-            say "    Name: #{friendly.name}"
-            say "    Colors: #{friendly.color_scheme&.colors&.count || 0}"
-            say "    Variants: #{friendly.variants&.count || 0}"
-          rescue StandardError => e
-            say "  #{theme_name}: Error loading - #{e.message}", :red
-          end
-        else
-          say "  - #{theme_name}"
-        end
-      end
+      themes.each { |theme_name| print_theme_entry(theme_name) }
     end
 
     desc "import", "Import .thmx files to YAML theme library"
@@ -62,24 +44,10 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def import
-      if options[:verbose]
-        say "Importing themes from #{options[:source]}...",
-            :green
-      end
-
-      importer = Themes::ThemeImporter.new
-      count = importer.import_all(options[:source], options[:output])
-
-      say "Successfully imported #{count} themes to #{options[:output]}/",
-          :green
-
-      if options[:verbose]
-        themes = Dir.glob(File.join(options[:output], "*.yml")).map do |f|
-          File.basename(f, ".yml")
-        end.sort
-        say "\nAvailable themes:", :cyan
-        themes.each { |name| say "  - #{name}" }
-      end
+      announce_import if options[:verbose]
+      count = import_themes
+      say "Successfully imported #{count} themes to #{options[:output]}/", :green
+      list_imported_themes if options[:verbose]
     rescue StandardError => e
       say "Error importing themes: #{e.message}", :red
       exit 1
@@ -107,42 +75,14 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output", type: :boolean,
                      default: false
     def apply(input_path, output_path)
-      unless options[:name] || options[:file]
-        say "Error: Must specify either --name for bundled theme or --file for .thmx file",
-            :red
-        exit 1
-      end
+      validate_theme_selection!
 
-      if options[:name] && options[:file]
-        say "Error: Cannot specify both --name and --file", :red
-        exit 1
-      end
-
-      say "Loading document #{input_path}...", :green if options[:verbose]
-
-      doc = load_document(input_path)
-
-      if options[:verbose]
-        say "  Loaded document:", :cyan
-        say "    Paragraphs: #{doc.paragraphs.count}"
-        say "    Current theme: #{doc.theme&.name || 'None'}"
-      end
-
+      doc = load_theme_document(input_path)
       apply_theme_to(doc)
-
-      if options[:verbose]
-        say "  Applied theme:", :cyan
-        say "    Theme name: #{doc.theme.name}"
-        say "    Colors: #{doc.theme.color_scheme.colors.keys.join(', ')}"
-        say "    Major font: #{doc.theme.major_font}"
-        say "    Minor font: #{doc.theme.minor_font}"
-        say "    Available variants: #{doc.theme.variants.keys.join(', ')}" if doc.theme.variants.any?
-      end
+      print_applied_theme_details(doc) if options[:verbose]
 
       doc.save(output_path)
       say "Theme applied successfully to #{output_path}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -202,32 +142,11 @@ module Uniword
       say "Loading document #{input_path}...", :green if options[:verbose]
 
       doc = load_document(input_path)
-
-      if options[:verbose]
-        say "  Loaded document:", :cyan
-        say "    Current theme: #{doc.theme&.name || 'None'}"
-      end
-
-      result = doc.auto_transition_theme
-
-      if result
-        say "Transitioned MS '#{result.ms_name}' to Uniword '#{result.uniword_slug}'",
-            :green
-        if options[:verbose]
-          friendly = Themes::Theme.load(result.uniword_slug)
-          say "  Uniword theme:", :cyan
-          say "    Name: #{friendly.name}"
-          say "    Major font: #{friendly.font_scheme.major_font}"
-          say "    Minor font: #{friendly.font_scheme.minor_font}"
-        end
-      else
-        say "No matching Uniword theme found for this document's theme", :yellow
-      end
+      print_loaded_details(doc) if options[:verbose]
+      report_transition_result(doc.auto_transition_theme)
 
       doc.save(output_path)
       say "Saved to #{output_path}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -251,17 +170,16 @@ module Uniword
 
     def run_scheme_command(kind, args)
       config = SCHEME_COMMANDS.fetch(kind)
-      if options[:list]
-        config[:loader].available_schemes.each { |s| say s }
-        return
-      end
+      return list_schemes(config[:loader]) if options[:list]
 
       require_name!(:name, config[:loader])
       apply_scheme_to_file(config, args)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
+    end
+
+    def list_schemes(loader)
+      loader.available_schemes.each { |s| say s }
     end
 
     def apply_scheme_to_file(config, (input_path, output_path))
@@ -284,25 +202,145 @@ module Uniword
 
     def apply_theme_to(doc)
       if options[:name]
-        if options[:verbose]
-          say "Applying bundled theme '#{options[:name]}'...",
-              :green
-        end
-        doc.apply_theme(options[:name], variant: options[:variant])
+        apply_named_theme(doc)
       else
-        unless File.exist?(options[:file])
-          say "Theme file not found: #{options[:file]}", :red
-          exit 1
-        end
-        if options[:verbose]
-          say "Applying theme from #{options[:file]}...",
-              :green
-        end
-        doc.apply_theme_file(options[:file], variant: options[:variant])
+        apply_theme_from_file(doc)
       end
     rescue ArgumentError => e
       say "Error applying theme: #{e.message}", :red
       exit 1
+    end
+
+    def apply_named_theme(doc)
+      if options[:verbose]
+        say "Applying bundled theme '#{options[:name]}'...", :green
+      end
+      doc.apply_theme(options[:name], variant: options[:variant])
+    end
+
+    def apply_theme_from_file(doc)
+      file = options[:file]
+      unless File.exist?(file)
+        say "Theme file not found: #{file}", :red
+        exit 1
+      end
+      say "Applying theme from #{file}...", :green if options[:verbose]
+      doc.apply_theme_file(file, variant: options[:variant])
+    end
+
+    def validate_theme_selection!
+      unless options[:name] || options[:file]
+        say "Error: Must specify either --name for bundled theme " \
+            "or --file for .thmx file", :red
+        exit 1
+      end
+
+      return unless options[:name] && options[:file]
+
+      say "Error: Cannot specify both --name and --file", :red
+      exit 1
+    end
+
+    def load_theme_document(input_path)
+      say "Loading document #{input_path}...", :green if options[:verbose]
+      doc = load_document(input_path)
+      print_loaded_details(doc, paragraphs: true) if options[:verbose]
+      doc
+    end
+
+    def print_loaded_details(doc, paragraphs: false)
+      say "  Loaded document:", :cyan
+      say "    Paragraphs: #{doc.paragraphs.count}" if paragraphs
+      say "    Current theme: #{doc.theme&.name || 'None'}"
+    end
+
+    def print_applied_theme_details(doc)
+      theme = doc.theme
+      say "  Applied theme:", :cyan
+      say "    Theme name: #{theme.name}"
+      print_theme_fonts(theme)
+      print_theme_variants(theme)
+    end
+
+    def print_theme_fonts(theme)
+      say "    Colors: #{theme.color_scheme.colors.keys.join(', ')}"
+      say "    Major font: #{theme.major_font}"
+      say "    Minor font: #{theme.minor_font}"
+    end
+
+    def print_theme_variants(theme)
+      return unless theme.variants.any?
+
+      say "    Available variants: #{theme.variants.keys.join(', ')}"
+    end
+
+    def print_theme_entry(theme_name)
+      if options[:verbose]
+        print_theme_details(theme_name)
+      else
+        say "  - #{theme_name}"
+      end
+    end
+
+    def print_theme_details(theme_name)
+      friendly = Themes::Theme.load(theme_name)
+      say "  #{theme_name}:", :cyan
+      say "    Name: #{friendly.name}"
+      say "    Colors: #{theme_color_count(friendly)}"
+      say "    Variants: #{theme_variant_count(friendly)}"
+    rescue StandardError => e
+      say "  #{theme_name}: Error loading - #{e.message}", :red
+    end
+
+    def theme_color_count(theme)
+      theme.color_scheme&.colors&.count || 0
+    end
+
+    def theme_variant_count(theme)
+      theme.variants&.count || 0
+    end
+
+    def report_no_themes
+      say "No bundled themes found.", :yellow
+      say "Run 'uniword theme import' to import Office themes.", :yellow
+    end
+
+    def announce_import
+      say "Importing themes from #{options[:source]}...", :green
+    end
+
+    def import_themes
+      Themes::ThemeImporter.new.import_all(options[:source], options[:output])
+    end
+
+    def list_imported_themes
+      themes = imported_theme_names
+      say "\nAvailable themes:", :cyan
+      themes.each { |name| say "  - #{name}" }
+    end
+
+    def imported_theme_names
+      Dir.glob(File.join(options[:output], "*.yml")).map do |f|
+        File.basename(f, ".yml")
+      end.sort
+    end
+
+    def report_transition_result(result)
+      unless result
+        say "No matching Uniword theme found for this document's theme", :yellow
+        return
+      end
+
+      say "Transitioned MS '#{result.ms_name}' to Uniword '#{result.uniword_slug}'", :green
+      print_transition_details(result.uniword_slug) if options[:verbose]
+    end
+
+    def print_transition_details(slug)
+      friendly = Themes::Theme.load(slug)
+      say "  Uniword theme:", :cyan
+      say "    Name: #{friendly.name}"
+      say "    Major font: #{friendly.font_scheme.major_font}"
+      say "    Minor font: #{friendly.font_scheme.minor_font}"
     end
   end
 end
