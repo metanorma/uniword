@@ -65,40 +65,69 @@ module Uniword
       # @param path [String] Path to .dotx or .dotm file
       # @return [Document] Loaded document (Generated::Wordprocessingml::DocumentRoot)
       def self.from_file(path)
-        # Extract ZIP content
         extractor = Infrastructure::ZipExtractor.new
         zip_content = extractor.extract(path)
-
-        # Parse package with properties and theme
         package = from_zip_content(zip_content)
+        document = build_document(package)
+        transfer_package_to_document(package, document)
+        document
+      end
 
-        # Parse main document XML using generated classes
-        # Document is aliased in lib/uniword.rb to Generated::Wordprocessingml::DocumentRoot
-        document = if package.raw_document_xml
-                     Uniword::Wordprocessingml::DocumentRoot.from_xml(package.raw_document_xml)
-                   else
-                     Uniword::Wordprocessingml::DocumentRoot.new
-                   end
+      def self.build_document(package)
+        if package.raw_document_xml
+          Uniword::Wordprocessingml::DocumentRoot.from_xml(package.raw_document_xml)
+        else
+          Uniword::Wordprocessingml::DocumentRoot.new
+        end
+      end
+      private_class_method :build_document
 
-        # Transfer properties from package to document
+      def self.transfer_package_to_document(package, document)
+        transfer_document_properties(package, document)
+        transfer_document_configurations(package, document)
+        transfer_document_relationships(package, document)
+        transfer_document_notes(package, document)
+      end
+      private_class_method :transfer_package_to_document
+
+      def self.transfer_document_properties(package, document)
         document.core_properties = package.core_properties if package.core_properties
         document.app_properties = package.app_properties if package.app_properties
         document.theme = package.theme if package.theme
+      end
+      private_class_method :transfer_document_properties
 
-        # Transfer model-based configurations
+      def self.transfer_document_configurations(package, document)
+        transfer_document_styles(package, document)
+        transfer_document_settings(package, document)
+      end
+      private_class_method :transfer_document_configurations
+
+      def self.transfer_document_styles(package, document)
         document.styles_configuration = package.styles_configuration if package.styles_configuration
         document.numbering_configuration = package.numbering_configuration if package.numbering_configuration
+      end
+      private_class_method :transfer_document_styles
+
+      def self.transfer_document_settings(package, document)
         document.settings = package.settings if package.settings
         document.font_table = package.font_table if package.font_table
         document.web_settings = package.web_settings if package.web_settings
+      end
+      private_class_method :transfer_document_settings
+
+      def self.transfer_document_relationships(package, document)
         document.document_rels = package.document_rels if package.document_rels
         document.content_types = package.content_types if package.content_types
         document.package_rels = package.package_rels if package.package_rels
+      end
+      private_class_method :transfer_document_relationships
+
+      def self.transfer_document_notes(package, document)
         document.footnotes = package.footnotes if package.footnotes
         document.endnotes = package.endnotes if package.endnotes
-
-        document
       end
+      private_class_method :transfer_document_notes
 
       # Create package from extracted ZIP content
       #
@@ -106,8 +135,17 @@ module Uniword
       # @return [DotxPackage] Package object
       def self.from_zip_content(zip_content)
         package = new
+        load_zip_metadata(package, zip_content)
+        load_zip_styles(package, zip_content)
+        load_zip_settings(package, zip_content)
+        load_zip_relationships(package, zip_content)
+        load_zip_document_rels(package, zip_content)
+        load_zip_notes(package, zip_content)
+        package.raw_document_xml = zip_content["word/document.xml"] if zip_content["word/document.xml"]
+        package
+      end
 
-        # Parse lutaml-model files
+      def self.load_zip_metadata(package, zip_content)
         if (core = zip_content["docProps/core.xml"])
           package.core_properties = CoreProperties.from_xml(core)
         end
@@ -119,79 +157,63 @@ module Uniword
         if (theme = zip_content["word/theme/theme1.xml"])
           package.theme = Uniword::Drawingml::Theme.from_xml(theme)
         end
+      end
+      private_class_method :load_zip_metadata
 
-        # Parse styles and numbering as models
+      def self.load_zip_styles(package, zip_content)
         if (styles = zip_content["word/styles.xml"])
-          package.styles_configuration =
-            Uniword::Wordprocessingml::StylesConfiguration.from_xml(styles)
+          package.styles_configuration = Uniword::Wordprocessingml::StylesConfiguration.from_xml(styles)
         end
 
         if (numbering = zip_content["word/numbering.xml"])
-          package.numbering_configuration =
-            Uniword::Wordprocessingml::NumberingConfiguration.from_xml(numbering)
+          package.numbering_configuration = Uniword::Wordprocessingml::NumberingConfiguration.from_xml(numbering)
         end
-
-        # Store raw document XML (will be parsed by DotxHandler)
-        package.raw_document_xml = zip_content["word/document.xml"] if zip_content["word/document.xml"]
-
-        # Parse settings
-        if zip_content["word/settings.xml"]
-          package.settings = Uniword::Wordprocessingml::Settings.from_xml(
-            zip_content["word/settings.xml"],
-          )
-        end
-
-        # Parse font table
-        if zip_content["word/fontTable.xml"]
-          package.font_table = Uniword::Wordprocessingml::FontTable.from_xml(
-            zip_content["word/fontTable.xml"],
-          )
-        end
-
-        # Parse web settings
-        if zip_content["word/webSettings.xml"]
-          package.web_settings = Uniword::Wordprocessingml::WebSettings.from_xml(
-            zip_content["word/webSettings.xml"],
-          )
-        end
-
-        # Parse content types
-        if zip_content["[Content_Types].xml"]
-          package.content_types = Uniword::ContentTypes::Types.from_xml(
-            zip_content["[Content_Types].xml"],
-          )
-        end
-
-        # Parse package relationships
-        if zip_content["_rels/.rels"]
-          package.package_rels = Uniword::Ooxml::Relationships::PackageRelationships.from_xml(
-            zip_content["_rels/.rels"],
-          )
-        end
-
-        # Parse document relationships
-        if zip_content["word/_rels/document.xml.rels"]
-          package.document_rels = Uniword::Ooxml::Relationships::PackageRelationships.from_xml(
-            zip_content["word/_rels/document.xml.rels"],
-          )
-        end
-
-        # Parse footnotes
-        if zip_content["word/footnotes.xml"]
-          package.footnotes = Uniword::Wordprocessingml::Footnotes.from_xml(
-            zip_content["word/footnotes.xml"],
-          )
-        end
-
-        # Parse endnotes
-        if zip_content["word/endnotes.xml"]
-          package.endnotes = Uniword::Wordprocessingml::Endnotes.from_xml(
-            zip_content["word/endnotes.xml"],
-          )
-        end
-
-        package
       end
+      private_class_method :load_zip_styles
+
+      def self.load_zip_settings(package, zip_content)
+        if (settings = zip_content["word/settings.xml"])
+          package.settings = Uniword::Wordprocessingml::Settings.from_xml(settings)
+        end
+
+        if (fonts = zip_content["word/fontTable.xml"])
+          package.font_table = Uniword::Wordprocessingml::FontTable.from_xml(fonts)
+        end
+
+        if (web = zip_content["word/webSettings.xml"])
+          package.web_settings = Uniword::Wordprocessingml::WebSettings.from_xml(web)
+        end
+      end
+      private_class_method :load_zip_settings
+
+      def self.load_zip_relationships(package, zip_content)
+        if (types = zip_content["[Content_Types].xml"])
+          package.content_types = Uniword::ContentTypes::Types.from_xml(types)
+        end
+
+        if (rels = zip_content["_rels/.rels"])
+          package.package_rels = Uniword::Ooxml::Relationships::PackageRelationships.from_xml(rels)
+        end
+      end
+      private_class_method :load_zip_relationships
+
+      def self.load_zip_document_rels(package, zip_content)
+        return unless (rels = zip_content["word/_rels/document.xml.rels"])
+
+        package.document_rels = Uniword::Ooxml::Relationships::PackageRelationships.from_xml(rels)
+      end
+      private_class_method :load_zip_document_rels
+
+      def self.load_zip_notes(package, zip_content)
+        if (footnotes = zip_content["word/footnotes.xml"])
+          package.footnotes = Uniword::Wordprocessingml::Footnotes.from_xml(footnotes)
+        end
+
+        if (endnotes = zip_content["word/endnotes.xml"])
+          package.endnotes = Uniword::Wordprocessingml::Endnotes.from_xml(endnotes)
+        end
+      end
+      private_class_method :load_zip_notes
 
       # Access raw document XML (for compatibility)
       attr_accessor :raw_document_xml
@@ -214,34 +236,29 @@ module Uniword
       # @raise [Uniword::ValidationError] when the gate is enabled and the
       #   generated package content is invalid
       def self.to_file(document, path, profile: nil, validate: nil)
-        # Create package
-        package = new
+        package = package_from_document(document)
+        zip_content = package.to_zip_content
+        add_required_files(zip_content)
+        package.enforce_package_integrity(zip_content, validate)
+        Infrastructure::ZipPackager.new.package(zip_content, path)
+      end
 
-        # Transfer properties to package
+      def self.package_from_document(document)
+        package = new
         package.core_properties = document.core_properties || CoreProperties.new
         package.app_properties = document.app_properties || AppProperties.new
         package.theme = document.theme
+        copy_document_configurations(package, document)
+        package
+      end
+      private_class_method :package_from_document
 
-        # Transfer model-based configurations
+      def self.copy_document_configurations(package, document)
         package.styles_configuration = document.styles_configuration
         package.numbering_configuration = document.numbering_configuration
-
-        # Serialize main document
         package.raw_document_xml = document.to_xml(encoding: "UTF-8")
-
-        # Generate ZIP content
-        zip_content = package.to_zip_content
-
-        # Add required OOXML infrastructure files
-        add_required_files(zip_content)
-
-        # Refuse invalid output before packaging
-        package.enforce_package_integrity(zip_content, validate)
-
-        # Package and save
-        packager = Infrastructure::ZipPackager.new
-        packager.package(zip_content, path)
       end
+      private_class_method :copy_document_configurations
 
       # Save package to file
       #
@@ -277,13 +294,14 @@ module Uniword
         issues = Docx::PackageIntegrityChecker.new.check(zip_content)
         return if issues.empty?
 
-        raise Uniword::ValidationError.new(
-          self,
-          issues.map { |issue|
-            "#{issue.code} (#{issue.part}): #{issue.message}"
-          },
-          issues: issues,
-        )
+        raise Uniword::ValidationError.new(self, integrity_messages(issues),
+                                           issues: issues)
+      end
+
+      def integrity_messages(issues)
+        issues.map do |issue|
+          "#{issue.code} (#{issue.part}): #{issue.message}"
+        end
       end
 
       # Generate ZIP content hash
@@ -291,91 +309,63 @@ module Uniword
       # @return [Hash] File paths => content
       def to_zip_content
         content = {}
+        add_metadata_entries(content)
+        add_configuration_entries(content)
+        add_document_entry(content)
+        add_relationship_entries(content)
+        add_notes_entries(content)
+        content
+      end
 
-        # Serialize lutaml-model files with prefix: false
-        if core_properties
-          content["docProps/core.xml"] =
-            core_properties.to_xml(encoding: "UTF-8", prefix: false)
-        end
-        if app_properties
-          content["docProps/app.xml"] =
-            app_properties.to_xml(encoding: "UTF-8", prefix: false)
-        end
+      def add_metadata_entries(content)
+        add_entry(content, "docProps/core.xml", core_properties, format: :prefixless)
+        add_entry(content, "docProps/app.xml", app_properties, format: :prefixless)
+        add_entry(content, "word/theme/theme1.xml", theme)
+      end
 
-        # Theme serialization (no raw XML fallback)
-        if theme
-          content["word/theme/theme1.xml"] =
-            theme.to_xml(encoding: "UTF-8")
-        end
+      def add_configuration_entries(content)
+        add_entry(content, "word/styles.xml", styles_configuration)
+        add_entry(content, "word/numbering.xml", numbering_configuration)
+        add_entry(content, "word/settings.xml", settings)
+        add_entry(content, "word/fontTable.xml", font_table)
+        add_entry(content, "word/webSettings.xml", web_settings)
+      end
 
-        # Serialize model-based configurations
-        if styles_configuration
-          content["word/styles.xml"] =
-            styles_configuration.to_xml(encoding: "UTF-8")
-        end
-
-        if numbering_configuration
-          content["word/numbering.xml"] =
-            numbering_configuration.to_xml(encoding: "UTF-8")
-        end
-
-        # Serialize main document (word/document.xml)
+      def add_document_entry(content)
         if @document
           content["word/document.xml"] = @document.to_xml(encoding: "UTF-8")
         elsif @raw_document_xml
-          # Fallback to raw XML if document wasn't parsed yet
           content["word/document.xml"] = @raw_document_xml
         end
+      end
 
-        # Serialize settings
-        if settings
-          content["word/settings.xml"] =
-            settings.to_xml(encoding: "UTF-8")
+      def add_relationship_entries(content)
+        add_entry(content, "[Content_Types].xml", content_types, format: :declaration)
+        add_entry(content, "_rels/.rels", package_rels, format: :declaration)
+        add_entry(content, "word/_rels/document.xml.rels", document_rels,
+                  format: :declaration)
+      end
+
+      def add_notes_entries(content)
+        add_entry(content, "word/footnotes.xml", footnotes)
+        add_entry(content, "word/endnotes.xml", endnotes)
+      end
+
+      def add_entry(content, path, part, format: :utf8)
+        return unless part
+
+        content[path] = serialize_part(part, format)
+      end
+
+      def serialize_part(part, format)
+        case format
+        when :declaration
+          part.to_xml(declaration: true)
+        when :prefixless
+          part.to_xml(encoding: "UTF-8", prefix: false)
+        else
+          part.to_xml(encoding: "UTF-8")
         end
-
-        # Serialize font table
-        if font_table
-          content["word/fontTable.xml"] =
-            font_table.to_xml(encoding: "UTF-8")
-        end
-
-        # Serialize web settings
-        if web_settings
-          content["word/webSettings.xml"] =
-            web_settings.to_xml(encoding: "UTF-8")
-        end
-
-        # Serialize content types
-        if content_types
-          content["[Content_Types].xml"] =
-            content_types.to_xml(declaration: true)
-        end
-
-        # Serialize package relationships
-        if package_rels
-          content["_rels/.rels"] =
-            package_rels.to_xml(declaration: true)
-        end
-
-        # Serialize document relationships
-        if document_rels
-          content["word/_rels/document.xml.rels"] =
-            document_rels.to_xml(declaration: true)
-        end
-
-        # Serialize footnotes
-        if footnotes
-          content["word/footnotes.xml"] =
-            footnotes.to_xml(encoding: "UTF-8")
-        end
-
-        # Serialize endnotes
-        if endnotes
-          content["word/endnotes.xml"] =
-            endnotes.to_xml(encoding: "UTF-8")
-        end
-
-        content
       end
 
       # Add required OOXML files for a valid DOTX/DOTM package
@@ -383,28 +373,35 @@ module Uniword
       # @param zip_content [Hash] The ZIP content hash
       # @return [void]
       def self.add_required_files(zip_content)
-        # Add [Content_Types].xml if not present
-        unless zip_content["[Content_Types].xml"]
-          zip_content["[Content_Types].xml"] =
-            Uniword::ContentTypes.generate.to_xml(declaration: true)
-        end
+        ensure_content_types_file(zip_content)
+        ensure_package_rels_file(zip_content)
+        ensure_document_rels_file(zip_content)
+      end
+      private_class_method :add_required_files
 
-        # Add _rels/.rels if not present
-        unless zip_content["_rels/.rels"]
-          zip_content["_rels/.rels"] =
-            Uniword::Ooxml::Relationships::PackageRelationships.generate_package_rels.to_xml(declaration: true)
-        end
+      def self.ensure_content_types_file(zip_content)
+        return if zip_content["[Content_Types].xml"]
 
-        # Add word/_rels/document.xml.rels if not present
+        zip_content["[Content_Types].xml"] =
+          Uniword::ContentTypes.generate.to_xml(declaration: true)
+      end
+      private_class_method :ensure_content_types_file
+
+      def self.ensure_package_rels_file(zip_content)
+        return if zip_content["_rels/.rels"]
+
+        zip_content["_rels/.rels"] =
+          Uniword::Ooxml::Relationships::PackageRelationships.generate_package_rels.to_xml(declaration: true)
+      end
+      private_class_method :ensure_package_rels_file
+
+      def self.ensure_document_rels_file(zip_content)
         return if zip_content["word/_rels/document.xml.rels"]
 
         zip_content["word/_rels/document.xml.rels"] =
-          Uniword::Ooxml::Relationships::Relationships.generate_document_rels.to_xml(
-            declaration: true,
-          )
+          Uniword::Ooxml::Relationships::Relationships.generate_document_rels.to_xml(declaration: true)
       end
-
-      private_class_method :add_required_files
+      private_class_method :ensure_document_rels_file
     end
   end
 end
