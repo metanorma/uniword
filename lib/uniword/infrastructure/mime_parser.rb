@@ -13,6 +13,15 @@ module Uniword
     #   parser = Uniword::Infrastructure::MimeParser.new
     #   document = parser.parse("document.mhtml")
     class MimeParser
+      HEADER_FOOTER_TOKENS = %w[header footer plchdr].freeze
+
+      PART_CLASSES = [
+        [%r{text/html}i, Mhtml::HtmlPart],
+        [%r{image/}i, Mhtml::ImagePart],
+        [%r{application/vnd.ms-officetheme}i, Mhtml::ThemePart],
+        [%r{text/xml|application/xml}i, Mhtml::XmlPart],
+      ].freeze
+
       # Parse MHTML file and return a populated Mhtml::Document.
       #
       # @param path [String] The file path to parse
@@ -37,31 +46,30 @@ module Uniword
 
         document = Mhtml::Document.new
         document.boundary = @boundary
-
-        @raw_parts.each do |part|
-          mime_part = parse_mime_part(part)
-          next unless mime_part
-
-          document.html_part = mime_part if mime_part.is_a?(Mhtml::HtmlPart) && !document.html_part
-
-          document.add_part(mime_part)
-        end
-
+        @raw_parts.each { |part| add_parsed_part(document, part) }
         extract_metadata(document)
         document
       end
 
       private
 
+      def add_parsed_part(document, part)
+        mime_part = parse_mime_part(part)
+        return unless mime_part
+
+        if mime_part.is_a?(Mhtml::HtmlPart) && !document.html_part
+          document.html_part = mime_part
+        end
+        document.add_part(mime_part)
+      end
+
       # Extract MIME boundary from content.
       def extract_boundary
-        if (match = @content.match(/boundary="([^"]+)"/))
-          match[1]
-        elsif (match = @content.match(/boundary=([^\s;]+)/))
-          match[1]
-        else
-          raise "No MIME boundary found in content"
-        end
+        match = @content.match(/boundary="([^"]+)"/) ||
+          @content.match(/boundary=([^\s;]+)/)
+        return match[1] if match
+
+        raise "No MIME boundary found in content"
       end
 
       # Split content into raw MIME part strings.
@@ -83,22 +91,21 @@ module Uniword
 
         # Strip leading CRLF from headers (boundary lines end with \r\n)
         headers = headers.gsub(/^\r?\n/, "")
-
         content_type = extract_header(headers, "Content-Type")
-        content_location = extract_header(headers, "Content-Location")
-        encoding = extract_header(headers, "Content-Transfer-Encoding")
-        content_id = extract_header(headers, "Content-ID")
-
         mime_part = create_typed_part(content_type)
         return nil unless mime_part
 
-        mime_part.content_type = content_type
-        mime_part.content_location = content_location
-        mime_part.content_transfer_encoding = encoding
-        mime_part.content_id = content_id&.gsub(/[<>]/, "")
-        mime_part.decoded_content = decode_body(body.rstrip, encoding)
-
+        populate_mime_part(mime_part, headers, body, content_type)
         mime_part
+      end
+
+      def populate_mime_part(mime_part, headers, body, content_type)
+        encoding = extract_header(headers, "Content-Transfer-Encoding")
+        mime_part.content_type = content_type
+        mime_part.content_location = extract_header(headers, "Content-Location")
+        mime_part.content_transfer_encoding = encoding
+        mime_part.content_id = extract_header(headers, "Content-ID")&.gsub(/[<>]/, "")
+        mime_part.decoded_content = decode_body(body.rstrip, encoding)
       end
 
       # Decode a wire body into its content, per the declared
@@ -110,35 +117,29 @@ module Uniword
         when "base64"
           Base64.decode64(body)
         when "quoted-printable"
-          # Decode in BINARY so hex escapes map 1:1 to bytes; single-pass
-          # gsub, so an already-decoded byte is never re-decoded.
-          body.force_encoding("BINARY")
-            .gsub(/=\r?\n/, "")
-            .gsub(/=([0-9A-Fa-f]{2})/) do
-              [::Regexp.last_match(1).hex].pack("C")
-            end
-            .force_encoding("UTF-8")
+          decode_quoted_printable(body)
         else
           body&.force_encoding("UTF-8") || body
         end
+      end
+
+      # Decode in BINARY so hex escapes map 1:1 to bytes; single-pass
+      # gsub, so an already-decoded byte is never re-decoded.
+      def decode_quoted_printable(body)
+        body.force_encoding("BINARY")
+          .gsub(/=\r?\n/, "")
+          .gsub(/=([0-9A-Fa-f]{2})/) do
+            [::Regexp.last_match(1).hex].pack("C")
+          end
+          .force_encoding("UTF-8")
       end
 
       # Create a typed MimePart based on content type.
       def create_typed_part(content_type)
         return nil unless content_type
 
-        case content_type
-        when %r{text/html}i
-          Mhtml::HtmlPart.new
-        when %r{image/}i
-          Mhtml::ImagePart.new
-        when %r{application/vnd.ms-officetheme}i
-          Mhtml::ThemePart.new
-        when %r{text/xml|application/xml}i
-          Mhtml::XmlPart.new
-        else
-          Mhtml::MimePart.new
-        end
+        _pattern, klass = PART_CLASSES.find { |re, _| content_type.match?(re) }
+        klass ? klass.new : Mhtml::MimePart.new
       end
 
       # Extract header value from headers string.
@@ -153,74 +154,58 @@ module Uniword
         html = document.html_part
         return unless html
 
-        # Parse DocumentProperties
-        props_xml = html.document_properties_xml
-        if props_xml
-          begin
-            document.document_properties =
-              Mhtml::Metadata::DocumentProperties.from_xml(props_xml)
-          rescue StandardError => e
-            Uniword.logger&.debug do
-              "DocumentProperties parse failed: #{e.message}"
-            end
-            document.document_properties =
-              Mhtml::Metadata::DocumentProperties.new
-          end
-        end
+        assign_metadata(document, html)
+        document.latent_styles_raw = html.latent_styles_xml
+        classify_header_footer_parts(document)
+      end
 
-        # Parse OfficeDocumentSettings
-        ods_xml = html.office_document_settings_xml
-        if ods_xml
-          begin
-            document.office_document_settings =
-              Mhtml::Metadata::OfficeDocumentSettings.from_xml(ods_xml)
-          rescue StandardError => e
-            Uniword.logger&.debug do
-              "OfficeDocumentSettings parse failed: #{e.message}"
-            end
-            document.office_document_settings =
-              Mhtml::Metadata::OfficeDocumentSettings.new
-          end
-        end
+      def assign_metadata(document, html)
+        document.document_properties =
+          xml_metadata(html.document_properties_xml,
+                       Mhtml::Metadata::DocumentProperties)
+        document.office_document_settings =
+          xml_metadata(html.office_document_settings_xml,
+                       Mhtml::Metadata::OfficeDocumentSettings)
+        document.word_document_settings =
+          xml_metadata(html.word_document_xml,
+                       Mhtml::Metadata::WordDocumentSettings)
+      end
 
-        # Parse WordDocument settings
-        wd_xml = html.word_document_xml
-        if wd_xml
-          begin
-            document.word_document_settings =
-              Mhtml::Metadata::WordDocumentSettings.from_xml(wd_xml)
-          rescue StandardError => e
-            Uniword.logger&.debug do
-              "WordDocumentSettings parse failed: #{e.message}"
-            end
-            document.word_document_settings =
-              Mhtml::Metadata::WordDocumentSettings.new
-          end
-        end
+      def xml_metadata(xml, klass)
+        return unless xml
 
-        # Store LatentStyles as raw XML (too many entries to model individually)
-        ls_xml = html.latent_styles_xml
-        document.latent_styles_raw = ls_xml if ls_xml
+        klass.from_xml(xml)
+      rescue StandardError => e
+        label = klass.name.split("::").last
+        Uniword.logger&.debug { "#{label} parse failed: #{e.message}" }
+        klass.new
+      end
 
-        # Classify header/footer HTML parts
+      def classify_header_footer_parts(document)
         document.parts.each do |part|
-          next unless part.is_a?(Mhtml::HtmlPart)
-          next if part == document.html_part
+          next unless header_footer_part?(part, document.html_part)
 
-          fname = part.filename
-          next unless fname&.include?("header") || fname&.include?("footer") ||
-            fname&.include?("plchdr")
-
-          # Convert to HeaderFooterPart
           idx = document.parts.index(part)
-          hf = Mhtml::HeaderFooterPart.new
-          hf.content_type = part.content_type
-          hf.content_location = part.content_location
-          hf.content_transfer_encoding = part.content_transfer_encoding
-          hf.content_id = part.content_id
-          hf.raw_content = part.raw_content
-          document.parts[idx] = hf
+          document.parts[idx] = build_header_footer_part(part)
         end
+      end
+
+      def header_footer_part?(part, html_part)
+        return false unless part.is_a?(Mhtml::HtmlPart)
+        return false if part == html_part
+
+        filename = part.filename
+        HEADER_FOOTER_TOKENS.any? { |token| filename&.include?(token) }
+      end
+
+      def build_header_footer_part(part)
+        hf = Mhtml::HeaderFooterPart.new
+        hf.content_type = part.content_type
+        hf.content_location = part.content_location
+        hf.content_transfer_encoding = part.content_transfer_encoding
+        hf.content_id = part.content_id
+        hf.raw_content = part.raw_content
+        hf
       end
     end
   end
