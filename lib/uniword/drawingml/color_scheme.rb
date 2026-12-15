@@ -168,6 +168,61 @@ module Uniword
     #   scheme.colors[:accent1] = '0066CC'  # Corporate blue
     #   scheme.colors[:accent2] = 'FF6600'  # Corporate orange
     class ColorScheme < Lutaml::Model::Serializable
+      # The twelve theme color slots: [hash key, attribute, color
+      # class, default RGB], in schema order. folHlink's attribute is
+      # fol_hlink.
+      COLOR_SLOTS = [
+        [:dk1, :dk1, Dk1Color, "000000"],
+        [:lt1, :lt1, Lt1Color, "FFFFFF"],
+        [:dk2, :dk2, Dk2Color, "44546A"],
+        [:lt2, :lt2, Lt2Color, "E7E6E6"],
+        [:accent1, :accent1, Accent1Color, "4472C4"],
+        [:accent2, :accent2, Accent2Color, "ED7D31"],
+        [:accent3, :accent3, Accent3Color, "A5A5A5"],
+        [:accent4, :accent4, Accent4Color, "FFC000"],
+        [:accent5, :accent5, Accent5Color, "5B9BD5"],
+        [:accent6, :accent6, Accent6Color, "70AD47"],
+        [:hlink, :hlink, HlinkColor, "0563C1"],
+        [:folHlink, :fol_hlink, FolHlinkColor, "954F72"],
+      ].freeze
+
+      # Attribute readers keyed by both the schema hash key (folHlink)
+      # and the attribute name (fol_hlink).
+      COLOR_READERS = {
+        dk1: lambda(&:dk1),
+        lt1: lambda(&:lt1),
+        dk2: lambda(&:dk2),
+        lt2: lambda(&:lt2),
+        accent1: lambda(&:accent1),
+        accent2: lambda(&:accent2),
+        accent3: lambda(&:accent3),
+        accent4: lambda(&:accent4),
+        accent5: lambda(&:accent5),
+        accent6: lambda(&:accent6),
+        hlink: lambda(&:hlink),
+        folHlink: lambda(&:fol_hlink),
+        fol_hlink: lambda(&:fol_hlink),
+      }.freeze
+
+      # Attribute writers keyed by attribute name.
+      COLOR_WRITERS = {
+        dk1: ->(scheme, color) { scheme.dk1 = color },
+        lt1: ->(scheme, color) { scheme.lt1 = color },
+        dk2: ->(scheme, color) { scheme.dk2 = color },
+        lt2: ->(scheme, color) { scheme.lt2 = color },
+        accent1: ->(scheme, color) { scheme.accent1 = color },
+        accent2: ->(scheme, color) { scheme.accent2 = color },
+        accent3: ->(scheme, color) { scheme.accent3 = color },
+        accent4: ->(scheme, color) { scheme.accent4 = color },
+        accent5: ->(scheme, color) { scheme.accent5 = color },
+        accent6: ->(scheme, color) { scheme.accent6 = color },
+        hlink: ->(scheme, color) { scheme.hlink = color },
+        fol_hlink: ->(scheme, color) { scheme.fol_hlink = color },
+      }.freeze
+
+      # Color class per attribute name; unknown names fall back to Dk1.
+      COLOR_CLASSES =
+        COLOR_SLOTS.to_h { |_, attr, klass, _| [attr, klass] }.freeze
       # The 12 standard theme colors defined in OOXML
       THEME_COLORS = %w[
         dk1 lt1 dk2 lt2
@@ -246,63 +301,65 @@ module Uniword
       def initialize(attributes = {})
         super
         @colors_hash = {}
-        # Initialize color objects with default values
-        @dk1 ||= Dk1Color.new
-        @dk1.rgb = "000000" if @dk1.srgb_clr.nil? && @dk1.sys_clr.nil?
-
-        @lt1 ||= Lt1Color.new
-        @lt1.rgb = "FFFFFF" if @lt1.srgb_clr.nil? && @lt1.sys_clr.nil?
-
-        @dk2 ||= Dk2Color.new
-        @dk2.rgb = "44546A" if @dk2.srgb_clr.nil? && @dk2.sys_clr.nil?
-
-        @lt2 ||= Lt2Color.new
-        @lt2.rgb = "E7E6E6" if @lt2.srgb_clr.nil? && @lt2.sys_clr.nil?
-
-        @accent1 ||= Accent1Color.new
-        @accent1.rgb = "4472C4" if @accent1.srgb_clr.nil? && @accent1.sys_clr.nil?
-
-        @accent2 ||= Accent2Color.new
-        @accent2.rgb = "ED7D31" if @accent2.srgb_clr.nil? && @accent2.sys_clr.nil?
-
-        @accent3 ||= Accent3Color.new
-        @accent3.rgb = "A5A5A5" if @accent3.srgb_clr.nil? && @accent3.sys_clr.nil?
-
-        @accent4 ||= Accent4Color.new
-        @accent4.rgb = "FFC000" if @accent4.srgb_clr.nil? && @accent4.sys_clr.nil?
-
-        @accent5 ||= Accent5Color.new
-        @accent5.rgb = "5B9BD5" if @accent5.srgb_clr.nil? && @accent5.sys_clr.nil?
-
-        @accent6 ||= Accent6Color.new
-        @accent6.rgb = "70AD47" if @accent6.srgb_clr.nil? && @accent6.sys_clr.nil?
-
-        @hlink ||= HlinkColor.new
-        @hlink.rgb = "0563C1" if @hlink.srgb_clr.nil? && @hlink.sys_clr.nil?
-
-        @fol_hlink ||= FolHlinkColor.new
-        @fol_hlink.rgb = "954F72" if @fol_hlink.srgb_clr.nil? && @fol_hlink.sys_clr.nil?
+        init_default_colors
 
         # Build hash interface
         sync_colors_hash
       end
 
+      # Fresh slots get their schema default RGB; colors parsed from
+      # XML keep whatever they carry.
+      def init_default_colors
+        init_document_colors
+        init_accent_colors
+        init_link_colors
+      end
+
+      def init_document_colors
+        @dk1 ||= Dk1Color.new
+        apply_default_rgb(@dk1, "000000")
+        @lt1 ||= Lt1Color.new
+        apply_default_rgb(@lt1, "FFFFFF")
+        @dk2 ||= Dk2Color.new
+        apply_default_rgb(@dk2, "44546A")
+        @lt2 ||= Lt2Color.new
+        apply_default_rgb(@lt2, "E7E6E6")
+      end
+
+      def init_accent_colors
+        @accent1 ||= Accent1Color.new
+        apply_default_rgb(@accent1, "4472C4")
+        @accent2 ||= Accent2Color.new
+        apply_default_rgb(@accent2, "ED7D31")
+        @accent3 ||= Accent3Color.new
+        apply_default_rgb(@accent3, "A5A5A5")
+        @accent4 ||= Accent4Color.new
+        apply_default_rgb(@accent4, "FFC000")
+      end
+
+      def init_link_colors
+        @accent5 ||= Accent5Color.new
+        apply_default_rgb(@accent5, "5B9BD5")
+        @accent6 ||= Accent6Color.new
+        apply_default_rgb(@accent6, "70AD47")
+        @hlink ||= HlinkColor.new
+        apply_default_rgb(@hlink, "0563C1")
+        @fol_hlink ||= FolHlinkColor.new
+        apply_default_rgb(@fol_hlink, "954F72")
+      end
+
+      def apply_default_rgb(color, rgb)
+        return unless color.srgb_clr.nil? && color.sys_clr.nil?
+
+        color.rgb = rgb
+      end
+
       # Sync the hash interface with attribute values
       def sync_colors_hash
-        @colors_hash = {
-          dk1: @dk1&.value,
-          lt1: @lt1&.value,
-          dk2: @dk2&.value,
-          lt2: @lt2&.value,
-          accent1: @accent1&.value,
-          accent2: @accent2&.value,
-          accent3: @accent3&.value,
-          accent4: @accent4&.value,
-          accent5: @accent5&.value,
-          accent6: @accent6&.value,
-          hlink: @hlink&.value,
-          folHlink: @fol_hlink&.value,
-        }.compact
+        @colors_hash = COLOR_SLOTS.to_h do |key, attr, *_|
+          color = color_by_name(attr)
+          [key, color&.value] if color
+        end.compact
       end
 
       # Get a color by name
@@ -316,20 +373,8 @@ module Uniword
       end
 
       def color_by_name(name)
-        case name
-        when :dk1        then dk1
-        when :lt1        then lt1
-        when :dk2        then dk2
-        when :lt2        then lt2
-        when :accent1    then accent1
-        when :accent2    then accent2
-        when :accent3    then accent3
-        when :accent4    then accent4
-        when :accent5    then accent5
-        when :accent6    then accent6
-        when :hlink      then hlink
-        when :fol_hlink  then fol_hlink
-        end
+        reader = COLOR_READERS[name.to_sym]
+        reader&.call(self)
       end
 
       # Set a color by name
@@ -341,44 +386,19 @@ module Uniword
         # Map folHlink to fol_hlink for attribute access
         attr_name = color_name == :folHlink ? :fol_hlink : color_name
 
-        # Create appropriate color class instance
-        color_class = case attr_name
-                      when :dk1 then Dk1Color
-                      when :lt1 then Lt1Color
-                      when :dk2 then Dk2Color
-                      when :lt2 then Lt2Color
-                      when :accent1 then Accent1Color
-                      when :accent2 then Accent2Color
-                      when :accent3 then Accent3Color
-                      when :accent4 then Accent4Color
-                      when :accent5 then Accent5Color
-                      when :accent6 then Accent6Color
-                      when :hlink then HlinkColor
-                      when :fol_hlink then FolHlinkColor
-                      else Dk1Color
-                      end
-
-        color_obj = color_class.new
+        # Create appropriate color class instance (unknown names fall
+        # back to Dk1Color, as before)
+        color_obj = COLOR_CLASSES.fetch(attr_name, Dk1Color).new
         color_obj.rgb = value
         assign_color_by_name(attr_name, color_obj)
         @colors_hash[color_name] = value
       end
 
       def assign_color_by_name(name, color_obj)
-        case name
-        when :dk1        then self.dk1 = color_obj
-        when :lt1        then self.lt1 = color_obj
-        when :dk2        then self.dk2 = color_obj
-        when :lt2        then self.lt2 = color_obj
-        when :accent1    then self.accent1 = color_obj
-        when :accent2    then self.accent2 = color_obj
-        when :accent3    then self.accent3 = color_obj
-        when :accent4    then self.accent4 = color_obj
-        when :accent5    then self.accent5 = color_obj
-        when :accent6    then self.accent6 = color_obj
-        when :hlink      then self.hlink = color_obj
-        when :fol_hlink  then self.fol_hlink = color_obj
-        end
+        writer = COLOR_WRITERS[name.to_sym]
+        return unless writer
+
+        writer.call(self, color_obj)
       end
 
       # Get all defined colors
