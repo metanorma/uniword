@@ -37,13 +37,15 @@ module Uniword
         #   checker.can_check?(footnote_ref) # => true
         def can_check?(link)
           return false unless enabled?
+          return false unless link.is_a?(Lutaml::Model::Serializable)
 
-          # Check if link is a footnote reference
-          (link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:footnote_id)) ||
-            (link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:endnote_id)) ||
-            (link.is_a?(Lutaml::Model::Serializable) &&
-             link.class.attributes.key?(:type) &&
-             %i[footnote endnote].include?(link.type))
+          link_has_note_attribute?(link)
+        end
+
+        def link_has_note_attribute?(link)
+          attributes = link.class.attributes
+          attributes.key?(:footnote_id) || attributes.key?(:endnote_id) ||
+            (attributes.key?(:type) && %i[footnote endnote].include?(link.type))
         end
 
         # Validate the footnote reference.
@@ -55,60 +57,40 @@ module Uniword
         # @example
         #   result = checker.check(footnote_ref, document)
         def check(link, document = nil)
-          unless enabled?
-            return ValidationResult.unknown(link,
-                                            "Checker disabled")
-          end
+          early = check_preconditions(link, document)
+          return early if early
 
-          unless config_value(:check_targets_exist,
-                              DEFAULTS[:check_targets_exist])
-            return ValidationResult.warning(
-              link,
-              "Footnote target checking disabled",
-            )
-          end
-
-          unless document
-            return ValidationResult.warning(
-              link,
-              "Cannot validate without document context",
-            )
-          end
-
-          # Extract footnote/endnote ID
           note_id = extract_note_id(link)
-          unless note_id
-            return ValidationResult.failure(link,
-                                            "No footnote ID specified")
-          end
+          return ValidationResult.failure(link, "No footnote ID specified") unless note_id
 
-          # Determine note type
+          note_result(link, note_id, document)
+        end
+
+        def check_preconditions(link, document)
+          return ValidationResult.unknown(link, "Checker disabled") unless enabled?
+
+          unless config_value(:check_targets_exist, DEFAULTS[:check_targets_exist])
+            return ValidationResult.warning(link, "Footnote target checking disabled")
+          end
+          return ValidationResult.warning(link, "Cannot validate without document context") unless document
+
+          nil
+        end
+
+        def note_result(link, note_id, document)
           note_type = determine_note_type(link)
-
-          # Get footnotes/endnotes from document
           notes = extract_notes(document, note_type)
-
-          # Check if note exists
+          metadata = { note_id: note_id, note_type: note_type }
           if note_exists?(note_id, notes)
-            ValidationResult.success(
-              link,
-              metadata: {
-                note_id: note_id,
-                note_type: note_type,
-                note_count: notes.size,
-              },
-            )
+            ValidationResult.success(link, metadata: metadata.merge(note_count: notes.size))
           else
-            ValidationResult.failure(
-              link,
-              "#{note_type.to_s.capitalize} not found: #{note_id}",
-              metadata: {
-                note_id: note_id,
-                note_type: note_type,
-                available_notes: notes.keys,
-              },
-            )
+            ValidationResult.failure(link, not_found_message(note_type, note_id),
+                                     metadata: metadata.merge(available_notes: notes.keys))
           end
+        end
+
+        def not_found_message(note_type, note_id)
+          "#{note_type.to_s.capitalize} not found: #{note_id}"
         end
 
         private
@@ -118,13 +100,14 @@ module Uniword
         # @param link [Object] The link object
         # @return [String, Integer, nil] Note ID
         def extract_note_id(link)
-          if link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:footnote_id)
-            link.footnote_id
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:endnote_id)
-            link.endnote_id
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:id)
-            link.id
-          end
+          return nil unless link.is_a?(Lutaml::Model::Serializable)
+
+          attributes = link.class.attributes
+          return link.footnote_id if attributes.key?(:footnote_id)
+          return link.endnote_id if attributes.key?(:endnote_id)
+          return link.id if attributes.key?(:id)
+
+          nil
         end
 
         # Determine note type (footnote or endnote).
@@ -147,30 +130,29 @@ module Uniword
         # @param note_type [Symbol] Type of note (:footnote or :endnote)
         # @return [Hash] Notes indexed by ID
         def extract_notes(document, note_type)
-          notes = {}
+          return {} unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
 
-          # Try to get notes from document
-          collection_name = note_type == :endnote ? :endnotes : :footnotes
+          collection = note_type == :endnote ? document.endnotes : document.footnotes
+          notes_by_id(collection)
+        end
 
-          if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-            collection = case collection_name
-                         when :footnotes then document.footnotes
-                         when :endnotes  then document.endnotes
-                         end
-
-            case collection
-            when Hash
-              notes = collection
-            when Array
-              # Convert array to hash indexed by ID
-              collection.each do |note|
-                id = note.is_a?(Lutaml::Model::Serializable) && note.class.attributes.key?(:id) ? note.id : note.to_s
-                notes[id] = note
-              end
-            end
+        def notes_by_id(collection)
+          case collection
+          when Hash
+            collection
+          when Array
+            collection.to_h { |note| [note_id_key(note), note] }
+          else
+            {}
           end
+        end
 
-          notes
+        def note_id_key(note)
+          if note.is_a?(Lutaml::Model::Serializable) && note.class.attributes.key?(:id)
+            note.id
+          else
+            note.to_s
+          end
         end
 
         # Check if note exists in collection.
