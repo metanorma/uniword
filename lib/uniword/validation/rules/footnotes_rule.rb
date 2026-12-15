@@ -20,139 +20,98 @@ module Uniword
         end
 
         def check(context)
-          issues = []
-
           settings = context.settings_xml
-          return issues unless settings
+          return [] unless settings
 
-          has_footnote_pr = settings.root.xpath(".//w:footnotePr",
-                                                "w" => W_NS).any?
-          has_endnote_pr = settings.root.xpath(".//w:endnotePr",
-                                               "w" => W_NS).any?
+          footnote_pr = property_declared?(settings, "footnotePr")
+          endnote_pr = property_declared?(settings, "endnotePr")
 
-          # DOC-020: Check parts exist when properties are declared
-          if has_footnote_pr && !context.part_exists?("word/footnotes.xml")
-            issues << issue(
-              "settings.xml declares footnotePr but word/footnotes.xml is missing",
-              part: "word/settings.xml",
-              suggestion: "Add a minimal footnotes.xml with separator entries " \
-                          "(id=-1, id=0), or remove footnotePr from settings.xml " \
-                          "if no footnotes are used.",
-            )
-          end
-
-          if has_endnote_pr && !context.part_exists?("word/endnotes.xml")
-            issues << issue(
-              "settings.xml declares endnotePr but word/endnotes.xml is missing",
-              part: "word/settings.xml",
-              suggestion: "Add a minimal endnotes.xml with separator entries " \
-                          "(id=-1, id=0), or remove endnotePr from settings.xml " \
-                          "if no endnotes are used.",
-            )
-          end
-
-          # DOC-022: Check separator entries
-          check_separators(context, has_footnote_pr, has_endnote_pr, issues)
-
-          # DOC-021: Check reference IDs
+          issues = part_issues(context, footnote_pr, endnote_pr)
+          check_separators(context, footnote_pr, endnote_pr, issues)
           check_footnote_references(context, issues)
-
           issues
         end
 
         private
 
-        def check_separators(context, has_footnote_pr, has_endnote_pr, issues)
-          if has_footnote_pr && context.part_exists?("word/footnotes.xml")
-            fn_doc = context.part("word/footnotes.xml")
-            if fn_doc
-              fn_ids = fn_doc.root.xpath(".//w:footnote/@w:id",
-                                         "w" => W_NS).to_set(&:value)
-              unless fn_ids.include?("-1")
-                issues << issue(
-                  "Footnotes missing separator entry (id=-1)",
-                  code: "DOC-022",
-                  severity: "warning",
-                  part: "word/footnotes.xml",
-                  suggestion: "Add a separator footnote with id=-1.",
-                )
-              end
-            end
-          end
+        def property_declared?(settings, element)
+          settings.root.xpath(".//w:#{element}", "w" => W_NS).any?
+        end
 
-          return unless has_endnote_pr && context.part_exists?("word/endnotes.xml")
+        def part_issues(context, footnote_pr, endnote_pr)
+          issues = []
+          add_missing_part_issue(issues, context, footnote_pr, "footnote")
+          add_missing_part_issue(issues, context, endnote_pr, "endnote")
+          issues
+        end
 
-          en_doc = context.part("word/endnotes.xml")
-          return unless en_doc
-
-          en_ids = en_doc.root.xpath(".//w:endnote/@w:id",
-                                     "w" => W_NS).to_set(&:value)
-          return if en_ids.include?("-1")
+        def add_missing_part_issue(issues, context, declared, kind)
+          return unless declared && !context.part_exists?("word/#{kind}s.xml")
 
           issues << issue(
-            "Endnotes missing separator entry (id=-1)",
-            code: "DOC-022",
-            severity: "warning",
-            part: "word/endnotes.xml",
-            suggestion: "Add a separator endnote with id=-1.",
+            "settings.xml declares #{kind}Pr but word/#{kind}s.xml is missing",
+            part: "word/settings.xml",
+            suggestion: "Add a minimal #{kind}s.xml with separator entries " \
+                        "(id=-1, id=0), or remove #{kind}Pr from settings.xml " \
+                        "if no #{kind}s are used.",
           )
+        end
+
+        def check_separators(context, footnote_pr, endnote_pr, issues)
+          check_separator(context, issues, "footnote") if footnote_pr
+          check_separator(context, issues, "endnote") if endnote_pr
+        end
+
+        def check_separator(context, issues, kind)
+          part = "word/#{kind}s.xml"
+          return unless context.part_exists?(part)
+
+          doc = context.part(part)
+          return unless doc
+
+          ids = doc.root.xpath(".//w:#{kind}/@w:id", "w" => W_NS).to_set(&:value)
+          return if ids.include?("-1")
+
+          add_separator_issue(issues, kind)
+        end
+
+        def add_separator_issue(issues, kind)
+          issues << issue("#{kind.capitalize}s missing separator entry (id=-1)",
+                          code: "DOC-022", severity: "warning",
+                          part: "word/#{kind}s.xml",
+                          suggestion: "Add a separator #{kind} with id=-1.")
         end
 
         def check_footnote_references(context, issues)
           doc = context.document_xml
           return unless doc
 
-          # Collect referenced footnote IDs
-          fn_refs = doc.root.xpath(".//w:footnoteReference/@w:id",
-                                   "w" => W_NS).to_set(&:value)
-          en_refs = doc.root.xpath(".//w:endnoteReference/@w:id",
-                                   "w" => W_NS).to_set(&:value)
-
-          # Collect defined footnote IDs
-          fn_defined = if context.part_exists?("word/footnotes.xml")
-                         fn_doc = context.part("word/footnotes.xml")
-                         if fn_doc
-                           fn_doc.root.xpath(".//w:footnote/@w:id",
-                                             "w" => W_NS).to_set(&:value)
-                         else
-                           Set.new
-                         end
-                       else
-                         Set.new
-                       end
-
-          en_defined = if context.part_exists?("word/endnotes.xml")
-                         en_doc = context.part("word/endnotes.xml")
-                         if en_doc
-                           en_doc.root.xpath(".//w:endnote/@w:id",
-                                             "w" => W_NS).to_set(&:value)
-                         else
-                           Set.new
-                         end
-                       else
-                         Set.new
-                       end
-
-          # Check content footnote refs (exclude separators: id < 0)
-          content_fn_refs = fn_refs.reject { |id| id.to_i.negative? }
-          (content_fn_refs - fn_defined.to_a).each do |id|
-            issues << issue(
-              "footnoteReference id='#{id}' not found in footnotes.xml",
-              code: "DOC-021",
-              part: "word/document.xml",
-              suggestion: "Add footnote entry with id='#{id}' to " \
-                          "word/footnotes.xml.",
-            )
+          { "footnote" => "footnotes.xml", "endnote" => "endnotes.xml" }.each do |kind, file|
+            report_missing_refs(issues, ref_ids(doc, "#{kind}Reference"),
+                                defined_ids(context, "word/#{file}", kind), kind, file)
           end
+        end
 
-          content_en_refs = en_refs.reject { |id| id.to_i.negative? }
-          (content_en_refs - en_defined.to_a).each do |id|
+        def ref_ids(doc, tag)
+          doc.root.xpath(".//w:#{tag}/@w:id", "w" => W_NS).to_set(&:value).reject { |id| id.to_i.negative? }
+        end
+
+        def defined_ids(context, part, kind)
+          return Set.new unless context.part_exists?(part)
+
+          doc = context.part(part)
+          return Set.new unless doc
+
+          doc.root.xpath(".//w:#{kind}/@w:id", "w" => W_NS).to_set(&:value)
+        end
+
+        def report_missing_refs(issues, refs, defined, kind, file)
+          (refs - defined.to_a).each do |id|
             issues << issue(
-              "endnoteReference id='#{id}' not found in endnotes.xml",
+              "#{kind}Reference id='#{id}' not found in #{file}",
               code: "DOC-021",
               part: "word/document.xml",
-              suggestion: "Add endnote entry with id='#{id}' to " \
-                          "word/endnotes.xml.",
+              suggestion: "Add #{kind} entry with id='#{id}' to word/#{file}.",
             )
           end
         end
