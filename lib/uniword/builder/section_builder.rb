@@ -50,14 +50,14 @@ module Uniword
 
       def margins(top: 1440, bottom: 1440, left: 1440, right: 1440,
                   header: 720, footer: 720, gutter: 0)
-        @model.page_margins ||= Wordprocessingml::PageMargins.new
-        @model.page_margins.top = top
-        @model.page_margins.bottom = bottom
-        @model.page_margins.left = left
-        @model.page_margins.right = right
-        @model.page_margins.header = header
-        @model.page_margins.footer = footer
-        @model.page_margins.gutter = gutter
+        m = @model.page_margins ||= Wordprocessingml::PageMargins.new
+        m.top = top
+        m.bottom = bottom
+        m.left = left
+        m.right = right
+        m.header = header
+        m.footer = footer
+        m.gutter = gutter
         self
       end
 
@@ -95,40 +95,77 @@ module Uniword
 
       private
 
-      def add_header_footer(kind, type, ref_class)
+      def add_header_footer(kind, type, ref_class, &block)
+        builder = build_header_footer(kind, type, &block)
+        refs = header_footer_references(kind)
+        ref = refs.find { |item| item.type == type }
+        r_id = resolve_header_footer_rid(kind, type, builder, ref)
+        replace_reference(refs, ref, ref_class.new(type: type, r_id: r_id))
+        finalize_header_footer(kind, type, builder)
+        builder
+      end
+
+      def build_header_footer(kind, type)
         allocator = @document&.allocator
         builder = HeaderFooterBuilder.new(kind, type: type, allocator: allocator)
         yield builder if block_given?
+        builder
+      end
 
-        refs = @model.public_send("#{kind}_references")
-        ref = refs.find { |item| item.type == type }
-        r_id = if @document
-                 register_part(kind, type, builder.build, ref)
-               else
-                 prefix = kind == :header ? "Hdr" : "Ftr"
-                 "rId#{prefix}#{type}"
-               end
+      def header_footer_references(kind)
+        kind == :header ? @model.header_references : @model.footer_references
+      end
+
+      def resolve_header_footer_rid(kind, type, builder, ref)
+        if @document
+          register_part(kind, type, builder.build, ref)
+        else
+          prefix = kind == :header ? "Hdr" : "Ftr"
+          "rId#{prefix}#{type}"
+        end
+      end
+
+      def replace_reference(refs, ref, new_ref)
         refs.delete(ref) if ref
-        refs << ref_class.new(type: type, r_id: r_id)
+        refs << new_ref
+      end
+
+      def finalize_header_footer(kind, type, builder)
         @model.element_order = nil
+        apply_first_page_settings(type)
+        record_header_footer_builder(kind, type, builder)
+      end
+
+      def apply_first_page_settings(type)
         @model.title_pg ||= Wordprocessingml::TitlePg.new if type == "first"
         enable_even_headers if @document && type == "even"
+      end
+
+      def record_header_footer_builder(kind, type, builder)
         (@header_builders ||= {})[type] = builder if kind == :header
         (@footer_builders ||= {})[type] = builder if kind == :footer
-        builder
       end
 
       def register_part(kind, type, content, ref)
         parts = @document.header_footer_parts
-        existing = parts.find do |part|
-          ref && part.kind == kind && !part.loaded? && part.r_id == ref.r_id
-        end
-        existing ||= pending_final_part(parts, kind, type)
-        if existing
-          existing.content = content
-          return existing.r_id ||= alloc_part_rid(kind, existing.target)
-        end
+        existing = find_existing_part(parts, kind, type, ref)
+        return claim_existing_part(existing, kind, content) if existing
 
+        create_header_footer_part(parts, kind, type, content)
+      end
+
+      def find_existing_part(parts, kind, type, ref)
+        parts.find do |part|
+          ref && part.kind == kind && !part.loaded? && part.r_id == ref.r_id
+        end || pending_final_part(parts, kind, type)
+      end
+
+      def claim_existing_part(part, kind, content)
+        part.content = content
+        part.r_id ||= alloc_part_rid(kind, part.target)
+      end
+
+      def create_header_footer_part(parts, kind, type, content)
         target = parts.next_target(kind)
         r_id = alloc_part_rid(kind, target)
         parts << Docx::HeaderFooterPart.new(kind: kind, type: type,
