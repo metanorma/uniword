@@ -52,23 +52,25 @@ module Uniword
 
         document.paragraphs.each_with_index do |paragraph, index|
           level = heading_level(paragraph)
-          next unless level
-          next if level > max_level
+          next unless level && level <= max_level
 
-          text = extract_text(paragraph)
-          next if text.nil? || text.strip.empty?
-
-          style_name = resolve_style_name(paragraph)
-
-          entries << TocEntry.new(
-            level: level,
-            text: text.strip,
-            style_name: style_name,
-            paragraph_index: index,
-          )
+          entry = build_toc_entry(paragraph, level, index)
+          entries << entry if entry
         end
 
         entries
+      end
+
+      def build_toc_entry(paragraph, level, index)
+        text = extract_text(paragraph)
+        return if text.nil? || text.strip.empty?
+
+        TocEntry.new(
+          level: level,
+          text: text.strip,
+          style_name: resolve_style_name(paragraph),
+          paragraph_index: index,
+        )
       end
 
       # Insert a TOC field into the document at the given position.
@@ -91,13 +93,14 @@ module Uniword
         # Add the SDT to element_order so it serializes correctly
         return unless body.element_order
 
-        insert_element = Lutaml::Xml::Element.new("Element", "sdt")
-        index = if position.positive? && body.element_order.size >= position
-                  position
-                else
-                  0
-                end
-        Ooxml::ElementOrder.insert_at(body, index, insert_element)
+        Ooxml::ElementOrder.insert_at(body, insert_index(body, position),
+                                      Lutaml::Xml::Element.new("Element", "sdt"))
+      end
+
+      def insert_index(body, position)
+        return position if position.positive? && body.element_order.size >= position
+
+        0
       end
 
       # Update an existing TOC in the document.
@@ -161,28 +164,17 @@ module Uniword
       # @return [Wordprocessingml::StructuredDocumentTag] The SDT
       def build_toc_sdt(toc_entries, max_level:)
         sdt = Wordprocessingml::StructuredDocumentTag.new
+        sdt.properties = build_sdt_properties
+        rebuild_sdt_content(sdt, toc_entries, max_level: max_level)
+        sdt
+      end
 
-        # SDT properties
-        sdt.properties = Wordprocessingml::StructuredDocumentTagProperties.new
-        sdt.properties.id = Wordprocessingml::StructuredDocumentTag::Id.new(
+      def build_sdt_properties
+        props = Wordprocessingml::StructuredDocumentTagProperties.new
+        props.id = Wordprocessingml::StructuredDocumentTag::Id.new(
           value: rand(100_000..999_999),
         )
-
-        # SDT content with TOC paragraphs
-        sdt.content = Wordprocessingml::StructuredDocumentTag::Content.new
-
-        # Title paragraph
-        sdt.content.paragraphs << build_title_paragraph
-
-        # TOC field instruction paragraph
-        sdt.content.paragraphs << build_toc_field_paragraph(max_level: max_level)
-
-        # Placeholder entry paragraphs
-        toc_entries.each do |entry|
-          sdt.content.paragraphs << build_entry_paragraph(entry)
-        end
-
-        sdt
+        props
       end
 
       # Build the "Table of Contents" title paragraph.
@@ -209,31 +201,24 @@ module Uniword
       # @return [Wordprocessingml::Paragraph]
       def build_toc_field_paragraph(max_level: MAX_LEVEL)
         para = Wordprocessingml::Paragraph.new
-
-        # Begin marker
-        begin_char = Wordprocessingml::FieldChar.new(fldCharType: "begin")
-        para.field_chars << begin_char
-
-        # Instruction text
-        instr = Wordprocessingml::InstrText.new(
+        append_field_char(para, "begin")
+        para.instr_text << Wordprocessingml::InstrText.new(
           text: " TOC \\o \"1-#{max_level}\" \\h \\z \\u ",
         )
-        para.instr_text << instr
-
-        # Separate marker
-        sep_char = Wordprocessingml::FieldChar.new(fldCharType: "separate")
-        para.field_chars << sep_char
-
-        # Placeholder run (displayed before Word updates the field)
-        placeholder_run = Wordprocessingml::Run.new
-        placeholder_run.text = "[Table of Contents]"
+        append_field_char(para, "separate")
         para.runs << placeholder_run
-
-        # End marker
-        end_char = Wordprocessingml::FieldChar.new(fldCharType: "end")
-        para.field_chars << end_char
-
+        append_field_char(para, "end")
         para
+      end
+
+      def append_field_char(para, type)
+        para.field_chars << Wordprocessingml::FieldChar.new(fldCharType: type)
+      end
+
+      def placeholder_run
+        run = Wordprocessingml::Run.new
+        run.text = "[Table of Contents]"
+        run
       end
 
       # Build a paragraph for a single TOC entry.
@@ -263,13 +248,21 @@ module Uniword
         return nil unless body
 
         sdts = body.structured_document_tags
-        return nil unless sdts && !sdts.empty?
+        return nil unless sdts
 
-        sdts.find do |sdt|
-          sdt.content&.paragraphs&.any? do |para|
-            para.instr_text&.any? { |instr| instr.text.to_s.include?("TOC") }
-          end
-        end
+        sdts.find { |sdt| toc_sdt?(sdt) }
+      end
+
+      def toc_sdt?(sdt)
+        return false unless sdt.content&.paragraphs
+
+        sdt.content.paragraphs.any? { |para| toc_paragraph?(para) }
+      end
+
+      def toc_paragraph?(para)
+        return false unless para.instr_text
+
+        para.instr_text.any? { |instr| instr.text.to_s.include?("TOC") }
       end
 
       # Rebuild the content of an existing TOC SDT.
@@ -279,10 +272,12 @@ module Uniword
       # @param max_level [Integer] Maximum heading level
       def rebuild_sdt_content(sdt, entries, max_level:)
         sdt.content = Wordprocessingml::StructuredDocumentTag::Content.new
-
         sdt.content.paragraphs << build_title_paragraph
         sdt.content.paragraphs << build_toc_field_paragraph(max_level: max_level)
+        append_entry_paragraphs(sdt, entries)
+      end
 
+      def append_entry_paragraphs(sdt, entries)
         entries.each do |entry|
           sdt.content.paragraphs << build_entry_paragraph(entry)
         end
