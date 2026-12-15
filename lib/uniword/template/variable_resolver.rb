@@ -29,6 +29,32 @@ module Uniword
     #   resolver = VariableResolver.new(Chapter.new("5.1"))
     #   resolver.resolve("number") # => "5.1"
     class VariableResolver
+      COMPARISON_OPERATORS = {
+        ">" => :>,
+        "<" => :<,
+        ">=" => :>=,
+        "<=" => :<=,
+      }.freeze
+
+      NUMERIC_OPERATIONS = {
+        :== => ->(left, right) { left == right },
+        :!= => ->(left, right) { left != right },
+        :> => ->(left, right) { left > right },
+        :>= => ->(left, right) { left >= right },
+        :< => ->(left, right) { left < right },
+        :<= => ->(left, right) { left <= right },
+        :+ => ->(left, right) { left + right },
+        :- => ->(left, right) { left - right },
+        :* => ->(left, right) { left * right },
+        :/ => ->(left, right) { left / right },
+      }.freeze
+
+      LITERAL_VALUES = {
+        "true" => true,
+        "false" => false,
+        "nil" => nil,
+      }.freeze
+
       # Initialize resolver with data context
       #
       # @param data [Hash, Object] Data source for variable resolution
@@ -74,30 +100,20 @@ module Uniword
       # @return [Boolean] Evaluation result
       def evaluate(condition)
         return false if condition.nil? || condition.empty?
+        return !!resolve(condition) if condition.match?(/^\w+(\.\w+)*$/)
 
-        # Simple variable existence/truthiness check
-        if condition.match?(/^\w+(\.\w+)*$/)
-          value = resolve(condition)
-          return !!value
-        end
-
-        # Comparison operators - order matters, check >= and <= before > and <
         match = condition.match(/(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)/)
-        if match
-          left_expr = match[1].strip
-          operator = match[2]
-          right_expr = match[3].strip
+        return false unless match
 
-          left = resolve(left_expr)
-          right = parse_literal(right_expr)
-
-          evaluate_comparison(left, operator, right)
-        else
-          false
-        end
+        evaluate_match(match)
       end
 
       private
+
+      def evaluate_match(match)
+        evaluate_comparison(resolve(match[1].strip), match[2],
+                            parse_literal(match[3].strip))
+      end
 
       # Navigate to a property on an object
       #
@@ -155,24 +171,13 @@ module Uniword
       # @param value [String] Literal value string
       # @return [Object] Parsed value (number, string, etc.)
       def parse_literal(value)
-        # Remove quotes if present
         match = value.match(/^["'](.*)["']$/)
-        if match
-          match[1]
-        elsif value.match?(/^\d+$/)
-          value.to_i
-        elsif value.match?(/^\d+\.\d+$/)
-          value.to_f
-        elsif value == "true"
-          true
-        elsif value == "false"
-          false
-        elsif value == "nil"
-          nil
-        else
-          # Try to resolve as variable
-          resolve(value) || value
-        end
+        return match[1] if match
+        return LITERAL_VALUES[value] if LITERAL_VALUES.key?(value)
+        return value.to_i if value.match?(/^\d+$/)
+        return value.to_f if value.match?(/^\d+\.\d+$/)
+
+        resolve(value) || value
       end
 
       # Evaluate comparison between two values
@@ -182,22 +187,13 @@ module Uniword
       # @param right [Object] Right operand
       # @return [Boolean] Comparison result
       def evaluate_comparison(left, operator, right)
-        case operator
-        when "=="
-          left == right
-        when "!="
-          left != right
-        when ">"
-          compare_numerically(left, right, :>)
-        when "<"
-          compare_numerically(left, right, :<)
-        when ">="
-          compare_numerically(left, right, :>=)
-        when "<="
-          compare_numerically(left, right, :<=)
-        else
-          false
-        end
+        return left == right if operator == "=="
+        return left != right if operator == "!="
+
+        symbol = COMPARISON_OPERATORS[operator]
+        return false unless symbol
+
+        compare_numerically(left, right, symbol)
       end
 
       # Compare values numerically
@@ -209,23 +205,12 @@ module Uniword
       def compare_numerically(left, right, operator)
         left_num = to_number(left)
         right_num = to_number(right)
-
         return false if left_num.nil? || right_num.nil?
 
-        case operator
-        when :== then left_num == right_num
-        when :!= then left_num != right_num
-        when :>  then left_num > right_num
-        when :>= then left_num >= right_num
-        when :<  then left_num < right_num
-        when :<= then left_num <= right_num
-        when :+  then left_num + right_num
-        when :-  then left_num - right_num
-        when :*  then left_num * right_num
-        when :/  then left_num / right_num
-        else
-          raise ArgumentError, "Unsupported operator: #{operator.inspect}"
-        end
+        operation = NUMERIC_OPERATIONS[operator]
+        raise ArgumentError, "Unsupported operator: #{operator.inspect}" unless operation
+
+        operation.call(left_num, right_num)
       end
 
       # Convert value to number
