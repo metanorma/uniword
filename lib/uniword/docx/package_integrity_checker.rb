@@ -101,31 +101,44 @@ module Uniword
 
       def check_content_type_coverage
         ct_name = "[Content_Types].xml"
-        unless @content.key?(ct_name)
-          add_issue("OPC-005", ct_name,
-                    "#{ct_name} is missing; no entry has a declared " \
-                    "content type")
-          return
-        end
+        return missing_content_types_issue(ct_name) unless @content.key?(ct_name)
 
         ct_doc = parsed_part(ct_name)
         return unless ct_doc # malformed already reported as OPC-008
 
-        defaults = ct_doc.xpath("//xmlns:Default", "xmlns" => CT_NS)
-          .filter_map { |node| node["Extension"] }.to_set
-        overrides = ct_doc.xpath("//xmlns:Override", "xmlns" => CT_NS)
-          .filter_map { |node| node["PartName"] }.to_set
+        defaults, overrides = content_type_declarations(ct_doc)
+        check_content_type_entries(defaults, overrides)
+      end
 
+      def missing_content_types_issue(ct_name)
+        add_issue("OPC-005", ct_name,
+                  "#{ct_name} is missing; no entry has a declared content type")
+      end
+
+      def content_type_declarations(ct_doc)
+        [xpath_values(ct_doc, "//xmlns:Default", "Extension"),
+         xpath_values(ct_doc, "//xmlns:Override", "PartName")]
+      end
+
+      def xpath_values(doc, path, attribute)
+        doc.xpath(path, "xmlns" => CT_NS)
+          .filter_map { |node| node[attribute] }.to_set
+      end
+
+      def check_content_type_entries(defaults, overrides)
         @content.each_key do |name|
           next if name.end_with?(".rels") # implicit content type per OPC
+          next if content_type_declared?(name, defaults, overrides)
 
-          ext = File.extname(name)[1..]
-          next if ext && defaults.include?(ext)
-          next if overrides.include?("/#{name}")
-
-          add_issue("OPC-005", name,
-                    "No content type declared for #{name}")
+          add_issue("OPC-005", name, "No content type declared for #{name}")
         end
+      end
+
+      def content_type_declared?(name, defaults, overrides)
+        ext = File.extname(name)[1..]
+        return true if ext && defaults.include?(ext)
+
+        overrides.include?("/#{name}")
       end
 
       # -- OPC-006: relationship target existence --------------------------
@@ -135,46 +148,60 @@ module Uniword
           doc = parsed_part(rels_name)
           next unless doc
 
-          base_dir = rels_base_dir(rels_name)
-          relationship_nodes(doc).each do |node|
-            target = node["Target"]
-            next if node["TargetMode"] == "External"
-            next unless target
-            next if target.start_with?("#")
-
-            resolved = resolve_target(base_dir, target)
-            next if @content.key?(resolved)
-
-            add_issue("OPC-006", rels_name,
-                      "Relationship target not found: #{resolved} " \
-                      "(referenced from #{rels_name})")
-          end
+          check_rels_targets(rels_name, doc)
         end
+      end
+
+      def check_rels_targets(rels_name, doc)
+        base_dir = rels_base_dir(rels_name)
+        relationship_nodes(doc).each do |node|
+          next unless internal_target?(node)
+
+          target = node["Target"]
+          resolved = resolve_target(base_dir, target)
+          next if @content.key?(resolved)
+
+          add_issue("OPC-006", rels_name, "Relationship target not found: #{resolved} (referenced from #{rels_name})")
+        end
+      end
+
+      def internal_target?(node)
+        return false if node["TargetMode"] == "External"
+
+        target = node["Target"]
+        target && !target.start_with?("#")
       end
 
       # -- OPC-009: r:id / r:embed / r:link resolution ---------------------
 
       def check_relationship_references
-        @content.keys.each do |name|
+        @content.each_key do |name|
           next unless name.end_with?(".xml")
 
           doc = parsed_part(name)
           next unless doc
 
-          refs = relationship_references(doc)
-          next if refs.empty?
-
-          rels_name = rels_path_for(name)
-          valid_ids = relationship_ids(rels_name)
-
-          refs.each do |attr_name, rid|
-            next if valid_ids.include?(rid)
-
-            add_issue("OPC-009", name,
-                      "Relationship reference r:#{attr_name}=\"#{rid}\" in " \
-                      "#{name} has no matching Relationship in #{rels_name}")
-          end
+          check_part_relationship_references(name, doc)
         end
+      end
+
+      def check_part_relationship_references(name, doc)
+        refs = relationship_references(doc)
+        return if refs.empty?
+
+        rels_name = rels_path_for(name)
+        valid_ids = relationship_ids(rels_name)
+        refs.each do |attr_name, rid|
+          report_unresolved_reference(name, rels_name, valid_ids, attr_name, rid)
+        end
+      end
+
+      def report_unresolved_reference(name, rels_name, valid_ids, attr_name, rid)
+        return if valid_ids.include?(rid)
+
+        add_issue("OPC-009", name,
+                  "Relationship reference r:#{attr_name}=\"#{rid}\" in " \
+                  "#{name} has no matching Relationship in #{rels_name}")
       end
 
       # Collect (attribute local name, value) pairs for r:id/r:embed/r:link.
@@ -186,15 +213,23 @@ module Uniword
         doc.traverse do |node|
           next unless node.element?
 
-          node.attributes.each do |attr|
-            next unless attr.namespace&.uri == OFFICE_RELS_NS
-            next unless R_REF_ATTRIBUTES.include?(attr.name)
-
-            value = attr.value
-            refs << [attr.name, value] unless value.empty?
-          end
+          append_relationship_references(refs, node)
         end
         refs
+      end
+
+      def append_relationship_references(refs, node)
+        node.attributes.each do |attr|
+          next unless relationship_reference_attribute?(attr)
+
+          value = attr.value
+          refs << [attr.name, value] unless value.empty?
+        end
+      end
+
+      def relationship_reference_attribute?(attr)
+        attr.namespace&.uri == OFFICE_RELS_NS &&
+          R_REF_ATTRIBUTES.include?(attr.name)
       end
 
       # Relationship IDs declared in one .rels entry.
@@ -218,19 +253,24 @@ module Uniword
           doc = parsed_part(rels_name)
           next unless doc
 
-          seen = {}
-          relationship_nodes(doc).each do |node|
-            id = node["Id"]
-            next unless id
-
-            if seen[id]
-              add_issue("OPC-010", rels_name,
-                        "Duplicate relationship ID #{id} in #{rels_name}")
-            else
-              seen[id] = true
-            end
-          end
+          check_rels_rids(rels_name, doc)
         end
+      end
+
+      def check_rels_rids(rels_name, doc)
+        seen = {}
+        relationship_nodes(doc).each do |node|
+          id = node["Id"]
+          next unless id
+
+          report_rid_issue(rels_name, id) if seen[id]
+          seen[id] = true
+        end
+      end
+
+      def report_rid_issue(rels_name, id)
+        add_issue("OPC-010", rels_name,
+                  "Duplicate relationship ID #{id} in #{rels_name}")
       end
 
       # -- Helpers ----------------------------------------------------------
@@ -257,7 +297,7 @@ module Uniword
       def rels_base_dir(rels_name)
         return "" if rels_name.start_with?("_rels/")
 
-        rels_name.sub(%r{/_rels/.*$}, "")
+        rels_name.partition("/_rels/").first
       end
 
       # The .rels entry path belonging to a part.
