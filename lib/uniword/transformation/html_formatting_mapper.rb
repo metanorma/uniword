@@ -14,6 +14,21 @@ module Uniword
     # - HTML inline element → OOXML formatting (bold, italic, underline, etc.)
     # - HTML entity decoding
     class HtmlFormattingMapper
+      INLINE_TAG_PROPERTIES = {
+        "strong" => :bold,
+        "b" => :bold,
+        "em" => :italic,
+        "i" => :italic,
+        "u" => :underline,
+        "s" => :strike,
+        "strike" => :strike,
+      }.freeze
+
+      VERTICAL_ALIGNMENTS = {
+        "sup" => "superscript",
+        "sub" => "subscript",
+      }.freeze
+
       # Map MHT CSS class to OOXML style name.
       #
       # @param css_class [String] CSS class string (may contain multiple classes)
@@ -34,34 +49,37 @@ module Uniword
       # @return [Uniword::Wordprocessingml::RunProperties]
       def self.collect_formatting(element)
         props = Uniword::Wordprocessingml::RunProperties.new
-
-        case element.name.downcase
-        when "strong", "b"
-          props.bold = Uniword::Properties::Bold.new
-        when "em", "i"
-          props.italic = Uniword::Properties::Italic.new
-        when "u"
-          props.underline = Uniword::Properties::Underline.new
-        when "s", "strike"
-          props.strike = Uniword::Properties::Strike.new
-        when "sup"
-          props.vertical_align =
-            Uniword::Properties::VerticalAlign.new(value: "superscript")
-        when "sub"
-          props.vertical_align =
-            Uniword::Properties::VerticalAlign.new(value: "subscript")
-        when "span"
-          apply_span_styles(element, props)
-        end
+        apply_element_formatting(element, props)
 
         element.children.each do |child|
           next unless child.element?
 
-          child_props = collect_formatting(child)
-          merge_properties(props, child_props)
+          merge_properties(props, collect_formatting(child))
         end
 
         props
+      end
+
+      def self.apply_element_formatting(element, props)
+        name = element.name.downcase
+        tag = INLINE_TAG_PROPERTIES[name]
+        return apply_inline_tag(props, tag) if tag
+
+        if VERTICAL_ALIGNMENTS.key?(name)
+          align = VERTICAL_ALIGNMENTS[name]
+          props.vertical_align = Uniword::Properties::VerticalAlign.new(value: align)
+        elsif name == "span"
+          apply_span_styles(element, props)
+        end
+      end
+
+      def self.apply_inline_tag(props, tag)
+        case tag
+        when :bold then props.bold = Uniword::Properties::Bold.new
+        when :italic then props.italic = Uniword::Properties::Italic.new
+        when :underline then props.underline = Uniword::Properties::Underline.new
+        when :strike then props.strike = Uniword::Properties::Strike.new
+        end
       end
 
       # Merge formatting from child into parent.
@@ -69,11 +87,19 @@ module Uniword
       # @param parent [Uniword::Wordprocessingml::RunProperties]
       # @param child [Uniword::Wordprocessingml::RunProperties]
       def self.merge_properties(parent, child)
+        merge_toggle_properties(parent, child)
+        parent.vertical_align = child.vertical_align if child.vertical_align
+        merge_value_properties(parent, child)
+      end
+
+      def self.merge_toggle_properties(parent, child)
         parent.bold = child.bold if child.bold
         parent.italic = child.italic if child.italic
         parent.underline = child.underline if child.underline
         parent.strike = child.strike if child.strike
-        parent.vertical_align = child.vertical_align if child.vertical_align
+      end
+
+      def self.merge_value_properties(parent, child)
         parent.color = child.color if child.color
         parent.size = child.size if child.size
         parent.font = child.font if child.font
@@ -84,8 +110,16 @@ module Uniword
       # @param props [Uniword::Wordprocessingml::RunProperties]
       # @return [Boolean]
       def self.has_formatting?(props)
+        toggle_formatting?(props) || value_formatting?(props)
+      end
+
+      def self.toggle_formatting?(props)
         props.bold || props.italic || props.underline || props.strike ||
-          props.color || props.size || props.font || props.vertical_align
+          props.vertical_align
+      end
+
+      def self.value_formatting?(props)
+        props.color || props.size || props.font
       end
 
       # Decode standard HTML entities in text.
@@ -122,19 +156,27 @@ module Uniword
       # @param props [Uniword::Wordprocessingml::RunProperties]
       def self.apply_span_styles(element, props)
         style = element.attribute("style")&.value || ""
+        apply_color_style(style, props)
+        apply_size_style(style, props)
+        apply_font_style(style, props)
+      end
 
-        if style =~ /color:\s*#?([0-9a-fA-F]{6})/i
-          props.color =
-            Uniword::Properties::ColorValue.new(value: Regexp.last_match(1))
-        end
+      def self.apply_color_style(style, props)
+        return unless style =~ /color:\s*#?([0-9a-fA-F]{6})/i
 
-        if style =~ /font-size:\s*([0-9.]+)(pt|px|em)/i
-          size = Regexp.last_match(1).to_f
-          unit = Regexp.last_match(2)
-          half_pts = size_in_half_points(size, unit)
-          props.size = Uniword::Properties::FontSize.new(value: half_pts.to_s)
-        end
+        props.color = Uniword::Properties::ColorValue.new(value: Regexp.last_match(1))
+      end
 
+      def self.apply_size_style(style, props)
+        return unless style =~ /font-size:\s*([0-9.]+)(pt|px|em)/i
+
+        size = Regexp.last_match(1).to_f
+        unit = Regexp.last_match(2)
+        half_pts = size_in_half_points(size, unit)
+        props.size = Uniword::Properties::FontSize.new(value: half_pts.to_s)
+      end
+
+      def self.apply_font_style(style, props)
         return unless style =~ /font-family:\s*['"]([^'"]+)['"]/i
 
         font = Regexp.last_match(1).split(",").first.strip
