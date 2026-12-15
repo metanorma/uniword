@@ -45,32 +45,37 @@ module Uniword
         # @param new_keys [Array<String>]
         # @return [Array<Array(Integer, Integer)>]
         def align(old_keys, new_keys)
-          lcs_pairs = lcs_match_pairs(old_keys, new_keys)
           pairs = []
-          i = 0
-          j = 0
-          lcs_pairs.each do |mi, mj|
-            while i < mi
-              pairs << [i, nil]
-              i += 1
-            end
-            while j < mj
-              pairs << [nil, j]
-              j += 1
-            end
-            pairs << [mi, mj]
-            i = mi + 1
-            j = mj + 1
+          cursor = [0, 0]
+          lcs_match_pairs(old_keys, new_keys).each do |mi, mj|
+            cursor = append_aligned_match(pairs, cursor, [mi, mj])
           end
-          while i < old_keys.length
-            pairs << [i, nil]
-            i += 1
-          end
-          while j < new_keys.length
-            pairs << [nil, j]
-            j += 1
-          end
+          append_gaps(pairs, cursor, [old_keys.length, new_keys.length])
           pairs
+        end
+
+        def append_aligned_match(pairs, cursor, match)
+          mi, mj = match
+          i, j = cursor
+          append_old_gap(pairs, i, mi)
+          append_new_gap(pairs, j, mj)
+          pairs << [mi, mj]
+          [mi + 1, mj + 1]
+        end
+
+        def append_gaps(pairs, cursor, limits)
+          i, j = cursor
+          li, lj = limits
+          append_old_gap(pairs, i, li)
+          append_new_gap(pairs, j, lj)
+        end
+
+        def append_old_gap(pairs, from, to)
+          (from...to).each { |k| pairs << [k, nil] }
+        end
+
+        def append_new_gap(pairs, from, to)
+          (from...to).each { |k| pairs << [nil, k] }
         end
 
         # DP LCS: returns the list of matching (i, j) pairs in order.
@@ -78,52 +83,71 @@ module Uniword
         # @param a [Array<String>]
         # @param b [Array<String>]
         # @return [Array<Array(Integer, Integer)>]
-        def lcs_match_pairs(a, b)
-          n = a.length
-          m = b.length
-          dp = Array.new(n + 1) { Array.new(m + 1, 0) }
-          (1..n).each do |i|
-            (1..m).each do |j|
-              dp[i][j] = if a[i - 1] == b[j - 1]
-                           dp[i - 1][j - 1] + 1
-                         else
-                           [dp[i - 1][j], dp[i][j - 1]].max
-                         end
+        def lcs_match_pairs(left, right)
+          table = build_lcs_table(left, right)
+          backtrack(table, left, right, left.length, right.length)
+        end
+
+        def build_lcs_table(left, right)
+          n = left.length
+          m = right.length
+          table = Array.new(n + 1) { Array.new(m + 1, 0) }
+          (1..n).each do |row|
+            (1..m).each do |col|
+              table[row][col] = lcs_cell(table, left, right, row, col)
             end
           end
-          backtrack(dp, a, b, n, m)
+          table
+        end
+
+        def lcs_cell(table, left, right, row, col)
+          if lcs_keys_match?(left, right, row, col)
+            table[row - 1][col - 1] + 1
+          else
+            [table[row - 1][col], table[row][col - 1]].max
+          end
+        end
+
+        def lcs_keys_match?(left, right, row, col)
+          left[row - 1] == right[col - 1]
         end
 
         # Backtrack through the DP table to recover matching pairs.
-        def backtrack(dp, a, b, i, j)
-          return [] if i.zero? || j.zero?
+        def backtrack(table, left, right, row, col)
+          matches = []
+          while row.positive? && col.positive?
+            row, col, match = backtrack_step(table, left, right, row, col)
+            matches.unshift(match) if match
+          end
+          matches
+        end
 
-          if a[i - 1] == b[j - 1]
-            backtrack(dp, a, b, i - 1, j - 1) << [i - 1, j - 1]
-          elsif dp[i - 1][j] >= dp[i][j - 1]
-            backtrack(dp, a, b, i - 1, j)
+        def backtrack_step(table, left, right, row, col)
+          if lcs_keys_match?(left, right, row, col)
+            [row - 1, col - 1, [row - 1, col - 1]]
+          elsif table[row - 1][col] >= table[row][col - 1]
+            [row - 1, col, nil]
           else
-            backtrack(dp, a, b, i, j - 1)
+            [row, col - 1, nil]
           end
         end
 
         def emit_changes(alignment, old_paras, new_paras)
-          collapsed = collapse_remove_add_pairs(alignment)
-          collapsed.each do |old_idx, new_idx|
-            case [old_idx.nil?, new_idx.nil?]
-            when [true, false]
-              yield Change.new(kind: :added, new_index: new_idx,
-                               description: "Paragraph #{new_idx + 1} added")
-            when [false, true]
-              yield Change.new(kind: :removed, old_index: old_idx,
-                               description: "Paragraph #{old_idx + 1} removed")
-            when [false, false]
-              next if identical?(old_paras[old_idx], new_paras[new_idx])
+          collapse_remove_add_pairs(alignment).each do |old_idx, new_idx|
+            change = change_for(old_idx, new_idx, old_paras, new_paras)
+            yield change if change
+          end
+        end
 
-              yield classify_modified(old_paras[old_idx],
-                                      new_paras[new_idx],
-                                      old_idx, new_idx)
-            end
+        def change_for(old_idx, new_idx, old_paras, new_paras)
+          if old_idx.nil?
+            Change.new(kind: :added, new_index: new_idx,
+                       description: "Paragraph #{new_idx + 1} added")
+          elsif new_idx.nil?
+            Change.new(kind: :removed, old_index: old_idx,
+                       description: "Paragraph #{old_idx + 1} removed")
+          elsif !identical?(old_paras[old_idx], new_paras[new_idx])
+            classify_modified(old_paras[old_idx], new_paras[new_idx], old_idx, new_idx)
           end
         end
 
@@ -135,19 +159,27 @@ module Uniword
         # @return [Array<Array(Integer, Integer)>]
         def collapse_remove_add_pairs(alignment)
           result = []
-          i = 0
-          while i < alignment.length
-            curr = alignment[i]
-            nxt = alignment[i + 1]
-            if curr[0] && curr[1].nil? && nxt && nxt[0].nil? && nxt[1]
-              result << [curr[0], nxt[1]]
-              i += 2
-            else
-              result << curr
-              i += 1
-            end
+          index = 0
+          while index < alignment.length
+            pair, step = collapsed_pair(alignment, index)
+            result << pair
+            index += step
           end
           result
+        end
+
+        def collapsed_pair(alignment, index)
+          curr = alignment[index]
+          nxt = alignment[index + 1]
+          if remove_add_pair?(curr, nxt)
+            [[curr[0], nxt[1]], 2]
+          else
+            [curr, 1]
+          end
+        end
+
+        def remove_add_pair?(curr, nxt)
+          curr[0] && curr[1].nil? && nxt && nxt[0].nil? && nxt[1]
         end
 
         # Two paragraphs are identical when their full XML is byte-
