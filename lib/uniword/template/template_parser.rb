@@ -26,6 +26,56 @@ module Uniword
     #   markers = parser.parse
     #   # Returns array of TemplateMarker objects
     class TemplateParser
+      MARKER_PATTERNS = [
+        [/^\{\{@each\s+(\w+(\.\w+)*)\}\}$/, :loop_start],
+        [/^\{\{@end\}\}$/, :loop_end],
+        [/^\{\{@if\s+(.+)\}\}$/, :conditional_start],
+        [/^\{\{@unless\s+(.+)\}\}$/, :negated_conditional_start],
+        [/^\{\{([^@].+?)\}\}$/, :variable],
+      ].freeze
+
+      MARKER_BUILDERS = {
+        loop_start: lambda do |match, element, position|
+          TemplateMarker.new(
+            type: :loop_start,
+            collection: match[1],
+            element: element,
+            position: position,
+          )
+        end,
+        loop_end: lambda do |_match, element, position|
+          TemplateMarker.new(
+            type: :loop_end,
+            element: element,
+            position: position,
+          )
+        end,
+        conditional_start: lambda do |match, element, position|
+          TemplateMarker.new(
+            type: :conditional_start,
+            condition: match[1],
+            element: element,
+            position: position,
+          )
+        end,
+        negated_conditional_start: lambda do |match, element, position|
+          TemplateMarker.new(
+            type: :conditional_start,
+            condition: "!(#{match[1]})",
+            element: element,
+            position: position,
+          )
+        end,
+        variable: lambda do |match, element, position|
+          TemplateMarker.new(
+            type: :variable,
+            expression: match[1].strip,
+            element: element,
+            position: position,
+          )
+        end,
+      }.freeze
+
       # Initialize parser with document
       #
       # @param document [Document] Document to parse
@@ -61,25 +111,20 @@ module Uniword
       # @return [void]
       def parse_paragraphs(paragraphs)
         paragraphs.each_with_index do |para, index|
-          # Check paragraph's own comments
-          if para.is_a?(Uniword::CommentsPart) && para.comments
-            para.comments.each do |comment|
-              marker = parse_comment_text(comment.text, para, index)
-              @markers << marker if marker
-            end
-          end
+          collect_element_comments(para, index)
 
-          # Check run comments
           next unless para.is_a?(Uniword::Wordprocessingml::Paragraph)
 
-          para.runs.each do |run|
-            next unless run.is_a?(Uniword::CommentsPart) && run.comments
+          para.runs.each { |run| collect_element_comments(run, index) }
+        end
+      end
 
-            run.comments.each do |comment|
-              marker = parse_comment_text(comment.text, run, index)
-              @markers << marker if marker
-            end
-          end
+      def collect_element_comments(element, index)
+        return unless element.is_a?(Uniword::CommentsPart) && element.comments
+
+        element.comments.each do |comment|
+          marker = parse_comment_text(comment.text, element, index)
+          @markers << marker if marker
         end
       end
 
@@ -89,33 +134,23 @@ module Uniword
       # @return [void]
       def parse_tables(tables)
         tables.each_with_index do |table, table_index|
-          # Calculate base position for table
-          base_position = @document.paragraphs.size + (table_index * 100)
-
-          # Parse table rows
           next unless table.is_a?(Uniword::Wordprocessingml::Table)
 
+          base_position = @document.paragraphs.size + (table_index * 100)
           table.rows.each_with_index do |row, row_index|
-            row_position = base_position + (row_index * 10)
-
-            # Check row comments
-            if row.is_a?(Uniword::CommentsPart) && row.comments
-              row.comments.each do |comment|
-                marker = parse_comment_text(comment.text, row, row_position)
-                @markers << marker if marker
-              end
-            end
-
-            # Parse cells
-            next unless row.is_a?(Uniword::Wordprocessingml::TableRow)
-
-            row.cells.each_with_index do |cell, _cell_index|
-              # Parse cell paragraphs
-              if cell.is_a?(Uniword::Wordprocessingml::TableCell)
-                parse_paragraphs(cell.paragraphs)
-              end
-            end
+            parse_table_row(row, base_position + (row_index * 10))
           end
+        end
+      end
+
+      def parse_table_row(row, row_position)
+        collect_element_comments(row, row_position)
+        return unless row.is_a?(Uniword::Wordprocessingml::TableRow)
+
+        row.cells.each do |cell|
+          next unless cell.is_a?(Uniword::Wordprocessingml::TableCell)
+
+          parse_paragraphs(cell.paragraphs)
         end
       end
 
@@ -128,60 +163,12 @@ module Uniword
       def parse_comment_text(text, element, position)
         return nil unless text
 
-        # Remove whitespace
         clean_text = text.strip
-
-        # Parse different marker types
-        case clean_text
-        when /^\{\{@each\s+(\w+(\.\w+)*)\}\}$/
-          # Loop start: {{@each collection}}
-          TemplateMarker.new(
-            type: :loop_start,
-            collection: ::Regexp.last_match(1),
-            element: element,
-            position: position,
-          )
-
-        when /^\{\{@end\}\}$/
-          # Loop/conditional end: {{@end}}
-          TemplateMarker.new(
-            type: :loop_end,
-            element: element,
-            position: position,
-          )
-
-        when /^\{\{@if\s+(.+)\}\}$/
-          # Conditional: {{@if condition}}
-          TemplateMarker.new(
-            type: :conditional_start,
-            condition: ::Regexp.last_match(1),
-            element: element,
-            position: position,
-          )
-
-        when /^\{\{@unless\s+(.+)\}\}$/
-          # Negative conditional: {{@unless condition}}
-          # Convert to @if with negation
-          TemplateMarker.new(
-            type: :conditional_start,
-            condition: "!(#{::Regexp.last_match(1)})",
-            element: element,
-            position: position,
-          )
-
-        when /^\{\{([^@].+?)\}\}$/
-          # Variable: {{variable}} or {{object.property}}
-          TemplateMarker.new(
-            type: :variable,
-            expression: ::Regexp.last_match(1).strip,
-            element: element,
-            position: position,
-          )
-
-        else
-          # Not a valid template marker
-          nil
+        MARKER_PATTERNS.each do |pattern, kind|
+          match = clean_text.match(pattern)
+          return MARKER_BUILDERS[kind].call(match, element, position) if match
         end
+        nil
       end
     end
   end
