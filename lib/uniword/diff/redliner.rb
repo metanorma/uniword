@@ -35,6 +35,8 @@ module Uniword
       # rewritten paragraphs.
       REBUILT_CHILDREN = %w[pPr r ins del].freeze
 
+      SEGMENT_NAMES = { keep: "r", del: "del", ins: "ins" }.freeze
+
       # @param old_doc [Wordprocessingml::DocumentRoot] base revision,
       #   rewritten in place into the redline
       # @param new_doc [Wordprocessingml::DocumentRoot] revised version
@@ -84,25 +86,37 @@ module Uniword
 
       def apply((action, old_i, new_i))
         case action
-        when :kept
-          @stats[:kept] += 1
-          @old_cursor += 1
-        when :modified
-          if old_paras[old_i].text == new_paras[new_i].text
-            @stats[:kept] += 1
-          else
-            rewrite_modified(old_paras[old_i], new_paras[new_i])
-            @stats[:modified] += 1
-          end
-          @old_cursor += 1
-        when :removed
-          mark_deleted(old_paras[old_i])
-          @stats[:removed] += 1
-          @old_cursor += 1
-        when :added
-          insert_added(new_paras[new_i])
-          @stats[:added] += 1
+        when :kept then apply_kept
+        when :modified then apply_modified(old_i, new_i)
+        when :removed then apply_removed(old_i)
+        when :added then apply_added(new_i)
         end
+      end
+
+      def apply_kept
+        @stats[:kept] += 1
+        @old_cursor += 1
+      end
+
+      def apply_modified(old_i, new_i)
+        if old_paras[old_i].text == new_paras[new_i].text
+          @stats[:kept] += 1
+        else
+          rewrite_modified(old_paras[old_i], new_paras[new_i])
+          @stats[:modified] += 1
+        end
+        @old_cursor += 1
+      end
+
+      def apply_removed(old_i)
+        mark_deleted(old_paras[old_i])
+        @stats[:removed] += 1
+        @old_cursor += 1
+      end
+
+      def apply_added(new_i)
+        insert_added(new_paras[new_i])
+        @stats[:added] += 1
       end
 
       # Word-level delta of two paragraphs as ordered segments.
@@ -115,29 +129,33 @@ module Uniword
       def diff_segments(old_para, new_para)
         old_tokens = tokenize(old_para)
         new_tokens = tokenize(new_para)
+        segments, current = collect_segments(old_tokens, new_tokens)
+        merge(segments, current, nil, nil, nil)
+        segments.reject { |segment| segment[:text].empty? }
+      end
 
+      def collect_segments(old_tokens, new_tokens)
         segments = []
         current = nil
         Lcs.alignment(old_tokens.map(&:last), new_tokens.map(&:last))
           .each do |action, old_i, new_i|
-          case action
-          when :kept
-            current = merge(segments, current, :keep,
-                            old_tokens[old_i].last,
-                            old_tokens[old_i].first.properties)
-          when :removed, :modified
-            current = merge(segments, current, :del,
-                            old_tokens[old_i].last,
-                            old_tokens[old_i].first.properties)
-          end
-          next unless %i[added modified].include?(action)
-
-          current = merge(segments, current, :ins,
-                          new_tokens[new_i].last,
-                          new_tokens[new_i].first.properties)
+          current = merge_alignment_step(segments, current, action,
+                                         old_i && old_tokens[old_i],
+                                         new_i && new_tokens[new_i])
         end
-        merge(segments, current, nil, nil, nil)
-        segments.reject { |segment| segment[:text].empty? }
+        [segments, current]
+      end
+
+      def merge_alignment_step(segments, current, action, old_token, new_token)
+        if %i[kept removed modified].include?(action)
+          kind = action == :kept ? :keep : :del
+          current = merge(segments, current, kind, old_token.last,
+                          old_token.first.properties)
+        end
+        return current unless %i[added modified].include?(action)
+
+        merge(segments, current, :ins, new_token.last,
+              new_token.first.properties)
       end
 
       # Append a token to the current segment, or start a new one when
@@ -163,43 +181,54 @@ module Uniword
       end
 
       def rewrite_modified(old_para, new_para)
-        kept_runs = []
-        deletions = []
-        insertions = []
-        names = []
-        names << "pPr" if old_para.properties
-
+        state = initial_rewrite_state(old_para)
         diff_segments(old_para, new_para).each do |segment|
-          case segment[:kind]
-          when :keep
-            kept_runs << Wordprocessingml::Run.new(
-              properties: segment[:properties], text: segment[:text],
-            )
-            names << "r"
-          when :del
-            deletions << Wordprocessingml::Deletion.new(
-              id: next_id, author: @author, date: @date,
-              runs: [Wordprocessingml::Run.new(
-                properties: segment[:properties],
-                del_text: deleted_text(segment[:text]),
-              )]
-            )
-            names << "del"
-          when :ins
-            insertions << Wordprocessingml::Insertion.new(
-              id: next_id, author: @author, date: @date,
-              runs: [Wordprocessingml::Run.new(
-                properties: segment[:properties], text: segment[:text],
-              )]
-            )
-            names << "ins"
-          end
+          apply_segment(state, segment)
         end
+        old_para.runs = state[:kept_runs]
+        old_para.deletions = state[:deletions]
+        old_para.insertions = state[:insertions]
+        set_paragraph_order(old_para, state[:names])
+      end
 
-        old_para.runs = kept_runs
-        old_para.deletions = deletions
-        old_para.insertions = insertions
-        set_paragraph_order(old_para, names)
+      def initial_rewrite_state(old_para)
+        { kept_runs: [], deletions: [], insertions: [],
+          names: old_para.properties ? ["pPr"] : [] }
+      end
+
+      def apply_segment(state, segment)
+        kind = segment[:kind]
+        case kind
+        when :keep then state[:kept_runs] << kept_run(segment)
+        when :del then state[:deletions] << deletion(segment)
+        when :ins then state[:insertions] << insertion(segment)
+        end
+        state[:names] << SEGMENT_NAMES[kind]
+      end
+
+      def kept_run(segment)
+        Wordprocessingml::Run.new(
+          properties: segment[:properties], text: segment[:text],
+        )
+      end
+
+      def deletion(segment)
+        Wordprocessingml::Deletion.new(
+          id: next_id, author: @author, date: @date,
+          runs: [Wordprocessingml::Run.new(
+            properties: segment[:properties],
+            del_text: deleted_text(segment[:text]),
+          )]
+        )
+      end
+
+      def insertion(segment)
+        Wordprocessingml::Insertion.new(
+          id: next_id, author: @author, date: @date,
+          runs: [Wordprocessingml::Run.new(
+            properties: segment[:properties], text: segment[:text],
+          )]
+        )
       end
 
       # Wrap every run of a removed paragraph in w:del and mark the
@@ -209,22 +238,28 @@ module Uniword
         deleted_runs = para.runs.map { |run| deleted_run(run) }
         para.runs = []
 
-        names = []
-        names << "pPr" if para.properties
-        unless deleted_runs.empty?
-          para.deletions = [Wordprocessingml::Deletion.new(
-            id: next_id, author: @author, date: @date, runs: deleted_runs,
-          )]
-          names << "del"
-        end
+        names = para.properties ? ["pPr"] : []
+        names += assign_deleted_runs(para, deleted_runs)
+        mark_deleted_paragraph_mark(para)
+        set_paragraph_order(para, names)
+      end
 
+      def assign_deleted_runs(para, deleted_runs)
+        return [] if deleted_runs.empty?
+
+        para.deletions = [Wordprocessingml::Deletion.new(
+          id: next_id, author: @author, date: @date, runs: deleted_runs,
+        )]
+        ["del"]
+      end
+
+      def mark_deleted_paragraph_mark(para)
         props = ensure_mark(para)
         props.run_properties ||= Wordprocessingml::RunProperties.new
         props.run_properties.del =
           Wordprocessingml::DeletedParagraphMark.new(
             id: next_id, author: @author, date: @date,
           )
-        set_paragraph_order(para, names)
       end
 
       def deleted_text(text)
@@ -247,46 +282,51 @@ module Uniword
       # its paragraph mark marked inserted, right before the base
       # paragraph the alignment cursor sits on.
       def insert_added(new_para)
-        para = Wordprocessingml::Paragraph.new
-        para.properties =
-          new_para.properties || Wordprocessingml::ParagraphProperties.new
-        para.properties.run_properties ||= Wordprocessingml::RunProperties.new
-        para.properties.run_properties.ins =
-          Wordprocessingml::InsertedParagraphMark.new(
-            id: next_id, author: @author, date: @date,
-          )
-
-        names = ["pPr"]
-        if new_para.runs.any?
-          para.insertions = [Wordprocessingml::Insertion.new(
-            id: next_id, author: @author, date: @date,
-            runs: new_para.runs.dup
-          )]
-          names << "ins"
-        end
+        para = build_added_paragraph(new_para)
+        names = ["pPr"] + assign_added_runs(para, new_para)
         set_paragraph_order(para, names)
-
         position = @old_cursor + @inserted
         body.paragraphs.insert(position, para)
         insert_order_entry(position)
         @inserted += 1
       end
 
+      def build_added_paragraph(new_para)
+        para = Wordprocessingml::Paragraph.new
+        para.properties = new_para.properties || Wordprocessingml::ParagraphProperties.new
+        para.properties.run_properties ||= Wordprocessingml::RunProperties.new
+        para.properties.run_properties.ins =
+          Wordprocessingml::InsertedParagraphMark.new(
+            id: next_id, author: @author, date: @date,
+          )
+        para
+      end
+
+      def assign_added_runs(para, new_para)
+        return [] unless new_para.runs.any?
+
+        para.insertions = [Wordprocessingml::Insertion.new(
+          id: next_id, author: @author, date: @date,
+          runs: new_para.runs.dup
+        )]
+        ["ins"]
+      end
+
       # Record the paragraph's child sequence in element_order so the
       # interleaved runs / del / ins serialize in emission order and
       # untouched children (hyperlinks, bookmarks, comments) survive.
       def set_paragraph_order(para, names)
-        order = para.element_order
-        carried = if order.nil? || order.empty?
-                    []
-                  else
-                    order.map(&:name).reject do |name|
-                      REBUILT_CHILDREN.include?(name)
-                    end
-                  end
+        carried = carried_children(para)
         para.element_order = (names + carried).map do |name|
           Lutaml::Xml::Element.new("Element", name)
         end
+      end
+
+      def carried_children(para)
+        order = para.element_order
+        return [] if order.nil? || order.empty?
+
+        order.map(&:name).reject { |name| REBUILT_CHILDREN.include?(name) }
       end
 
       # Insert the element_order entry for a body paragraph added at
@@ -296,13 +336,15 @@ module Uniword
         return if order.nil? || order.empty?
 
         order = Ooxml::ElementOrder.mutable_order(body)
-        p_positions = order.each_index.select { |i| order[i].name == "p" }
-        at = if paragraph_index < p_positions.size
-               p_positions[paragraph_index]
-             else
-               order.index { |e| e.name == "sectPr" } || order.size
-             end
+        at = insertion_index(order, paragraph_index)
         order.insert(at, Lutaml::Xml::Element.new("Element", "p"))
+      end
+
+      def insertion_index(order, paragraph_index)
+        p_positions = order.each_index.select { |i| order[i].name == "p" }
+        return p_positions[paragraph_index] if paragraph_index < p_positions.size
+
+        order.index { |e| e.name == "sectPr" } || order.size
       end
 
       def ensure_mark(para)
