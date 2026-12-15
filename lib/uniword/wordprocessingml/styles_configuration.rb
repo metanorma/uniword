@@ -55,6 +55,16 @@ module Uniword
         map_element "style", to: :styles
       end
 
+      # Attribute converters from Ruby-style names to camelCase model
+      # attributes, wrapping plain values in the proper type objects.
+      STYLE_ATTRIBUTE_CONVERTERS = {
+        based_on: [:basedOn, BasedOn],
+        next_style: [:nextStyle, Next],
+        link: [:link, Link],
+        ui_priority: [:uiPriority, UiPriority],
+        quick_format: [:qFormat, Properties::QuickFormat],
+      }.freeze
+
       # Initialize with optional default styles
       #
       # @param attributes [Hash] Configuration attributes
@@ -70,27 +80,8 @@ module Uniword
       # @return [Style] The added style
       # @raise [ArgumentError] if style with same ID already exists
       def add_style(style, allow_overwrite: false)
-        unless style.is_a?(Style)
-          raise ArgumentError,
-                "Style must be a Style instance"
-        end
-
-        # Skip if ID is empty
-        if style.id.to_s.strip.empty?
-          raise ArgumentError,
-                "Style must have a non-empty ID"
-        end
-
-        existing = style_by_id(style.id)
-        if existing
-          unless allow_overwrite
-            raise ArgumentError,
-                  "Style with ID '#{style.id}' already exists"
-          end
-
-          # Remove existing and add new
-          remove_style(style.id)
-        end
+        validate_style!(style)
+        replace_existing_style(style, allow_overwrite) if style_by_id(style.id)
         styles << style
 
         style
@@ -194,19 +185,9 @@ module Uniword
       #
       # @return [void]
       def add_default_styles
-        # Add Normal paragraph style (required)
         add_style(ParagraphStyle.normal) unless style_by_id("Normal")
-
-        # Add default character style
         add_style(CharacterStyle.default_char) unless style_by_id("DefaultParagraphFont")
-
-        # Add heading styles (1-9)
-        (1..9).each do |level|
-          id = "Heading#{level}"
-          add_style(ParagraphStyle.heading(level)) unless style_by_id(id)
-        end
-
-        # Add common character styles
+        add_heading_styles
         add_style(CharacterStyle.emphasis) unless style_by_id("Emphasis")
         add_style(CharacterStyle.strong) unless style_by_id("Strong")
       end
@@ -218,42 +199,9 @@ module Uniword
       # @param attributes [Hash] Style attributes
       # @return [Style] The created style
       def create_paragraph_style(id, name, **attributes)
-        # Convert underscore naming to camelCase for lutaml-model attributes
-        # and wrap string values in proper type objects
-        if attributes.key?(:based_on)
-          val = attributes.delete(:based_on)
-          attributes[:basedOn] = BasedOn.new(val: val) if val
-        end
-        if attributes.key?(:next_style)
-          val = attributes.delete(:next_style)
-          attributes[:nextStyle] = Next.new(val: val) if val
-        end
-        if attributes.key?(:link)
-          val = attributes.delete(:link)
-          attributes[:link] = Link.new(val: val) if val
-        end
-        if attributes.key?(:ui_priority)
-          val = attributes.delete(:ui_priority)
-          attributes[:uiPriority] = UiPriority.new(val: val) if val
-        end
-        if attributes.key?(:quick_format)
-          val = attributes.delete(:quick_format)
-          attributes[:qFormat] = Properties::QuickFormat.new(val: val) if val
-        end
-        if attributes.key?(:run_properties)
-          val = attributes.delete(:run_properties)
-          attributes[:rPr] = val if val
-        end
-
-        style = Style.new(
-          styleId: id,
-          name: StyleName.new(val: name),
-          customStyle: true,
-          type: "paragraph",
-          **attributes,
-        )
-        add_style(style)
-        style
+        convert_style_attributes(attributes)
+        convert_run_properties_attribute(attributes)
+        add_custom_style(id, name, "paragraph", attributes)
       end
 
       # Create a custom character style
@@ -263,38 +211,8 @@ module Uniword
       # @param attributes [Hash] Style attributes
       # @return [Style] The created style
       def create_character_style(id, name, **attributes)
-        # Convert underscore naming to camelCase for lutaml-model attributes
-        # and wrap string values in proper type objects
-        if attributes.key?(:based_on)
-          val = attributes.delete(:based_on)
-          attributes[:basedOn] = BasedOn.new(val: val) if val
-        end
-        if attributes.key?(:next_style)
-          val = attributes.delete(:next_style)
-          attributes[:nextStyle] = Next.new(val: val) if val
-        end
-        if attributes.key?(:link)
-          val = attributes.delete(:link)
-          attributes[:link] = Link.new(val: val) if val
-        end
-        if attributes.key?(:ui_priority)
-          val = attributes.delete(:ui_priority)
-          attributes[:uiPriority] = UiPriority.new(val: val) if val
-        end
-        if attributes.key?(:quick_format)
-          val = attributes.delete(:quick_format)
-          attributes[:qFormat] = Properties::QuickFormat.new(val: val) if val
-        end
-
-        style = Style.new(
-          styleId: id,
-          name: StyleName.new(val: name),
-          customStyle: true,
-          type: "character",
-          **attributes,
-        )
-        add_style(style)
-        style
+        convert_style_attributes(attributes)
+        add_custom_style(id, name, "character", attributes)
       end
 
       # Add a paragraph style (alias for add_style with type check)
@@ -355,25 +273,88 @@ module Uniword
       # @return [void]
       def merge(other_config, conflict_resolution: :keep_existing)
         other_config.styles.each do |style|
-          if style_exists?(style.id)
-            case conflict_resolution
-            when :keep_existing
-              next
-            when :replace
-              remove_style(style.id)
-              add_style(style.dup)
-            when :rename
-              new_style = style.dup
-              new_style.styleId = "#{style.id}_imported"
-              add_style(new_style)
-            else
-              raise ArgumentError,
-                    "Invalid conflict_resolution: #{conflict_resolution}"
-            end
-          else
-            add_style(style.dup)
-          end
+          merge_style(style, conflict_resolution)
         end
+      end
+
+      private
+
+      def validate_style!(style)
+        unless style.is_a?(Style)
+          raise ArgumentError, "Style must be a Style instance"
+        end
+        return unless style.id.to_s.strip.empty?
+
+        raise ArgumentError, "Style must have a non-empty ID"
+      end
+
+      def replace_existing_style(style, allow_overwrite)
+        unless allow_overwrite
+          raise ArgumentError,
+                "Style with ID '#{style.id}' already exists"
+        end
+
+        remove_style(style.id)
+      end
+
+      def add_heading_styles
+        (1..9).each do |level|
+          add_style(ParagraphStyle.heading(level)) unless style_by_id("Heading#{level}")
+        end
+      end
+
+      def convert_style_attributes(attributes)
+        STYLE_ATTRIBUTE_CONVERTERS.each do |key, (target, klass)|
+          next unless attributes.key?(key)
+
+          val = attributes.delete(key)
+          attributes[target] = klass.new(val: val) if val
+        end
+      end
+
+      def convert_run_properties_attribute(attributes)
+        if attributes.key?(:run_properties)
+          val = attributes.delete(:run_properties)
+          attributes[:rPr] = val if val
+        end
+      end
+
+      def add_custom_style(id, name, type, attributes)
+        style = Style.new(
+          styleId: id,
+          name: StyleName.new(val: name),
+          customStyle: true,
+          type: type,
+          **attributes,
+        )
+        add_style(style)
+        style
+      end
+
+      def merge_style(style, conflict_resolution)
+        return add_style(style.dup) unless style_exists?(style.id)
+        return nil if conflict_resolution == :keep_existing
+
+        replace_conflicting_style(style, conflict_resolution)
+      end
+
+      def replace_conflicting_style(style, conflict_resolution)
+        case conflict_resolution
+        when :replace
+          remove_style(style.id)
+          add_style(style.dup)
+        when :rename
+          rename_style(style)
+        else
+          raise ArgumentError,
+                "Invalid conflict_resolution: #{conflict_resolution}"
+        end
+      end
+
+      def rename_style(style)
+        new_style = style.dup
+        new_style.styleId = "#{style.id}_imported"
+        add_style(new_style)
       end
     end
   end
