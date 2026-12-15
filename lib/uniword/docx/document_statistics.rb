@@ -15,24 +15,30 @@ module Uniword
         body = @package.document&.body
         return empty_stats unless body
 
-        text_per_paragraph = []
-        collect_text(body, text_per_paragraph)
-        collect_notes(text_per_paragraph)
-        collect_headers_footers(text_per_paragraph)
-
-        non_empty = text_per_paragraph.reject { |t| t.strip.empty? }
-
-        {
-          pages: estimate_pages(non_empty.size),
-          words: count_words(non_empty),
-          characters: count_characters_no_spaces(non_empty),
-          characters_with_spaces: count_characters_with_spaces(non_empty),
-          paragraphs: non_empty.size,
-          lines: estimate_lines(non_empty.size),
-        }
+        non_empty = gather_text(body).reject { |t| t.strip.empty? }
+        build_stats(non_empty)
       end
 
       private
+
+      def gather_text(body)
+        texts = []
+        collect_text(body, texts)
+        collect_notes(texts)
+        collect_headers_footers(texts)
+        texts
+      end
+
+      def build_stats(texts)
+        {
+          pages: estimate_pages(texts.size),
+          words: count_words(texts),
+          characters: count_characters_no_spaces(texts),
+          characters_with_spaces: count_characters_with_spaces(texts),
+          paragraphs: texts.size,
+          lines: estimate_lines(texts.size),
+        }
+      end
 
       def collect_text(body, text_per_paragraph)
         collect_paragraphs(body.paragraphs, text_per_paragraph)
@@ -64,38 +70,48 @@ module Uniword
       end
 
       def collect_notes(text_per_paragraph)
-        @package.footnotes&.footnote_entries&.each do |entry|
-          entry.paragraphs.each { |p| text_per_paragraph << p.text }
-        end
-        @package.endnotes&.endnote_entries&.each do |entry|
+        collect_note_entries(@package.footnotes&.footnote_entries,
+                             text_per_paragraph)
+        collect_note_entries(@package.endnotes&.endnote_entries,
+                             text_per_paragraph)
+      end
+
+      def collect_note_entries(entries, text_per_paragraph)
+        entries&.each do |entry|
           entry.paragraphs.each { |p| text_per_paragraph << p.text }
         end
       end
 
       def collect_headers_footers(text_per_paragraph)
-        @package.document&.headers&.each_value do |header|
-          header.paragraphs.each { |p| text_per_paragraph << p.text }
-        end
-        @package.document&.footers&.each_value do |footer|
-          footer.paragraphs.each { |p| text_per_paragraph << p.text }
+        collect_header_footer_parts(@package.document&.headers,
+                                    text_per_paragraph)
+        collect_header_footer_parts(@package.document&.footers,
+                                    text_per_paragraph)
+      end
+
+      def collect_header_footer_parts(parts, text_per_paragraph)
+        parts&.each_value do |part|
+          part.paragraphs.each { |p| text_per_paragraph << p.text }
         end
       end
 
       def count_words(text_per_paragraph)
-        total = 0
-        text_per_paragraph.each do |text|
-          next if text.strip.empty?
+        text_per_paragraph.sum { |text| count_text_words(text) }
+      end
 
-          segments = text.scan(/[一-鿿㐀-䶿豈-﫿⼀-⿟⺀-⻿]+|[^ \t\r\n]+/)
-          segments.each do |seg|
-            total += if seg.match?(CJK_REGEX)
-                       seg.length
-                     else
-                       seg.split(/\s+/).reject(&:empty?).size
-                     end
-          end
+      def count_text_words(text)
+        return 0 if text.strip.empty?
+
+        segments = text.scan(/[一-鿿㐀-䶿豈-﫿⼀-⿟⺀-⻿]+|[^ \t\r\n]+/)
+        segments.sum { |seg| segment_word_count(seg) }
+      end
+
+      def segment_word_count(segment)
+        if segment.match?(CJK_REGEX)
+          segment.length
+        else
+          segment.split(/\s+/).reject(&:empty?).size
         end
-        total
       end
 
       def count_characters_no_spaces(text_per_paragraph)
