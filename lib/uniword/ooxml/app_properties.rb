@@ -92,27 +92,27 @@ module Uniword
         ]
 
         # OOXML spec order (ISO 29500)
-        map_element "Template", to: :template
-        map_element "TotalTime", to: :total_time
+        map_element "Template", to: :template, render_default: true
+        map_element "TotalTime", to: :total_time, render_default: true
         map_element "Pages", to: :pages
         map_element "Words", to: :words
         map_element "Characters", to: :characters
-        map_element "Application", to: :application
-        map_element "DocSecurity", to: :doc_security
+        map_element "Application", to: :application, render_default: true
+        map_element "DocSecurity", to: :doc_security, render_default: true
         map_element "Lines", to: :lines
         map_element "Paragraphs", to: :paragraphs
-        map_element "ScaleCrop", to: :scale_crop
+        map_element "ScaleCrop", to: :scale_crop, render_default: true
         map_element "Company", to: :company,
                                render_nil: true,
                                value_map: {
                                  from: { empty: :empty },
                                  to: { empty: :empty, nil: :empty },
                                }
-        map_element "LinksUpToDate", to: :links_up_to_date
+        map_element "LinksUpToDate", to: :links_up_to_date, render_default: true
         map_element "CharactersWithSpaces", to: :characters_with_spaces
-        map_element "SharedDoc", to: :shared_doc
-        map_element "HyperlinksChanged", to: :hyperlinks_changed
-        map_element "AppVersion", to: :app_version
+        map_element "SharedDoc", to: :shared_doc, render_default: true
+        map_element "HyperlinksChanged", to: :hyperlinks_changed, render_default: true
+        map_element "AppVersion", to: :app_version, render_default: true
         map_element "Manager", to: :manager
         map_element "Category", to: :category
         map_element "Comments", to: :comments
