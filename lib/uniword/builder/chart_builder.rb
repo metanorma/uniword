@@ -36,6 +36,13 @@ module Uniword
       CHART_CONTENT_TYPE =
         Ooxml::PartRegistry.find_by_key(:chart).content_type
 
+      # Axis element tag per axis kind.
+      AXIS_TAGS = {
+        "catAx" => "c:catAx",
+        "valAx" => "c:valAx",
+        "serAx" => "c:serAx",
+      }.freeze
+
       attr_reader :chart_type, :title_text, :series_list, :show_legend, :width,
                   :height
 
@@ -151,61 +158,72 @@ module Uniword
       # Build the inner chart XML
       def build_chart(parent)
         chart = add_element(parent, "c:chart")
-        if @title_text
-          title = add_element(chart, "c:title")
-          tx = add_element(title, "c:tx")
-          rich = add_element(tx, "c:rich")
-          add_element(rich, "a:bodyPr")
-          add_element(rich, "a:lstStyle")
-          p_el = add_element(rich, "a:p")
-          r_el = add_element(p_el, "a:r")
-          add_text(add_element(r_el, "a:t"), @title_text)
-          add_element(title, "c:overlay", "val" => "0")
-        end
-
+        add_title(chart) if @title_text
         add_element(chart, "c:autoTitleDeleted", "val" => "0")
-
         plot_area = add_element(chart, "c:plotArea")
         build_chart_type(plot_area)
-
-        unless @chart_type == :pie
-          build_axis(plot_area, "catAx", "10", "b", "20")
-          build_axis(plot_area, "valAx", "20", "l", "10")
-        end
-
-        if @show_legend
-          legend = add_element(chart, "c:legend")
-          add_element(legend, "c:legendPos", "val" => @legend_position)
-          add_element(legend, "c:overlay", "val" => "0")
-        end
-
+        build_axes(plot_area) unless @chart_type == :pie
+        add_legend(chart) if @show_legend
         add_element(chart, "c:plotVisOnly", "val" => "1")
         chart
+      end
+
+      def add_title(chart)
+        title = add_element(chart, "c:title")
+        tx = add_element(title, "c:tx")
+        rich = add_element(tx, "c:rich")
+        add_element(rich, "a:bodyPr")
+        add_element(rich, "a:lstStyle")
+        p_el = add_element(rich, "a:p")
+        r_el = add_element(p_el, "a:r")
+        add_text(add_element(r_el, "a:t"), @title_text)
+        add_element(title, "c:overlay", "val" => "0")
+      end
+
+      def add_legend(chart)
+        legend = add_element(chart, "c:legend")
+        add_element(legend, "c:legendPos", "val" => @legend_position)
+        add_element(legend, "c:overlay", "val" => "0")
+      end
+
+      def build_axes(plot_area)
+        build_axis(plot_area, "catAx", "10", "b", "20")
+        build_axis(plot_area, "valAx", "20", "l", "10")
       end
 
       # Build the specific chart type element
       def build_chart_type(parent)
         case @chart_type
-        when :bar
-          chart = add_element(parent, "c:barChart")
-          add_element(chart, "c:barDir", "val" => "col")
-          add_element(chart, "c:grouping", "val" => "clustered")
-          add_element(chart, "c:varyColors", "val" => "0")
-          build_all_series(chart)
-          add_element(chart, "c:axId", "val" => "10")
-          add_element(chart, "c:axId", "val" => "20")
-        when :line
-          chart = add_element(parent, "c:lineChart")
-          add_element(chart, "c:grouping", "val" => "standard")
-          add_element(chart, "c:varyColors", "val" => "0")
-          build_all_series(chart)
-          add_element(chart, "c:axId", "val" => "10")
-          add_element(chart, "c:axId", "val" => "20")
-        when :pie
-          chart = add_element(parent, "c:pieChart")
-          add_element(chart, "c:varyColors", "val" => "1")
-          build_all_series(chart)
+        when :bar then build_bar_chart(parent)
+        when :line then build_line_chart(parent)
+        when :pie then build_pie_chart(parent)
         end
+      end
+
+      def build_bar_chart(parent)
+        chart = add_element(parent, "c:barChart")
+        add_element(chart, "c:barDir", "val" => "col")
+        add_element(chart, "c:grouping", "val" => "clustered")
+        add_axis_chart_body(chart)
+      end
+
+      def build_line_chart(parent)
+        chart = add_element(parent, "c:lineChart")
+        add_element(chart, "c:grouping", "val" => "standard")
+        add_axis_chart_body(chart)
+      end
+
+      def add_axis_chart_body(chart)
+        add_element(chart, "c:varyColors", "val" => "0")
+        build_all_series(chart)
+        add_element(chart, "c:axId", "val" => "10")
+        add_element(chart, "c:axId", "val" => "20")
+      end
+
+      def build_pie_chart(parent)
+        chart = add_element(parent, "c:pieChart")
+        add_element(chart, "c:varyColors", "val" => "1")
+        build_all_series(chart)
       end
 
       # Build all series XML blocks
@@ -220,16 +238,20 @@ module Uniword
         ser = add_element(parent, "c:ser")
         add_element(ser, "c:idx", "val" => index)
         add_element(ser, "c:order", "val" => index)
+        add_series_name(ser, series[:name], index)
+        build_categories(ser)
+        build_values(ser, series[:data])
+        ser
+      end
+
+      def add_series_name(ser, name, index)
         tx = add_element(ser, "c:tx")
         str_ref = add_element(tx, "c:strRef")
         add_text(add_element(str_ref, "c:f"), "Sheet1!$B$#{index + 1}")
         str_cache = add_element(str_ref, "c:strCache")
         add_element(str_cache, "c:ptCount", "val" => 1)
         pt = add_element(str_cache, "c:pt", "idx" => 0)
-        add_text(add_element(pt, "c:v"), series[:name])
-        build_categories(ser)
-        build_values(ser, series[:data])
-        ser
+        add_text(add_element(pt, "c:v"), name)
       end
 
       # Build category data XML
@@ -253,8 +275,16 @@ module Uniword
         num_ref = add_element(val, "c:numRef")
         add_text(add_element(num_ref, "c:f"), "Sheet1!$C$2:$C$100")
         num_cache = add_element(num_ref, "c:numCache")
+        add_values_header(num_cache, data.size)
+        add_values_points(num_cache, data)
+      end
+
+      def add_values_header(num_cache, count)
         add_text(add_element(num_cache, "c:formatCode"), "General")
-        add_element(num_cache, "c:ptCount", "val" => data.size)
+        add_element(num_cache, "c:ptCount", "val" => count)
+      end
+
+      def add_values_points(num_cache, data)
         data.each_with_index do |value, idx|
           pt = add_element(num_cache, "c:pt", "idx" => idx)
           add_text(add_element(pt, "c:v"), value.to_s)
@@ -263,19 +293,10 @@ module Uniword
 
       # Build a chart axis
       def build_axis(parent, tag, id, position, cross_id)
-        case tag
-        when "catAx"
-          write_axis_content(add_element(parent, "c:catAx"), id, position,
-                             cross_id)
-        when "valAx"
-          write_axis_content(add_element(parent, "c:valAx"), id, position,
-                             cross_id)
-        when "serAx"
-          write_axis_content(add_element(parent, "c:serAx"), id, position,
-                             cross_id)
-        else
-          raise ArgumentError, "Unknown axis type: #{tag}"
-        end
+        axis_tag = AXIS_TAGS[tag]
+        raise ArgumentError, "Unknown axis type: #{tag}" unless axis_tag
+
+        write_axis_content(add_element(parent, axis_tag), id, position, cross_id)
       end
 
       def write_axis_content(axis, id, position, cross_id)
@@ -307,7 +328,11 @@ module Uniword
       # Create a Drawing element with chart reference
       def create_drawing(r_id)
         drawing = Wordprocessingml::Drawing.new
+        drawing.inline = build_inline(r_id)
+        drawing
+      end
 
+      def build_inline(r_id)
         inline = WpDrawing::Inline.new
         inline.extent = WpDrawing::Extent.new(cx: @width, cy: @height)
         inline.effect_extent = WpDrawing::EffectExtent.new
@@ -315,15 +340,16 @@ module Uniword
           id: deterministic_id("chart", @chart_type, r_id),
           name: "Chart #{@chart_type}",
         )
+        inline.graphic = build_graphic(r_id)
+        inline
+      end
 
+      def build_graphic(r_id)
         graphic = Drawingml::Graphic.new
         graphic.graphic_data = Drawingml::GraphicData.new
         graphic.graphic_data.uri = CHART_NS
         graphic.graphic_data.chart = Chart::ChartReference.new(id: r_id)
-
-        inline.graphic = graphic
-        drawing.inline = inline
-        drawing
+        graphic
       end
     end
   end
