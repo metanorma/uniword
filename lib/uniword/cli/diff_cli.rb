@@ -35,25 +35,9 @@ module Uniword
     option :part, desc: "Focus on specific part (styles/headers/content)",
                   type: :string
     def compare(old_path, new_path)
-      old_doc = load_document(old_path)
-      new_doc = load_document(new_path)
-
-      differ = Uniword::Diff::DocumentDiffer.new(
-        old_doc, new_doc,
-        options: build_differ_options
-      )
-      result = differ.diff
-
-      formatter = Uniword::Diff::Formatter.new
-      if options[:json]
-        puts formatter.json(result)
-      else
-        puts formatter.terminal(result, verbose: options[:verbose])
-      end
-
+      result = document_diff_result(old_path, new_path)
+      print_document_diff(result)
       exit result.empty? ? 0 : 1
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -87,18 +71,8 @@ module Uniword
       validate_file_exists(old_path)
       validate_file_exists(new_path)
 
-      differ = Uniword::Diff::PackageDiffer.new(
-        old_path, new_path,
-        canon: options[:canon]
-      )
-      result = differ.diff
-
-      if options[:json]
-        puts result.to_json
-      else
-        puts format_package_diff(result, verbose: options[:verbose])
-      end
-
+      result = package_diff_result(old_path, new_path)
+      print_package_diff(result)
       exit result.empty? ? 0 : 1
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
@@ -133,29 +107,63 @@ module Uniword
       validate_file_exists(old_path)
       validate_file_exists(new_path)
 
-      base = load_document(old_path)
-      revised = load_document(new_path)
-      result = Uniword::Diff::Redliner.new(
-        base, revised,
-        author: options[:author], date: options[:date]
-      ).redline
-
+      result = redline_result(old_path, new_path)
       output = options[:output] || default_redline_path(old_path)
       result.document.save(output)
+      print_redline_result(result, output)
+    rescue StandardError => e
+      handle_error(e)
+    end
 
+    private
+
+    def document_diff_result(old_path, new_path)
+      differ = Uniword::Diff::DocumentDiffer.new(
+        load_document(old_path),
+        load_document(new_path),
+        options: build_differ_options,
+      )
+      differ.diff
+    end
+
+    def print_document_diff(result)
+      formatter = Uniword::Diff::Formatter.new
+      if options[:json]
+        puts formatter.json(result)
+      else
+        puts formatter.terminal(result, verbose: options[:verbose])
+      end
+    end
+
+    def package_diff_result(old_path, new_path)
+      Uniword::Diff::PackageDiffer.new(
+        old_path, new_path, canon: options[:canon]
+      ).diff
+    end
+
+    def print_package_diff(result)
+      if options[:json]
+        puts result.to_json
+      else
+        puts format_package_diff(result, verbose: options[:verbose])
+      end
+    end
+
+    def redline_result(old_path, new_path)
+      Uniword::Diff::Redliner.new(
+        load_document(old_path), load_document(new_path),
+        author: options[:author], date: options[:date]
+      ).redline
+    end
+
+    def print_redline_result(result, output)
       if options[:json]
         puts result.to_json
       else
         puts Rainbow("  Redline written to #{output}").green.bright
         puts "  #{result.summary}"
       end
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e)
     end
-
-    private
 
     # Build options hash for DocumentDiffer from CLI options.
     #
@@ -185,63 +193,95 @@ module Uniword
     # Format a PackageDiffResult for terminal output.
     def format_package_diff(result, verbose:)
       lines = []
+      append_package_header(lines, result)
+      append_opc_issues(lines, result.opc_issues)
+      append_part_sections(lines, result)
+      append_modified_parts(lines, result.modified_parts, verbose) if result.modified_parts.any?
+      if verbose && result.zip_metadata_changes.any?
+        append_zip_metadata_changes(lines, result.zip_metadata_changes)
+      end
+      lines.join
+    end
+
+    def append_package_header(lines, result)
       lines << "Package diff: #{File.basename(result.old_path)} -> " \
                "#{File.basename(result.new_path)}\n"
       lines << "  #{result.summary}\n"
+    end
 
-      if result.opc_issues.any?
-        lines << "\n  OPC validation:\n"
-        result.opc_issues.each do |issue|
-          marker = issue.severity == :error ? "!!" : "??"
-          lines << "    #{marker} [#{issue.category}] #{issue.description}\n"
+    def append_opc_issues(lines, issues)
+      return if issues.empty?
+
+      lines << "\n  OPC validation:\n"
+      issues.each do |issue|
+        marker = issue.severity == :error ? "!!" : "??"
+        lines << "    #{marker} [#{issue.category}] #{issue.description}\n"
+      end
+    end
+
+    def append_part_sections(lines, result)
+      unless result.added_parts.empty?
+        append_part_section(lines, "Added parts", "+", result.added_parts)
+      end
+      return if result.removed_parts.empty?
+
+      append_part_section(lines, "Removed parts", "-", result.removed_parts)
+    end
+
+    def append_part_section(lines, title, sign, parts)
+      lines << "\n  #{title}:\n"
+      parts.each { |part| lines << "    #{sign} #{part}\n" }
+    end
+
+    def append_modified_parts(lines, parts, verbose)
+      lines << "\n  Modified parts:\n"
+      parts.each { |part| append_modified_part(lines, part, verbose) }
+    end
+
+    def append_modified_part(lines, part, verbose)
+      lines << modified_part_line(part)
+      lines << "      canon: #{part.canon_summary}\n" if canon_differs?(part)
+      append_part_changes(lines, part) if verbose
+    end
+
+    def modified_part_line(part)
+      "    ~ #{part.name} " \
+        "(#{part.old_size} -> #{part.new_size} bytes, " \
+        "#{size_delta_text(part)})#{canon_tag(part)}\n"
+    end
+
+    def append_part_changes(lines, part)
+      return unless part.changes.any?
+
+      part.changes.each do |change|
+        lines << "      [#{change.category}] #{change.description}\n"
+      end
+    end
+
+    def size_delta_text(part)
+      delta = part.size_delta
+      delta.positive? ? "+#{delta}" : delta.to_s
+    end
+
+    def canon_tag(part)
+      if part.canon_equivalent == true
+        " [canon: equivalent]"
+      elsif part.canon_equivalent == false
+        " [canon: DIFFERENT]"
+      end
+    end
+
+    def canon_differs?(part)
+      part.canon_summary && part.canon_equivalent == false
+    end
+
+    def append_zip_metadata_changes(lines, changes)
+      lines << "\n  ZIP metadata differences:\n"
+      changes.each do |change|
+        change.differences.each do |key, (old_val, new_val)|
+          lines << "    #{change.part}: #{key} #{old_val} -> #{new_val}\n"
         end
       end
-
-      if result.added_parts.any?
-        lines << "\n  Added parts:\n"
-        result.added_parts.each { |p| lines << "    + #{p}\n" }
-      end
-
-      if result.removed_parts.any?
-        lines << "\n  Removed parts:\n"
-        result.removed_parts.each { |p| lines << "    - #{p}\n" }
-      end
-
-      if result.modified_parts.any?
-        lines << "\n  Modified parts:\n"
-        result.modified_parts.each do |p|
-          delta = p.size_delta
-          delta_str = delta.positive? ? "+#{delta}" : delta.to_s
-          canon_tag = if p.canon_equivalent == true
-                        " [canon: equivalent]"
-                      elsif p.canon_equivalent == false
-                        " [canon: DIFFERENT]"
-                      end
-          lines << "    ~ #{p.name} " \
-                   "(#{p.old_size} -> #{p.new_size} bytes, #{delta_str})#{canon_tag}\n"
-
-          if p.canon_summary && p.canon_equivalent == false
-            lines << "      canon: #{p.canon_summary}\n"
-          end
-
-          next unless verbose && p.changes.any?
-
-          p.changes.each do |change|
-            lines << "      [#{change.category}] #{change.description}\n"
-          end
-        end
-      end
-
-      if result.zip_metadata_changes.any? && verbose
-        lines << "\n  ZIP metadata differences:\n"
-        result.zip_metadata_changes.each do |mc|
-          mc.differences.each do |key, (old_val, new_val)|
-            lines << "    #{mc.part}: #{key} #{old_val} -> #{new_val}\n"
-          end
-        end
-      end
-
-      lines.join
     end
   end
 end
