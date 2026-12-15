@@ -43,17 +43,18 @@ module Uniword
         #   checker.can_check?(file_link) # => true
         def can_check?(link)
           return false unless enabled?
+          return looks_like_file_path?(link) if link.is_a?(String)
+          return false unless link.is_a?(Lutaml::Model::Serializable)
 
-          # Check if link is a file path (string or has path attribute)
-          if link.is_a?(String)
-            looks_like_file_path?(link)
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:url)
+          can_check_serializable?(link)
+        end
+
+        def can_check_serializable?(link)
+          if link.class.attributes.key?(:url)
             url = link.url
             url && looks_like_file_path?(url)
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:path)
-            true
           else
-            false
+            link.class.attributes.key?(:path)
           end
         end
 
@@ -66,63 +67,58 @@ module Uniword
         # @example
         #   result = checker.check(file_link)
         def check(link, document = nil)
-          unless enabled?
-            return ValidationResult.unknown(link,
-                                            "Checker disabled")
-          end
+          return ValidationResult.unknown(link, "Checker disabled") unless enabled?
 
           file_path = extract_file_path(link)
-          unless file_path
-            return ValidationResult.failure(link,
-                                            "No file path specified")
-          end
+          return ValidationResult.failure(link, "No file path specified") unless file_path
 
-          # Resolve the file path
           resolved_path = resolve_path(file_path, document)
+          warning = path_type_warning(link, resolved_path)
+          return warning if warning
 
-          # Check if path type is enabled
+          file_result(link, file_path, resolved_path)
+        rescue StandardError => e
+          check_error_result(link, e)
+        end
+
+        def path_type_warning(link, resolved_path)
           if resolved_path.absolute?
-            unless config_value(:check_absolute_paths,
-                                DEFAULTS[:check_absolute_paths])
-              return ValidationResult.warning(
-                link,
-                "Absolute path checking disabled",
-              )
-            end
-          else
-            unless config_value(:check_relative_paths,
-                                DEFAULTS[:check_relative_paths])
-              return ValidationResult.warning(
-                link,
-                "Relative path checking disabled",
-              )
-            end
+            return absolute_path_warning(link)
           end
 
-          # Check if file exists
-          if File.exist?(resolved_path)
-            metadata = {
-              path: file_path,
-              resolved_path: resolved_path.to_s,
-              type: File.directory?(resolved_path) ? "directory" : "file",
-            }
+          relative_path_warning(link)
+        end
 
+        def absolute_path_warning(link)
+          return if config_value(:check_absolute_paths,
+                                 DEFAULTS[:check_absolute_paths])
+
+          ValidationResult.warning(link, "Absolute path checking disabled")
+        end
+
+        def relative_path_warning(link)
+          return if config_value(:check_relative_paths,
+                                 DEFAULTS[:check_relative_paths])
+
+          ValidationResult.warning(link, "Relative path checking disabled")
+        end
+
+        def file_result(link, file_path, resolved_path)
+          metadata = { path: file_path, resolved_path: resolved_path.to_s }
+          if File.exist?(resolved_path)
+            metadata[:type] = File.directory?(resolved_path) ? "directory" : "file"
             ValidationResult.success(link, metadata: metadata)
           else
-            ValidationResult.failure(
-              link,
-              "File not found: #{file_path}",
-              metadata: {
-                path: file_path,
-                resolved_path: resolved_path.to_s,
-              },
-            )
+            ValidationResult.failure(link, "File not found: #{file_path}",
+                                     metadata: metadata)
           end
-        rescue StandardError => e
+        end
+
+        def check_error_result(link, error)
           ValidationResult.failure(
             link,
-            "Error checking file: #{e.message}",
-            metadata: { error: e.class.name },
+            "Error checking file: #{error.message}",
+            metadata: { error: error.class.name },
           )
         end
 
@@ -133,19 +129,18 @@ module Uniword
         # @param link [Object] The link object
         # @return [String, nil] File path
         def extract_file_path(link)
-          if link.is_a?(String)
-            link
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:path)
-            link.path
-          elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:url)
-            url = link.url
-            # Extract file path from file:// URLs
-            if url&.start_with?("file://")
-              url.sub(%r{^file://}, "")
-            else
-              url
-            end
-          end
+          return link if link.is_a?(String)
+          return nil unless link.is_a?(Lutaml::Model::Serializable)
+          return link.path if link.class.attributes.key?(:path)
+          return nil unless link.class.attributes.key?(:url)
+
+          strip_file_protocol(link.url)
+        end
+
+        def strip_file_protocol(url)
+          return url unless url&.start_with?("file://")
+
+          url.sub(%r{^file://}, "")
         end
 
         # Resolve file path (handle relative paths).
@@ -184,19 +179,10 @@ module Uniword
         # @return [Boolean] true if looks like file path
         def looks_like_file_path?(str)
           return false unless str.is_a?(String)
-          return false if str.empty?
-
-          # Check for file:// protocol
+          return false if str.empty? || str.match?(%r{^https?://})
           return true if str.start_with?("file://")
 
-          # Check for common file extensions or path separators
-          has_extension = str.match?(/\.\w{1,10}$/)
-          has_path_separator = str.include?("/") || str.include?("\\")
-
-          # Avoid HTTP(S) URLs
-          return false if str.match?(%r{^https?://})
-
-          has_extension || has_path_separator
+          str.match?(%r{[/\\]|\.\w{1,10}$})
         end
       end
     end
