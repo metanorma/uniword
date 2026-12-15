@@ -26,6 +26,19 @@ module Uniword
     # MIME version header for MHTML
     MIME_HEADER = "MIME-Version:"
 
+    # File extension → format mapping
+    EXTENSION_FORMATS = {
+      ".docx" => :docx,
+      ".docm" => :docm,
+      ".dotx" => :dotx,
+      ".dotm" => :dotm,
+      ".thmx" => :thmx,
+      ".mhtml" => :mhtml,
+      ".mht" => :mhtml,
+      ".html" => :html,
+      ".htm" => :html,
+    }.freeze
+
     # Detect the format of a file or stream.
     #
     # @param path [String, IO, StringIO] The file path or stream
@@ -60,20 +73,25 @@ module Uniword
     # @raise [ArgumentError] if path is invalid
     def validate_path(path)
       raise ArgumentError, "Path cannot be nil" if path.nil?
+      return if stream?(path)
 
-      # Allow IO and StringIO objects
-      return if path.is_a?(IO) || path.is_a?(StringIO)
+      validate_string_path(path)
+    end
 
-      # For strings, validate as file path
-      if path.is_a?(String) && path.empty?
-        raise ArgumentError,
-              "Path cannot be empty"
-      end
+    def stream?(path)
+      path.is_a?(IO) || path.is_a?(StringIO)
+    end
+
+    def validate_string_path(path)
+      validate_not_empty_string(path)
       raise ArgumentError, "File not found: #{path}" unless File.exist?(path)
-      if File.directory?(path)
-        raise ArgumentError,
-              "Path is a directory: #{path}"
-      end
+      raise ArgumentError, "Path is a directory: #{path}" if File.directory?(path)
+    end
+
+    def validate_not_empty_string(path)
+      return unless path.is_a?(String) && path.empty?
+
+      raise ArgumentError, "Path cannot be empty"
     end
 
     # Detect format from stream content
@@ -85,23 +103,9 @@ module Uniword
       original_pos = stream.pos
       header = stream.read(512)
       stream.seek(original_pos) # Reset position
-
       return nil if header.nil? || header.empty?
 
-      # Check for ZIP signature (DOCX)
-      return :docx if header.start_with?(ZIP_SIGNATURE)
-
-      # Check for MIME header (MHTML)
-      return :mhtml if header.include?(MIME_HEADER)
-
-      # Check for HTML tags
-      lower = header.downcase
-      return :html if HTML_MARKERS.any? do |marker|
-        lower.include?(marker.downcase)
-      end
-
-      # Default to DOCX for unknown streams
-      :docx
+      detect_header_format(header) || :docx
     end
 
     # Detect format by file signature (magic number).
@@ -109,21 +113,18 @@ module Uniword
     # @param path [String] The file path
     # @return [Symbol, nil] The detected format or nil if unknown
     def detect_by_signature(path)
-      # Read first few bytes for signature check
       header = File.open(path, "rb") { |f| f.read(512) }
       return nil if header.nil? || header.empty?
 
-      # Check for ZIP signature (DOCX)
-      return :docx if header.start_with?(ZIP_SIGNATURE)
+      detect_header_format(header)
+    end
 
-      # Check for MIME header (MHTML)
+    def detect_header_format(header)
+      return :docx if header.start_with?(ZIP_SIGNATURE)
       return :mhtml if header.include?(MIME_HEADER)
 
-      # Check for HTML tags
       lower = header.downcase
-      return :html if HTML_MARKERS.any? do |marker|
-        lower.include?(marker.downcase)
-      end
+      return :html if HTML_MARKERS.any? { |marker| lower.include?(marker.downcase) }
 
       nil
     end
@@ -135,31 +136,24 @@ module Uniword
     # @raise [ArgumentError] if extension is not recognized
     def detect_by_extension(path)
       extension = File.extname(path).downcase
+      format = EXTENSION_FORMATS[extension]
+      return format if format
 
-      case extension
-      when ".docx"
-        :docx
-      when ".docm"
-        :docm
-      when ".dotx"
-        :dotx
-      when ".dotm"
-        :dotm
-      when ".thmx"
-        :thmx
-      when ".mhtml", ".mht"
-        :mhtml
-      when ".html", ".htm"
-        :html
-      when ".doc"
+      raise_for_unsupported_extension(extension)
+    end
+
+    def raise_for_unsupported_extension(extension)
+      if extension == ".doc"
         raise ArgumentError,
-              "Old Word format (.doc) is not supported. Please convert to .docx first. " \
-              "Uniword supports: .docx, .docm, .dotx, .dotm, .mhtml, .mht"
-      else
-        raise ArgumentError,
-              "Unsupported file extension: #{extension}. " \
-              "Supported extensions: .docx, .docm, .dotx, .dotm, .thmx, .mhtml, .mht, .html, .htm"
+              "Old Word format (.doc) is not supported. Please convert " \
+              "to .docx first. Uniword supports: .docx, .docm, .dotx, " \
+              ".dotm, .mhtml, .mht"
       end
+
+      raise ArgumentError,
+            "Unsupported file extension: #{extension}. " \
+            "Supported extensions: .docx, .docm, .dotx, .dotm, .thmx, " \
+            ".mhtml, .mht, .html, .htm"
     end
   end
 end
