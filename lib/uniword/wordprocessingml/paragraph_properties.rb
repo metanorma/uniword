@@ -318,47 +318,63 @@ module Uniword
         map_element "sectPr", to: :section_properties, render_nil: false
       end
 
+      WRAPPER_ATTRIBUTE_KEYS = %i[keep_next keep_lines page_break_before
+                                  widow_control suppress_line_numbers
+                                  bidirectional style].freeze
+
       # Initialize with defaults and handle convenience attributes
       def initialize(attrs = {})
-        # Save wrapper attribute values before super clears them
-        keep_next_val = attrs.key?(:keep_next) ? attrs.delete(:keep_next) : nil
-        keep_lines_val = attrs.key?(:keep_lines) ? attrs.delete(:keep_lines) : nil
-        page_break_before_val = attrs.key?(:page_break_before) ? attrs.delete(:page_break_before) : nil
-        widow_control_val = attrs.key?(:widow_control) ? attrs.delete(:widow_control) : nil
-        suppress_line_numbers_val =
-          attrs.key?(:suppress_line_numbers) ? attrs.delete(:suppress_line_numbers) : nil
-        bidirectional_val = attrs.key?(:bidirectional) ? attrs.delete(:bidirectional) : nil
-        style_val = attrs.key?(:style) ? attrs.delete(:style) : nil
-
+        wrapper_values = extract_wrapper_values(attrs)
         super
-
-        # Set wrapper attributes after super (super clears them)
-        if keep_next_val
-          self.keep_next_wrapper = Properties::KeepNext.new(value: keep_next_val)
-        end
-        if keep_lines_val
-          self.keep_lines_wrapper = Properties::KeepLines.new(value: keep_lines_val)
-        end
-        if page_break_before_val
-          self.page_break_before_wrapper =
-            Properties::PageBreakBefore.new(value: page_break_before_val)
-        end
-        unless widow_control_val.nil?
-          self.widow_control_wrapper =
-            Properties::WidowControl.new(value: widow_control_val)
-        end
-        unless suppress_line_numbers_val.nil?
-          self.suppress_line_numbers_wrapper =
-            Properties::SuppressLineNumbers.new(value: suppress_line_numbers_val)
-        end
-        unless bidirectional_val.nil?
-          self.bidirectional_wrapper =
-            Properties::Bidi.new(value: bidirectional_val)
-        end
-        self.style = style_val if style_val
-
-        # Convert flat attributes to wrapper objects (Pattern 0: after super)
+        apply_wrapper_values(wrapper_values)
         convert_flat_attributes!
+      end
+
+      def extract_wrapper_values(attrs)
+        WRAPPER_ATTRIBUTE_KEYS.to_h { |key| [key, attrs.delete(key)] }
+      end
+
+      def apply_wrapper_values(values)
+        apply_truthy_wrappers(values)
+        apply_non_nil_wrappers(values)
+        self.style = values[:style] if values[:style]
+      end
+
+      def apply_truthy_wrappers(values)
+        if values[:keep_next]
+          self.keep_next_wrapper = Properties::KeepNext.new(value: values[:keep_next])
+        end
+        if values[:keep_lines]
+          self.keep_lines_wrapper = Properties::KeepLines.new(value: values[:keep_lines])
+        end
+        return unless values[:page_break_before]
+
+        self.page_break_before_wrapper =
+          Properties::PageBreakBefore.new(value: values[:page_break_before])
+      end
+
+      def apply_non_nil_wrappers(values)
+        apply_widow_control(values[:widow_control])
+        apply_suppress_line_numbers(values[:suppress_line_numbers])
+        apply_bidirectional(values[:bidirectional])
+      end
+
+      def apply_widow_control(value)
+        return if value.nil?
+
+        self.widow_control_wrapper = Properties::WidowControl.new(value: value)
+      end
+
+      def apply_suppress_line_numbers(value)
+        return if value.nil?
+
+        self.suppress_line_numbers_wrapper = Properties::SuppressLineNumbers.new(value: value)
+      end
+
+      def apply_bidirectional(value)
+        return if value.nil?
+
+        self.bidirectional_wrapper = Properties::Bidi.new(value: value)
       end
 
       # First w:spacing entry, appending one when absent
@@ -381,58 +397,101 @@ module Uniword
           self.spacing = entries
         end
 
-        entries.drop(1).each do |stale|
-          clearing.each do |field|
-            case field
-            when :before then stale.before = nil
-            when :after then stale.after = nil
-            when :line then stale.line = nil
-            when :line_rule then stale.line_rule = nil
-            end
-          end
-        end
-
+        clear_spacing_fields(entries.drop(1), clearing)
         entries.first
+      end
+
+      def clear_spacing_fields(stale_entries, fields)
+        stale_entries.each do |stale|
+          fields.each { |field| clear_spacing_field(stale, field) }
+        end
+      end
+
+      def clear_spacing_field(stale, field)
+        case field
+        when :before then stale.before = nil
+        when :after then stale.after = nil
+        when :line then stale.line = nil
+        when :line_rule then stale.line_rule = nil
+        end
       end
 
       # Convert flat convenience attributes to proper wrapper objects
       # This handles cases like ParagraphProperties.new(spacing_before: 120)
       # where the flat attribute is set but the wrapper object is not
       def convert_flat_attributes!
-        # Alignment - convert string to Alignment wrapper
-        self.alignment = Properties::Alignment.new(value: @alignment) if @alignment.is_a?(String)
+        convert_alignment_attribute
+        convert_spacing_attributes
+        convert_indentation_attributes
+        convert_run_properties_attribute
+      end
 
-        # Spacing - create spacing object from flat spacing attributes.
-        # Array() covers both absent forms: nil when built, [] when parsed.
-        if (@spacing_before || @spacing_after || @line_spacing || @line_rule) &&
-            Array(@spacing).empty?
-          entry = Properties::Spacing.new
-          entry.before = @spacing_before if @spacing_before
-          entry.after = @spacing_after if @spacing_after
-          entry.line = @line_spacing.to_i if @line_spacing
-          entry.line_rule = @line_rule if @line_rule
-          self.spacing = [entry]
-        end
+      def convert_alignment_attribute
+        return unless @alignment.is_a?(String)
 
-        # Indentation - create indentation object from flat indent attributes
-        if (@indent_left || @indent_right || @indent_first_line) && !@indentation
-          self.indentation = Properties::Indentation.new
-          indentation.left = @indent_left if @indent_left
-          indentation.right = @indent_right if @indent_right
-          indentation.first_line = @indent_first_line if @indent_first_line
-        end
+        self.alignment = Properties::Alignment.new(value: @alignment)
+      end
 
-        # Run properties from flat attributes
-        return unless @run_properties && !@run_properties.is_a?(RunProperties)
+      def convert_spacing_attributes
+        return unless flat_spacing_present?
+        return unless Array(@spacing).empty?
+
+        self.spacing = [build_spacing_entry]
+      end
+
+      def flat_spacing_present?
+        @spacing_before || @spacing_after || @line_spacing || @line_rule
+      end
+
+      def build_spacing_entry
+        entry = Properties::Spacing.new
+        entry.before = @spacing_before if @spacing_before
+        entry.after = @spacing_after if @spacing_after
+        entry.line = @line_spacing.to_i if @line_spacing
+        entry.line_rule = @line_rule if @line_rule
+        entry
+      end
+
+      def convert_indentation_attributes
+        return unless flat_indentation_present? && !@indentation
+
+        self.indentation = Properties::Indentation.new
+        indentation.left = @indent_left if @indent_left
+        indentation.right = @indent_right if @indent_right
+        indentation.first_line = @indent_first_line if @indent_first_line
+      end
+
+      def flat_indentation_present?
+        @indent_left || @indent_right || @indent_first_line
+      end
+
+      def convert_run_properties_attribute
+        return unless run_properties_hash?
 
         rp = RunProperties.new
-        rp.bold = @run_properties[:bold] if @run_properties[:bold]
-        rp.italic = @run_properties[:italic] if @run_properties[:italic]
-        rp.underline = @run_properties[:underline] if @run_properties[:underline]
-        rp.color = @run_properties[:color] if @run_properties[:color]
-        rp.font = @run_properties[:font] if @run_properties[:font]
-        rp.size = @run_properties[:size] if @run_properties[:size]
+        apply_run_properties(rp)
         @run_properties = rp
+      end
+
+      def run_properties_hash?
+        @run_properties && !@run_properties.is_a?(RunProperties)
+      end
+
+      def apply_run_properties(run_props)
+        apply_run_property_styles(run_props)
+        apply_run_property_font(run_props)
+      end
+
+      def apply_run_property_styles(run_props)
+        run_props.bold = @run_properties[:bold] if @run_properties[:bold]
+        run_props.italic = @run_properties[:italic] if @run_properties[:italic]
+        run_props.underline = @run_properties[:underline] if @run_properties[:underline]
+      end
+
+      def apply_run_property_font(run_props)
+        run_props.color = @run_properties[:color] if @run_properties[:color]
+        run_props.font = @run_properties[:font] if @run_properties[:font]
+        run_props.size = @run_properties[:size] if @run_properties[:size]
       end
     end
   end
