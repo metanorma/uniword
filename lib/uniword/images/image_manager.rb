@@ -50,20 +50,7 @@ module Uniword
         parts = @document.image_parts
         return [] unless parts && !parts.empty?
 
-        parts.map do |_r_id, part|
-          data = part.data
-          px_w, px_h = detect_pixel_dimensions(data) if data
-          name = File.basename(part.target.to_s)
-
-          ImageInfo.new(
-            name: name,
-            path: "word/#{part.target}",
-            content_type: part.content_type.to_s,
-            size: data ? data.bytesize : 0,
-            width: px_w,
-            height: px_h,
-          )
-        end
+        parts.map { |_r_id, part| build_image_info(part) }
       end
 
       # Extract all images to a directory on disk.
@@ -104,47 +91,13 @@ module Uniword
       # @option options [String]  :description  Alt text / description
       # @return [String] Relationship ID assigned to the new image
       def insert(image_path, **options)
-        unless File.exist?(image_path)
-          raise ArgumentError,
-                "Image file not found: #{image_path}"
-        end
-
+        verify_image_path!(image_path)
         width_emu = parse_dimension(options[:width])
         height_emu = parse_dimension(options[:height])
-
-        # Register image part via the existing ImageBuilder infrastructure
         r_id = Builder::ImageBuilder.register_image(@document, image_path)
-
-        # Determine pixel dimensions for fallback EMU conversion
-        px_w, px_h = Builder::ImageBuilder.read_dimensions(image_path)
-        width_emu ||= px_w * EMU_PER_PX
-        height_emu ||= px_h * EMU_PER_PX
-
-        # Build the Drawing element
-        drawing = Builder::ImageBuilder.create_drawing(
-          @document, image_path,
-          width: width_emu,
-          height: height_emu,
-          alt_text: options[:description]
-        )
-
-        # Wrap in a Run and Paragraph, then insert
-        run = Wordprocessingml::Run.new
-        run.drawings << drawing
-
-        paragraph = Wordprocessingml::Paragraph.new
-        paragraph.runs << run
-
-        body = @document.body ||= Wordprocessingml::Body.new
-        body.paragraphs ||= []
-
-        position = options[:position]
-        if position && position < body.paragraphs.size
-          body.paragraphs.insert(position, paragraph)
-        else
-          body.paragraphs << paragraph
-        end
-
+        width_emu, height_emu = resolve_image_dimensions(image_path, width_emu, height_emu)
+        drawing = build_image_drawing(image_path, width_emu, height_emu, options[:description])
+        append_image_paragraph(drawing, options[:position])
         r_id
       end
 
@@ -180,18 +133,17 @@ module Uniword
         return nil unless data && data.bytesize >= 24
 
         header = data.byteslice(0, 32)
+        return png_dimensions(header) if header.start_with?("\x89PNG".b)
+        return detect_jpeg_dimensions(data) if header.start_with?("\xFF\xD8".b)
 
-        if header.start_with?("\x89PNG".b)
-          # PNG: width/height at bytes 16-23 (big-endian uint32)
-          w = header.byteslice(16, 4).unpack1("N")
-          h = header.byteslice(20, 4).unpack1("N")
-          [w, h]
-        elsif header.start_with?("\xFF\xD8".b)
-          # JPEG: minimal SOF parsing
-          detect_jpeg_dimensions(data)
-        else
-          nil
-        end
+        nil
+      end
+
+      # PNG: width/height at bytes 16-23 (big-endian uint32)
+      def png_dimensions(header)
+        w = header.byteslice(16, 4).unpack1("N")
+        h = header.byteslice(20, 4).unpack1("N")
+        [w, h]
       end
 
       # Parse JPEG SOF marker for dimensions.
@@ -203,29 +155,45 @@ module Uniword
         io.read(2) # SOI marker
 
         loop do
-          marker = io.read(2)
-          break unless marker && marker.getbyte(0) == 0xFF
+          segment = read_jpeg_segment(io)
+          break unless segment
 
-          byte1 = marker.getbyte(1)
-          length_str = io.read(2)
-          break unless length_str
-
-          length = length_str.unpack1("n")
-          payload = io.read(length - 2)
-          break unless payload
-
-          # SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
-          next unless byte1.between?(0xC0, 0xC3) ||
-            byte1.between?(0xC5, 0xC7) ||
-            byte1.between?(0xC9, 0xCB) ||
-            byte1.between?(0xCD, 0xCF)
-
-          h = payload.byteslice(0, 2).unpack1("n")
-          w = payload.byteslice(2, 2).unpack1("n")
-          return [w, h]
+          dimensions = jpeg_sof_dimensions(segment)
+          return dimensions if dimensions
         end
 
         nil
+      end
+
+      def read_jpeg_segment(io)
+        marker = io.read(2)
+        return nil unless marker && marker.getbyte(0) == 0xFF
+
+        length_str = io.read(2)
+        return nil unless length_str
+
+        length = length_str.unpack1("n")
+        payload = io.read(length - 2)
+        return nil unless payload
+
+        [marker.getbyte(1), payload]
+      end
+
+      def jpeg_sof_dimensions(segment)
+        byte1, payload = segment
+        return nil unless jpeg_sof_marker?(byte1)
+
+        h = payload.byteslice(0, 2).unpack1("n")
+        w = payload.byteslice(2, 2).unpack1("n")
+        [w, h]
+      end
+
+      # SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+      def jpeg_sof_marker?(byte1)
+        byte1.between?(0xC0, 0xC3) ||
+          byte1.between?(0xC5, 0xC7) ||
+          byte1.between?(0xC9, 0xCB) ||
+          byte1.between?(0xCD, 0xCF)
       end
 
       # Parse a dimension string to EMU (English Metric Units).
@@ -235,17 +203,72 @@ module Uniword
       def parse_dimension(value)
         return nil unless value && !value.strip.empty?
 
-        stripped = value.strip.downcase
-        if stripped.end_with?("in")
-          (stripped.to_f * EMU_PER_INCH).round
-        elsif stripped.end_with?("cm")
-          (stripped.to_f * EMU_PER_CM).round
-        elsif stripped.end_with?("px", "pt")
-          stripped.to_i * EMU_PER_PX
-        elsif stripped.match?(/\A\d+\z/)
-          stripped.to_i # assume EMU when unit-less integer
+        parse_dimension_string(value.strip.downcase)
+      end
+
+      def parse_dimension_string(stripped)
+        return (stripped.to_f * EMU_PER_INCH).round if stripped.end_with?("in")
+        return (stripped.to_f * EMU_PER_CM).round if stripped.end_with?("cm")
+
+        parse_pixel_dimension(stripped)
+      end
+
+      def parse_pixel_dimension(stripped)
+        return stripped.to_i * EMU_PER_PX if stripped.end_with?("px", "pt")
+        # assume EMU when unit-less integer
+        return stripped.to_i if stripped.match?(/\A\d+\z/)
+
+        nil
+      end
+
+      def verify_image_path!(image_path)
+        return if File.exist?(image_path)
+
+        raise ArgumentError, "Image file not found: #{image_path}"
+      end
+
+      def build_image_info(part)
+        data = part.data
+        px_w, px_h = detect_pixel_dimensions(data) if data
+        ImageInfo.new(
+          name: File.basename(part.target.to_s),
+          path: "word/#{part.target}",
+          content_type: part.content_type.to_s,
+          size: data ? data.bytesize : 0,
+          width: px_w,
+          height: px_h,
+        )
+      end
+
+      def resolve_image_dimensions(image_path, width_emu, height_emu)
+        px_w, px_h = Builder::ImageBuilder.read_dimensions(image_path)
+        [width_emu || (px_w * EMU_PER_PX), height_emu || (px_h * EMU_PER_PX)]
+      end
+
+      def build_image_drawing(image_path, width_emu, height_emu, alt_text)
+        Builder::ImageBuilder.create_drawing(
+          @document, image_path,
+          width: width_emu,
+          height: height_emu,
+          alt_text: alt_text
+        )
+      end
+
+      def append_image_paragraph(drawing, position)
+        run = Wordprocessingml::Run.new
+        run.drawings << drawing
+        paragraph = Wordprocessingml::Paragraph.new
+        paragraph.runs << run
+        insert_paragraph(paragraph, position)
+      end
+
+      def insert_paragraph(paragraph, position)
+        body = @document.body ||= Wordprocessingml::Body.new
+        body.paragraphs ||= []
+        if position && position < body.paragraphs.size
+          body.paragraphs.insert(position, paragraph)
         else
-          nil
+          body.paragraphs << paragraph
         end
       end
     end
