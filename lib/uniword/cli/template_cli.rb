@@ -31,27 +31,10 @@ module Uniword
                      type: :boolean, default: false
     def list
       templates = Uniword::TemplateManager.list(options[:dir])
-
-      if templates.empty?
-        say "No templates found in #{options[:dir]}/", :yellow
-        say "Use 'uniword template create' to add templates.", :yellow
-        return
-      end
+      return report_no_templates if templates.empty?
 
       say "Available templates (#{templates.count}):", :green
-      templates.each do |t|
-        if options[:verbose]
-          say "  #{t[:name]}:", :cyan
-          say "    Path: #{t[:path]}"
-          say "    Description: #{t[:description] || '(none)'}"
-          say "    Source: #{t[:source] || '(unknown)'}"
-          say "    Markers: #{t[:markers] || 0}"
-          say "    Created: #{t[:created_at] || '(unknown)'}"
-        else
-          label = t[:description] ? " - #{t[:description]}" : ""
-          say "  - #{t[:name]}#{label}"
-        end
-      end
+      templates.each { |template| print_template(template) }
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -72,35 +55,12 @@ module Uniword
     option :verbose, aliases: "-v", desc: "Verbose output",
                      type: :boolean, default: false
     def create(name, source)
-      unless File.exist?(source)
-        say "Source file not found: #{source}", :red
-        exit 1
-      end
-
-      if options[:verbose]
-        say "Creating template '#{name}' from #{source}...",
-            :green
-      end
-
-      metadata = Uniword::TemplateManager.create(
-        name,
-        source,
-        options[:dir],
-        description: options[:description],
-      )
-
-      say "Created template '#{name}' in #{options[:dir]}/", :green
-
-      if options[:verbose]
-        say "  Description: #{metadata[:description] || '(none)'}", :cyan
-        say "  Markers: #{metadata[:markers]}", :cyan
-        say "  Created: #{metadata[:created_at]}", :cyan
-      end
+      validate_source_file(source)
+      announce_create(name, source) if options[:verbose]
+      metadata = create_template(name, source)
+      report_created_template(name, metadata)
     rescue ArgumentError => e
-      say "Error: #{e.message}", :red
-      exit 1
-    rescue Uniword::Error => e
-      handle_error(e)
+      fail_with_argument_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -127,26 +87,11 @@ module Uniword
                      type: :boolean, default: false
     def apply(template_name, output_path)
       data = load_template_data
-
-      say "Applying template '#{template_name}'...", :green if options[:verbose]
-      if options[:verbose] && data.any?
-        say "  Data keys: #{data.keys.join(', ')}",
-            :cyan
-      end
-
-      Uniword::TemplateManager.apply(
-        template_name,
-        data,
-        output_path,
-        template_dir: options[:dir],
-      )
-
+      report_apply_data(template_name, data) if options[:verbose]
+      apply_template(template_name, data, output_path)
       say "Applied template '#{template_name}' -> #{output_path}", :green
     rescue ArgumentError => e
-      say "Error: #{e.message}", :red
-      exit 1
-    rescue Uniword::Error => e
-      handle_error(e)
+      fail_with_argument_error(e)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -197,6 +142,77 @@ module Uniword
 
     private
 
+    def report_no_templates
+      say "No templates found in #{options[:dir]}/", :yellow
+      say "Use 'uniword template create' to add templates.", :yellow
+    end
+
+    def print_template(template)
+      if options[:verbose]
+        print_template_details(template)
+      else
+        print_template_summary(template)
+      end
+    end
+
+    def print_template_details(template)
+      say "  #{template[:name]}:", :cyan
+      say "    Path: #{template[:path]}"
+      say "    Description: #{template[:description] || '(none)'}"
+      say "    Source: #{template[:source] || '(unknown)'}"
+      say "    Markers: #{template[:markers] || 0}"
+      say "    Created: #{template[:created_at] || '(unknown)'}"
+    end
+
+    def print_template_summary(template)
+      label = template[:description] ? " - #{template[:description]}" : ""
+      say "  - #{template[:name]}#{label}"
+    end
+
+    def validate_source_file(source)
+      return if File.exist?(source)
+
+      say "Source file not found: #{source}", :red
+      exit 1
+    end
+
+    def announce_create(name, source)
+      say "Creating template '#{name}' from #{source}...", :green
+    end
+
+    def report_created_template(name, metadata)
+      say "Created template '#{name}' in #{options[:dir]}/", :green
+      print_created_metadata(metadata) if options[:verbose]
+    end
+
+    def create_template(name, source)
+      Uniword::TemplateManager.create(name, source, options[:dir],
+                                      description: options[:description])
+    end
+
+    def fail_with_argument_error(error)
+      say "Error: #{error.message}", :red
+      exit 1
+    end
+
+    def print_created_metadata(metadata)
+      say "  Description: #{metadata[:description] || '(none)'}", :cyan
+      say "  Markers: #{metadata[:markers]}", :cyan
+      say "  Created: #{metadata[:created_at]}", :cyan
+    end
+
+    def report_apply_data(template_name, data)
+      say "Applying template '#{template_name}'...", :green
+      return unless data.any?
+
+      say "  Data keys: #{data.keys.join(', ')}", :cyan
+    end
+
+    def apply_template(template_name, data, output_path)
+      Uniword::TemplateManager.apply(template_name, data, output_path,
+                                     template_dir: options[:dir])
+    end
+
     def validate_input_file(path)
       return if File.exist?(path)
 
@@ -242,9 +258,10 @@ module Uniword
         exit 1
       end
 
-      content = File.read(path)
-      ext = File.extname(path).downcase
+      parse_data_content(File.read(path), File.extname(path).downcase)
+    end
 
+    def parse_data_content(content, ext)
       case ext
       when ".json"
         JSON.parse(content)
