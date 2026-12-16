@@ -106,6 +106,17 @@ RSpec.describe Uniword::Validation::SchemaRegistry do
   end
 
   describe "#load_schema" do
+    it "validates an embedded image relationship through imported schemas" do
+      schema = registry.load_schema("iso/dml-main.xsd")
+      xml = <<~XML
+        <a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+                xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                r:embed="rId1"/>
+      XML
+
+      expect(schema.validate(Moxml.new.parse(xml))).to be_empty
+    end
+
     it "loads and caches a schema" do
       schema = registry.load_schema("ecma/opc-contentTypes.xsd")
       expect(schema).to be_a(Moxml::XSD::Schema)

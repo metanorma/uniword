@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allow Leptris 1.10 for compatibility with Metanorma ISO/GB rendering.
 - Preserve explicitly empty numbering level text when saving DOCX files.
 
 ### Added
