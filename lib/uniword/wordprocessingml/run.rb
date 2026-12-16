@@ -133,17 +133,9 @@ module Uniword
       #
       # @return [String] Human-readable representation
       def inspect
-        text_preview = text_string
-        text_preview = "#{text_preview[0, 37]}..." if text_preview.length > 40
-
-        flags = []
-        flags << "bold" if properties&.bold&.value == true
-        flags << "italic" if properties&.italic&.value == true
-        if flags.any?
-          "#<#{self.class} text=\"#{text_preview}\", #{flags.join(', ')}>"
-        else
-          "#<#{self.class} text=\"#{text_preview}\">"
-        end
+        flags = inspect_flags
+        suffix = flags.any? ? ", #{flags.join(', ')}" : ""
+        "#<#{self.class} text=\"#{truncated_text_preview}\"#{suffix}>"
       end
 
       # Get effective run properties including inherited from paragraph style
@@ -192,6 +184,28 @@ module Uniword
 
       private
 
+      def inspect_flags
+        flags = []
+        flags << "bold" if bold?
+        flags << "italic" if italic?
+        flags
+      end
+
+      def bold?
+        properties&.bold&.value == true
+      end
+
+      def italic?
+        properties&.italic&.value == true
+      end
+
+      def truncated_text_preview
+        preview = text_string
+        return preview if preview.length <= 40
+
+        "#{preview[0, 37]}..."
+      end
+
       # Merge two RunProperties objects with override taking precedence.
       #
       # Delegates to RunProperties#merged_over which uses the model's
@@ -211,34 +225,36 @@ module Uniword
       #
       # @return [RunProperties, nil] Inherited run properties or nil
       def inherited_from_style
-        return nil unless parent_paragraph
+        context = inherited_style_context
+        return nil unless context
 
+        style_chain_rpr(*context)
+      end
+
+      def inherited_style_context
         paragraph = parent_paragraph
+        return nil unless paragraph
+
         style_id = paragraph.style&.to_s
-
         return nil unless style_id
-        return nil unless paragraph.parent_document
 
-        styles_config = paragraph.parent_document.styles_configuration
+        styles_config = paragraph.parent_document&.styles_configuration
         return nil unless styles_config
 
-        # Find the style and follow its basedOn chain
+        [styles_config, style_id]
+      end
+
+      def style_chain_rpr(styles_config, style_id)
         visited = Set.new
         current_style_id = style_id
-
         while current_style_id && !visited.include?(current_style_id)
           visited << current_style_id
-
           style = styles_config.style_by_id(current_style_id)
-          break unless style
-
-          # Return run properties if this style defines them
+          return nil unless style
           return style.rPr if style.rPr
 
-          # Move up the basedOn chain
           current_style_id = style.basedOn&.val
         end
-
         nil
       end
 
