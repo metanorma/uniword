@@ -31,22 +31,10 @@ module Uniword
     option :max_level, desc: "Maximum heading level (1-6)", type: :numeric,
                        default: 6
     def generate(path)
-      doc = load_document(path)
-      generator = Uniword::Toc::TocGenerator.new(doc)
-      entries = generator.generate(max_level: options[:max_level])
+      entries = toc_generator(path).generate(max_level: options[:max_level])
+      return say_no_headings if entries.empty?
 
-      if entries.empty?
-        say "No headings found in document.", :yellow
-        return
-      end
-
-      if options[:json]
-        puts JSON.pretty_generate(entries.map(&:to_h))
-      else
-        display_entries(entries)
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      report_entries(entries)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -75,25 +63,12 @@ module Uniword
                      type: :boolean, default: false
     def insert(path)
       doc = load_document(path)
-      generator = Uniword::Toc::TocGenerator.new(doc)
+      generator = toc_generator_for(doc)
       entries = generator.generate(max_level: options[:max_level])
+      return say_no_headings_to_insert if entries.empty?
 
-      if entries.empty?
-        say "No headings found. Nothing to insert.", :yellow
-        return
-      end
-
-      generator.insert(entries,
-                       position: options[:position],
-                       max_level: options[:max_level])
-
-      save_with_field_updates(doc, options[:output])
-
-      say "TOC inserted with #{entries.count} entries at " \
-          "position #{options[:position]}.", :green
-      say "Saved to: #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
+      insert_and_save(doc, generator, entries)
+      report_inserted(entries)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
@@ -119,25 +94,62 @@ module Uniword
                      type: :boolean, default: false
     def update(path)
       doc = load_document(path)
-      generator = Uniword::Toc::TocGenerator.new(doc)
-      entries = generator.update(max_level: options[:max_level])
-
-      if entries.empty?
-        say "No existing TOC found or no headings in document.", :yellow
-        return
-      end
+      entries = toc_generator_for(doc).update(max_level: options[:max_level])
+      return say_no_toc_to_update if entries.empty?
 
       save_with_field_updates(doc, options[:output])
-
-      say "TOC updated with #{entries.count} entries.", :green
-      say "Saved to: #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
+      report_updated(entries)
     rescue StandardError => e
       handle_error(e, verbose: options[:verbose])
     end
 
     private
+
+    def insert_and_save(doc, generator, entries)
+      generator.insert(entries,
+                       position: options[:position],
+                       max_level: options[:max_level])
+      save_with_field_updates(doc, options[:output])
+    end
+
+    def toc_generator(path)
+      toc_generator_for(load_document(path))
+    end
+
+    def toc_generator_for(doc)
+      Uniword::Toc::TocGenerator.new(doc)
+    end
+
+    def report_entries(entries)
+      if options[:json]
+        puts JSON.pretty_generate(entries.map(&:to_h))
+      else
+        display_entries(entries)
+      end
+    end
+
+    def say_no_headings
+      say "No headings found in document.", :yellow
+    end
+
+    def say_no_headings_to_insert
+      say "No headings found. Nothing to insert.", :yellow
+    end
+
+    def say_no_toc_to_update
+      say "No existing TOC found or no headings in document.", :yellow
+    end
+
+    def report_inserted(entries)
+      say "TOC inserted with #{entries.count} entries at " \
+          "position #{options[:position]}.", :green
+      say "Saved to: #{options[:output]}", :green
+    end
+
+    def report_updated(entries)
+      say "TOC updated with #{entries.count} entries.", :green
+      say "Saved to: #{options[:output]}", :green
+    end
 
     # Set w:updateFields (unless disabled) and save the document.
     def save_with_field_updates(doc, output)
