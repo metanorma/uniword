@@ -190,36 +190,31 @@ module Uniword
       # @param document [Object] The document
       # @return [Array] Array of hyperlinks
       def extract_hyperlinks(document)
-        links = []
+        return [] unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
 
-        # Extract from paragraphs
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-          document.paragraphs.each do |para|
-            links.concat(extract_links_from_paragraph(para))
-          end
-        end
-
-        # Extract from tables
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-          document.tables.each do |table|
-            links.concat(extract_links_from_table(table))
-          end
-        end
-
-        # Extract from headers/footers
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot) && document.headers
-          document.headers.each do |header|
-            links.concat(extract_links_from_section(header))
-          end
-        end
-
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot) && document.footers
-          document.footers.each do |footer|
-            links.concat(extract_links_from_section(footer))
-          end
-        end
-
+        links = extract_paragraph_links(document)
+        links.concat(extract_table_links(document))
+        links.concat(extract_section_links(document.headers))
+        links.concat(extract_section_links(document.footers))
         links.uniq
+      end
+
+      def extract_paragraph_links(document)
+        extract_links_from_paragraphs(document.paragraphs)
+      end
+
+      def extract_table_links(document)
+        document.tables.flat_map { |table| extract_links_from_table(table) }
+      end
+
+      def extract_section_links(sections)
+        return [] unless sections
+
+        sections.flat_map { |section| extract_links_from_section(section) }
+      end
+
+      def extract_links_from_paragraphs(paragraphs)
+        paragraphs.flat_map { |para| extract_links_from_paragraph(para) }
       end
 
       # Extract links from paragraph.
@@ -245,21 +240,14 @@ module Uniword
       # @param table [Object] The table
       # @return [Array] Array of links
       def extract_links_from_table(table)
-        links = []
+        rows = table.rows || []
+        rows.grep(Uniword::Wordprocessingml::TableRow)
+          .flat_map { |row| extract_links_from_row(row) }
+      end
 
-        table.rows&.each do |row|
-          next unless row.is_a?(Uniword::Wordprocessingml::TableRow)
-
-          row.cells.each do |cell|
-            next unless cell.is_a?(Uniword::Wordprocessingml::TableCell)
-
-            cell.paragraphs.each do |para|
-              links.concat(extract_links_from_paragraph(para))
-            end
-          end
-        end
-
-        links
+      def extract_links_from_row(row)
+        row.cells.grep(Uniword::Wordprocessingml::TableCell)
+          .flat_map { |cell| extract_links_from_paragraphs(cell.paragraphs) }
       end
 
       # Extract links from document section (header/footer).
@@ -267,13 +255,7 @@ module Uniword
       # @param section [Object] The section
       # @return [Array] Array of links
       def extract_links_from_section(section)
-        links = []
-
-        section.paragraphs&.each do |para|
-          links.concat(extract_links_from_paragraph(para))
-        end
-
-        links
+        extract_links_from_paragraphs(section.paragraphs || [])
       end
 
       # Extract footnote references from document.
@@ -281,31 +263,17 @@ module Uniword
       # @param document [Object] The document
       # @return [Array] Array of footnote references
       def extract_footnote_references(document)
-        refs = []
+        return [] unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
 
-        # Check if document has footnotes
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-          footnotes = document.footnotes
-          case footnotes
-          when Hash
-            refs.concat(footnotes.values)
-          when Array
-            refs.concat(footnotes)
-          end
+        values_of(document.footnotes) + values_of(document.endnotes)
+      end
+
+      def values_of(notes)
+        case notes
+        when Hash then notes.values
+        when Array then notes
+        else []
         end
-
-        # Check if document has endnotes
-        if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-          endnotes = document.endnotes
-          case endnotes
-          when Hash
-            refs.concat(endnotes.values)
-          when Array
-            refs.concat(endnotes)
-          end
-        end
-
-        refs
       end
     end
   end
