@@ -88,30 +88,28 @@ module Uniword
       # @param paragraph [Paragraph] Paragraph to analyze
       # @return [Symbol, nil] Detected style or nil
       def detect_paragraph_style(paragraph)
-        props = paragraph.properties
+        style_from_outline_level(paragraph.properties) ||
+          style_from_name(paragraph.style) ||
+          :normal
+      end
 
-        # Check outline level for headings
-        if props&.outline_level
-          case props.outline_level
-          when 0, 1
-            return :heading1
-          when 2
-            return :heading2
-          when 3
-            return :heading3
-          end
+      def style_from_outline_level(props)
+        case props&.outline_level
+        when 0, 1 then :heading1
+        when 2 then :heading2
+        when 3 then :heading3
         end
+      end
 
-        # Check style name
-        if paragraph.style
-          style_name = paragraph.style.to_s.downcase
-          return :heading1 if style_name.include?("heading 1")
-          return :heading2 if style_name.include?("heading 2")
-          return :heading3 if style_name.include?("heading 3")
-        end
+      def style_from_name(style)
+        return nil unless style
 
-        # Default to normal
-        :normal
+        style_name = style.to_s.downcase
+        return :heading1 if style_name.include?("heading 1")
+        return :heading2 if style_name.include?("heading 2")
+        return :heading3 if style_name.include?("heading 3")
+
+        nil
       end
 
       # Remove direct formatting from runs
@@ -122,13 +120,16 @@ module Uniword
           paragraph.runs.each do |run|
             next unless run.properties
 
-            # Preserve semantic formatting if configured
-            if @preserve_semantic_styles
-              preserve_semantic_run_properties(run)
-            else
-              clear_all_run_properties(run)
-            end
+            format_run(run)
           end
+        end
+      end
+
+      def format_run(run)
+        if @preserve_semantic_styles
+          preserve_semantic_run_properties(run)
+        else
+          clear_all_run_properties(run)
         end
       end
 
@@ -137,16 +138,11 @@ module Uniword
       # @param run [Run] Run to process
       def preserve_semantic_run_properties(run)
         props = run.properties
-
-        # Preserve bold for emphasis
         bold = props&.bold
-        # Preserve italic for emphasis
         italic = props&.italic
 
-        # Clear all properties
         clear_all_run_properties(run)
 
-        # Restore semantic properties
         props.bold = bold if bold
         return unless italic
 
@@ -160,14 +156,9 @@ module Uniword
         props = run.properties
         return unless props
 
-        # Reset font properties
         props.font_size = nil
         props.font_name = nil
         props.color = nil
-
-        # Reset text effects (keep if you want to preserve semantic formatting)
-        # props.bold = nil
-        # props.italic = nil
         props.underline = nil
         props.strike = nil
       end
