@@ -10,30 +10,26 @@ module Uniword
     module RunUtils
       module_function
 
+      # Structural elements that make a run non-empty and non-text-only.
+      STRUCTURAL_ELEMENTS = %i[
+        drawings pictures alternate_content footnote_reference
+        endnote_reference footnote_ref endnote_ref comment_reference
+        field_char instr_text sym tab position_tab no_break_hyphen del_text
+      ].freeze
+
+      # Additional structural elements that make a run non-empty.
+      EMPTY_RUN_EXTRA_ELEMENTS = %i[
+        last_rendered_page_break separator_char continuation_separator_char
+      ].freeze
+
       # Whether a run contains no renderable content.
       #
       # A run is empty only if it has no text content and no structural
       # elements (breaks, tabs, drawings, field chars, etc.).
       def empty_run?(run)
         return false if Array(run.break).any?
-        return false if run.tab
-        return false if run.drawings&.any?
-        return false if run.pictures&.any?
-        return false if run.alternate_content
-        return false if run.footnote_reference
-        return false if run.endnote_reference
-        return false if run.footnote_ref
-        return false if run.endnote_ref
-        return false if run.comment_reference
-        return false if run.field_char
-        return false if run.instr_text
-        return false if run.position_tab
-        return false if run.del_text
-        return false if run.no_break_hyphen
-        return false if run.sym
-        return false if run.last_rendered_page_break
-        return false if run.separator_char
-        return false if run.continuation_separator_char
+        return false if elements_present?(run, STRUCTURAL_ELEMENTS)
+        return false if elements_present?(run, EMPTY_RUN_EXTRA_ELEMENTS)
 
         run.text_string.empty?
       end
@@ -43,34 +39,24 @@ module Uniword
       # Runs with drawings, breaks, tabs, field chars, etc. are NOT
       # text-only and should never be merged with other runs.
       def text_only_run?(run)
-        return false if run.drawings&.any?
-        return false if run.pictures&.any?
-        return false if run.alternate_content
-        return false if run.footnote_reference
-        return false if run.endnote_reference
-        return false if run.footnote_ref
-        return false if run.endnote_ref
-        return false if run.comment_reference
-        return false if run.field_char
-        return false if run.instr_text
-        return false if run.sym
+        return false if elements_present?(run, STRUCTURAL_ELEMENTS)
         return false if Array(run.break).any?
-        return false if run.tab
-        return false if run.position_tab
-        return false if run.no_break_hyphen
-        return false if run.del_text
 
         true
       end
 
-      # Whether two runs have identical formatting (RunProperties).
-      def properties_match?(a, b)
-        rpr_a = a.properties
-        rpr_b = b.properties
-        return true if rpr_a.nil? && rpr_b.nil?
-        return false if rpr_a.nil? || rpr_b.nil?
+      def elements_present?(run, names)
+        names.any? { |name| Array(run.method(name).call).any? }
+      end
 
-        rpr_a.to_xml == rpr_b.to_xml
+      # Whether two runs have identical formatting (RunProperties).
+      def properties_match?(first, second)
+        rpr_first = first.properties
+        rpr_second = second.properties
+        return true if rpr_first.nil? && rpr_second.nil?
+        return false if rpr_first.nil? || rpr_second.nil?
+
+        rpr_first.to_xml == rpr_second.to_xml
       end
 
       # Whether two text-only runs can be merged.
