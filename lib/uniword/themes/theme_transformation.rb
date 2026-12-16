@@ -29,6 +29,11 @@ module Uniword
       COLOR_KEYS = %i[dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink
                       fol_hlink].freeze
 
+      # Path to the bundled default Office theme XML.
+      OFFICE_THEME_PATH = File.expand_path(
+        "../../../data/themes/office_theme.xml", __dir__
+      ).freeze
+
       # Transform friendly theme to Word theme
       #
       # @param friendly_theme [Themes::Theme] The friendly theme
@@ -64,19 +69,14 @@ module Uniword
 
         Drawingml::ColorScheme.new(
           name: friendly_colors.name,
-          dk1: build_color_reference(friendly_colors[:dk1], Drawingml::Dk1Color),
-          lt1: build_color_reference(friendly_colors[:lt1], Drawingml::Lt1Color),
-          dk2: build_color_reference(friendly_colors[:dk2], Drawingml::Dk2Color),
-          lt2: build_color_reference(friendly_colors[:lt2], Drawingml::Lt2Color),
-          accent1: build_color_reference(friendly_colors[:accent1], Drawingml::Accent1Color),
-          accent2: build_color_reference(friendly_colors[:accent2], Drawingml::Accent2Color),
-          accent3: build_color_reference(friendly_colors[:accent3], Drawingml::Accent3Color),
-          accent4: build_color_reference(friendly_colors[:accent4], Drawingml::Accent4Color),
-          accent5: build_color_reference(friendly_colors[:accent5], Drawingml::Accent5Color),
-          accent6: build_color_reference(friendly_colors[:accent6], Drawingml::Accent6Color),
-          hlink: build_color_reference(friendly_colors[:hlink], Drawingml::HlinkColor),
-          fol_hlink: build_color_reference(friendly_colors[:fol_hlink], Drawingml::FolHlinkColor),
+          **color_reference_attributes(friendly_colors),
         )
+      end
+
+      def color_reference_attributes(friendly_colors)
+        Drawingml::ColorScheme::COLOR_CLASSES.to_h do |key, klass|
+          [key, build_color_reference(friendly_colors[key], klass)]
+        end
       end
 
       # Build OOXML FontScheme from friendly font scheme.
@@ -107,10 +107,6 @@ module Uniword
       end
 
       private
-
-      OFFICE_THEME_PATH = File.expand_path(
-        "../../../data/themes/office_theme.xml", __dir__
-      ).freeze
 
       def default_format_scheme
         @default_format_scheme ||=
@@ -194,17 +190,17 @@ module Uniword
         word_colors = word_theme.theme_elements&.clr_scheme
         return nil unless word_colors
 
-        colors = {}
-        COLOR_KEYS.each do |key|
-          if (color_ref = word_colors.color_by_name(key))
-            colors[key] = extract_hex_color(color_ref)
-          end
-        end
-
         ColorScheme.new(
           name: word_colors.name,
-          colors: colors,
+          colors: extract_color_map(word_colors),
         )
+      end
+
+      def extract_color_map(word_colors)
+        COLOR_KEYS.each_with_object({}) do |key, colors|
+          color_ref = word_colors.color_by_name(key)
+          colors[key] = extract_hex_color(color_ref) if color_ref
+        end
       end
 
       # Extract hex color from OOXML color reference
@@ -231,13 +227,27 @@ module Uniword
 
         FontScheme.new(
           name: word_fonts.name,
-          major_font: word_fonts.major_font_obj&.latin&.typeface,
-          minor_font: word_fonts.minor_font_obj&.latin&.typeface,
-          major_east_asian: word_fonts.major_font_obj&.ea&.typeface,
-          major_complex_script: word_fonts.major_font_obj&.cs&.typeface,
-          minor_east_asian: word_fonts.minor_font_obj&.ea&.typeface,
-          minor_complex_script: word_fonts.minor_font_obj&.cs&.typeface,
+          **font_scheme_attributes(word_fonts),
         )
+      end
+
+      def font_scheme_attributes(word_fonts)
+        major = word_fonts.major_font_obj
+        minor = word_fonts.minor_font_obj
+        {
+          major_font: font_typeface(major, :latin),
+          minor_font: font_typeface(minor, :latin),
+          major_east_asian: font_typeface(major, :ea),
+          major_complex_script: font_typeface(major, :cs),
+          minor_east_asian: font_typeface(minor, :ea),
+          minor_complex_script: font_typeface(minor, :cs),
+        }
+      end
+
+      def font_typeface(font, part)
+        return nil unless font
+
+        font.method(part).call&.typeface
       end
     end
   end
