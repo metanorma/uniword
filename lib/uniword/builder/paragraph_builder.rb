@@ -39,39 +39,11 @@ module Uniword
       # @return [self]
       def <<(element)
         case element
-        when String
-          append_string(element)
-        when Omml::Models::CTOMath, Omml::Models::OMath
-          @model.o_maths << element
-          track_element_order("oMath")
-        when Omml::Models::OMathPara
-          @model.o_math_paras << element
-          track_element_order("oMathPara")
-        when Wordprocessingml::Run
-          append_run(element)
-        when Wordprocessingml::Hyperlink
-          @model.hyperlinks << element
-          track_element_order("hyperlink")
-        when Properties::TabStop
-          ensure_properties
-          @model.properties.tabs ||= Properties::Tabs.new
-          @model.properties.tabs << element
-        when Wordprocessingml::BookmarkStart
-          @model.bookmark_starts << element
-          track_element_order("bookmarkStart")
-        when Wordprocessingml::BookmarkEnd
-          @model.bookmark_ends << element
-          track_element_order("bookmarkEnd")
-        when Wordprocessingml::StructuredDocumentTag
-          @model.sdts << element
-          track_element_order("sdt")
-        when Wordprocessingml::SimpleField
-          @model.simple_fields << element
-          track_element_order("fldSimple")
-        when RunBuilder
-          append_run(element.build)
-        else
-          raise ArgumentError, "Cannot add #{element.class} to paragraph"
+        when String then append_string(element)
+        when RunBuilder then append_run(element.build)
+        when Wordprocessingml::Run then append_run(element)
+        when Properties::TabStop then append_tab_stop(element)
+        else append_collection_element(element)
         end
         self
       end
@@ -166,20 +138,61 @@ module Uniword
 
       private
 
+      def append_collection_element(element)
+        match = element_collection_map.find { |klass, _| element.is_a?(klass) }
+        unless match
+          raise ArgumentError, "Cannot add #{element.class} to paragraph"
+        end
+
+        append_ordered_element(element, *match.last)
+      end
+
+      def append_ordered_element(element, collection, tag)
+        @model.method(collection).call << element
+        track_element_order(tag)
+      end
+
+      def element_collection_map
+        {
+          Omml::Models::CTOMath => [:o_maths, "oMath"],
+          Omml::Models::OMath => [:o_maths, "oMath"],
+          Omml::Models::OMathPara => [:o_math_paras, "oMathPara"],
+          Wordprocessingml::Hyperlink => [:hyperlinks, "hyperlink"],
+          Wordprocessingml::BookmarkStart => [:bookmark_starts, "bookmarkStart"],
+          Wordprocessingml::BookmarkEnd => [:bookmark_ends, "bookmarkEnd"],
+          Wordprocessingml::StructuredDocumentTag => [:sdts, "sdt"],
+          Wordprocessingml::SimpleField => [:simple_fields, "fldSimple"],
+        }
+      end
+
+      def append_tab_stop(element)
+        ensure_properties
+        @model.properties.tabs ||= Properties::Tabs.new
+        @model.properties.tabs << element
+      end
+
       def assign_tracking_attributes
         if @allocator
-          @model.rsid_r = @allocator.alloc_rsid
-          @model.para_id = Wordprocessingml::W14ParaId.new(@allocator.alloc_para_id)
+          assign_allocated_ids
         else
-          idx = self.class.mutex.synchronize do
-            self.class.sequence += 1
-          end
-          hash = Digest::SHA256.hexdigest("para:#{idx}:#{Process.pid}")
-          @model.rsid_r = hash[0, 8]
-          @model.para_id = Wordprocessingml::W14ParaId.new(hash[8, 8])
+          assign_hashed_ids
         end
         @model.rsid_r_default = "00000000"
         @model.text_id = Wordprocessingml::W14TextId.new("77777777")
+      end
+
+      def assign_allocated_ids
+        @model.rsid_r = @allocator.alloc_rsid
+        @model.para_id = Wordprocessingml::W14ParaId.new(@allocator.alloc_para_id)
+      end
+
+      def assign_hashed_ids
+        idx = self.class.mutex.synchronize do
+          self.class.sequence += 1
+        end
+        hash = Digest::SHA256.hexdigest("para:#{idx}:#{Process.pid}")
+        @model.rsid_r = hash[0, 8]
+        @model.para_id = Wordprocessingml::W14ParaId.new(hash[8, 8])
       end
 
       def append_run(run)
@@ -198,24 +211,30 @@ module Uniword
         return if str.nil? || str.empty?
 
         unless str.include?("\n")
-          @model.runs << Wordprocessingml::Run.new(text: str)
-          track_element_order("r")
+          add_paragraph_run(Wordprocessingml::Run.new(text: str))
           return
         end
 
+        append_multiline_string(str)
+      end
+
+      def append_multiline_string(str)
         segments = str.split("\n", -1)
         segments.each_with_index do |seg, i|
-          unless seg.empty?
-            @model.runs << Wordprocessingml::Run.new(text: seg)
-            track_element_order("r")
-          end
-          if i < segments.size - 1
-            br_run = Wordprocessingml::Run.new
-            br_run.break = Wordprocessingml::Break.new
-            @model.runs << br_run
-            track_element_order("r")
-          end
+          add_paragraph_run(Wordprocessingml::Run.new(text: seg)) unless seg.empty?
+          add_paragraph_run(line_break_run) if i < segments.size - 1
         end
+      end
+
+      def add_paragraph_run(run)
+        @model.runs << run
+        track_element_order("r")
+      end
+
+      def line_break_run
+        run = Wordprocessingml::Run.new
+        run.break = Wordprocessingml::Break.new
+        run
       end
 
       def properties_tag
