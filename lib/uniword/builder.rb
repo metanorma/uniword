@@ -60,22 +60,52 @@ module Uniword
       run = Wordprocessingml::Run.new(text: content)
       return run if formatting.empty?
 
+      run.properties = build_run_properties(formatting)
+      run
+    end
+
+    def self.build_run_properties(formatting)
       props = Wordprocessingml::RunProperties.new
+      apply_flag_properties(props, formatting)
+      apply_value_properties(props, formatting)
+      props
+    end
+
+    def self.apply_flag_properties(props, formatting)
+      apply_text_toggle_properties(props, formatting)
+      apply_case_properties(props, formatting)
+    end
+
+    def self.apply_text_toggle_properties(props, formatting)
       props.bold = Properties::Bold.new(value: true) if formatting[:bold]
       props.italic = Properties::Italic.new(value: true) if formatting[:italic]
-      if formatting[:underline]
-        val = formatting[:underline] == true ? "single" : formatting[:underline].to_s
-        props.underline = Properties::Underline.new(value: val)
-      end
-      props.color = Properties::ColorValue.new(value: formatting[:color].to_s) if formatting[:color]
-      props.size = Properties::FontSize.new(value: formatting[:size].to_i * 2) if formatting[:size]
-      props.font = formatting[:font] if formatting[:font]
-      props.highlight = Properties::Highlight.new(value: formatting[:highlight].to_s) if formatting[:highlight]
+      props.underline = underline_value(formatting[:underline]) if formatting[:underline]
+    end
+
+    def self.apply_case_properties(props, formatting)
       props.strike = Properties::Strike.new(value: true) if formatting[:strike]
       props.small_caps = Properties::SmallCaps.new(value: true) if formatting[:small_caps]
       props.caps = Properties::Caps.new(value: true) if formatting[:caps]
-      run.properties = props
-      run
+    end
+
+    def self.underline_value(value)
+      val = value == true ? "single" : value.to_s
+      Properties::Underline.new(value: val)
+    end
+
+    def self.apply_value_properties(props, formatting)
+      apply_color_size_properties(props, formatting)
+      apply_font_highlight_properties(props, formatting)
+    end
+
+    def self.apply_color_size_properties(props, formatting)
+      props.color = Properties::ColorValue.new(value: formatting[:color].to_s) if formatting[:color]
+      props.size = Properties::FontSize.new(value: formatting[:size].to_i * 2) if formatting[:size]
+    end
+
+    def self.apply_font_highlight_properties(props, formatting)
+      props.font = formatting[:font] if formatting[:font]
+      props.highlight = Properties::Highlight.new(value: formatting[:highlight].to_s) if formatting[:highlight]
     end
 
     # Factory: creates a Hyperlink with optional text run
@@ -217,32 +247,25 @@ module Uniword
       # @return [Wordprocessingml::Paragraph]
       def build_field_paragraph(instruction)
         para = Wordprocessingml::Paragraph.new
-
-        # Begin character inside a run
-        run_begin = Wordprocessingml::Run.new
-        run_begin.field_char = Wordprocessingml::FieldChar.new
-        run_begin.field_char.fldCharType = "begin"
-        para.runs << run_begin
-
-        # Instruction text inside a run
-        run_instr = Wordprocessingml::Run.new
-        run_instr.instr_text = Wordprocessingml::InstrText.new
-        run_instr.instr_text.text = instruction
-        para.runs << run_instr
-
-        # Separate character inside a run
-        run_sep = Wordprocessingml::Run.new
-        run_sep.field_char = Wordprocessingml::FieldChar.new
-        run_sep.field_char.fldCharType = "separate"
-        para.runs << run_sep
-
-        # End character inside a run
-        run_end = Wordprocessingml::Run.new
-        run_end.field_char = Wordprocessingml::FieldChar.new
-        run_end.field_char.fldCharType = "end"
-        para.runs << run_end
-
+        para.runs << field_char_run("begin")
+        para.runs << instruction_run(instruction)
+        para.runs << field_char_run("separate")
+        para.runs << field_char_run("end")
         para
+      end
+
+      def field_char_run(type)
+        run = Wordprocessingml::Run.new
+        run.field_char = Wordprocessingml::FieldChar.new
+        run.field_char.fldCharType = type
+        run
+      end
+
+      def instruction_run(instruction)
+        run = Wordprocessingml::Run.new
+        run.instr_text = Wordprocessingml::InstrText.new
+        run.instr_text.text = instruction
+        run
       end
     end
 
