@@ -41,26 +41,8 @@ module Uniword
       # @param force [Boolean] Overwrite existing cache entries
       # @return [Integer] Number of resources imported
       def import_all_of_type(type, force: false)
-        unless word.installed?
-          raise ArgumentError,
-                "Microsoft Word is not installed"
-        end
-
-        available = available_resources(type)
-        count = 0
-
-        available.each do |name|
-          next if !force && cache.exists?(type, name)
-
-          begin
-            import_one(type, name)
-            count += 1
-          rescue StandardError => e
-            warn "Failed to import #{type} '#{name}': #{e.message}"
-          end
-        end
-
-        count
+        ensure_word_installed!
+        import_available(type, force: force) { |name| import_one(type, name) }
       end
 
       # Import all resources from Word
@@ -90,29 +72,26 @@ module Uniword
       # @return [Object] Loaded resource
       def load_from_word(type, name)
         case type
-        when :theme
-          path = File.join(word.themes_path, "#{name}.thmx")
-          unless File.exist?(path)
-            raise ArgumentError,
-                  "Theme not found: #{name}"
-          end
-
-          Uniword::Ooxml::ThmxPackage.from_file(path)&.theme
-        when :styleset
-          path = File.join(word.stylesets_path, "#{name}.dotx")
-          unless File.exist?(path)
-            raise ArgumentError,
-                  "StyleSet not found: #{name}"
-          end
-
-          Uniword::Ooxml::DotxPackage.from_file(path)&.styles_configuration
-        when :color_scheme
-          ColorSchemeLoader.load(name)
-        when :font_scheme
-          FontSchemeLoader.load(name)
-        else
-          raise ArgumentError, "Unsupported resource type: #{type}"
+        when :theme then load_theme(name)
+        when :styleset then load_styleset(name)
+        when :color_scheme then ColorSchemeLoader.load(name)
+        when :font_scheme then FontSchemeLoader.load(name)
+        else raise ArgumentError, "Unsupported resource type: #{type}"
         end
+      end
+
+      def load_theme(name)
+        path = File.join(word.themes_path, "#{name}.thmx")
+        raise ArgumentError, "Theme not found: #{name}" unless File.exist?(path)
+
+        Uniword::Ooxml::ThmxPackage.from_file(path)&.theme
+      end
+
+      def load_styleset(name)
+        path = File.join(word.stylesets_path, "#{name}.dotx")
+        raise ArgumentError, "StyleSet not found: #{name}" unless File.exist?(path)
+
+        Uniword::Ooxml::DotxPackage.from_file(path)&.styles_configuration
       end
 
       # Get list of available resources from Word or bundled data
@@ -121,16 +100,11 @@ module Uniword
       # @return [Array<String>] Available resource names
       def available_resources(type)
         case type
-        when :theme
-          word.available_themes
-        when :styleset
-          word.available_stylesets
-        when :color_scheme
-          ColorSchemeLoader.available_schemes
-        when :font_scheme
-          FontSchemeLoader.available_schemes
-        else
-          []
+        when :theme then word.available_themes
+        when :styleset then word.available_stylesets
+        when :color_scheme then ColorSchemeLoader.available_schemes
+        when :font_scheme then FontSchemeLoader.available_schemes
+        else []
         end
       end
 
@@ -140,22 +114,35 @@ module Uniword
       # @param force [Boolean] Overwrite existing cache entries
       # @return [Integer] Number of resources imported
       def import_bundled(type, force: false)
+        import_available(type, force: force) do |name|
+          resource = load_from_word(type, name)
+          cache.write(type, name, resource.to_yaml)
+        end
+      end
+
+      def import_available(type, force:)
         available = available_resources(type)
         count = 0
-
         available.each do |name|
           next if !force && cache.exists?(type, name)
 
-          begin
-            resource = load_from_word(type, name)
-            cache.write(type, name, resource.to_yaml)
-            count += 1
-          rescue StandardError => e
-            warn "Failed to import #{type} '#{name}': #{e.message}"
-          end
+          count += 1 if import_if_successful(type, name) { yield name }
         end
-
         count
+      end
+
+      def import_if_successful(type, name)
+        yield
+        true
+      rescue StandardError => e
+        warn "Failed to import #{type} '#{name}': #{e.message}"
+        nil
+      end
+
+      def ensure_word_installed!
+        return if word.installed?
+
+        raise ArgumentError, "Microsoft Word is not installed"
       end
     end
   end
