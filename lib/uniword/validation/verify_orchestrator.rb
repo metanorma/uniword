@@ -20,6 +20,9 @@ module Uniword
     #   puts report.to_json
     #   puts TerminalFormatter.new.format(report)
     class VerifyOrchestrator
+      # OPC issue codes that skip the downstream verification layers.
+      CRITICAL_OPC_CODES = %w[OPC-001 OPC-004].freeze
+
       attr_reader :xsd_validation
 
       # Initialize the orchestrator.
@@ -35,120 +38,85 @@ module Uniword
       # @return [Report::VerificationReport] Verification results
       def verify(path)
         start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        layers = []
-
-        # Layer 1: OPC Package
         opc_layer = run_opc_layer(path)
-        layers << opc_layer
-
-        # Only skip downstream layers for critical OPC failures:
-        # ZIP can't be opened (OPC-001) or word/document.xml missing (OPC-004)
-        critical_failure = opc_layer.issues.any? do |i|
-          %w[OPC-001 OPC-004].include?(i.code)
-        end
-
-        if critical_failure
-          layers << Report::LayerResult.new(
-            name: "XSD Schema", status: "skipped", duration_ms: 0, issues: [],
-          )
-          layers << Report::LayerResult.new(
-            name: "Word Document", status: "skipped", duration_ms: 0, issues: [],
-          )
-        else
-          layers << run_xsd_layer(path)
-          layers << run_semantic_layer(path)
-        end
-
-        end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        total_ms = ((end_time - start_time) * 1000).round
-
-        Report::VerificationReport.new(
-          file_path: path,
-          valid: layers.all?(&:pass?),
-          duration_ms: total_ms,
-          layers: layers,
-        )
+        layers = [opc_layer] + downstream_layers(path, opc_layer)
+        total_ms = elapsed_ms(start_time)
+        Report::VerificationReport.new(file_path: path, valid: layers.all?(&:pass?),
+                                       duration_ms: total_ms, layers: layers)
       end
 
       private
 
+      def downstream_layers(path, opc_layer)
+        return skipped_layers if critical_opc_failure?(opc_layer)
+
+        [run_xsd_layer(path), run_semantic_layer(path)]
+      end
+
+      def critical_opc_failure?(opc_layer)
+        opc_layer.issues.any? { |i| CRITICAL_OPC_CODES.include?(i.code) }
+      end
+
+      def skipped_layers
+        [skipped_layer("XSD Schema"), skipped_layer("Word Document")]
+      end
+
+      def skipped_layer(name)
+        Report::LayerResult.new(name: name, status: "skipped", duration_ms: 0,
+                                issues: [])
+      end
+
+      def elapsed_ms(start_time)
+        ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time) * 1000).round
+      end
+
       def run_opc_layer(path)
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        validator = OpcValidator.new
-        issues = validator.validate(path)
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-
-        status = issues.any? { |i| i.severity == "error" } ? "fail" : "pass"
-
+        issues = OpcValidator.new.validate(path)
         Report::LayerResult.new(
           name: "OPC Package",
-          status: status,
-          duration_ms: duration,
+          status: issues.any? { |i| i.severity == "error" } ? "fail" : "pass",
+          duration_ms: elapsed_ms(start),
           issues: issues,
         )
       end
 
       def run_xsd_layer(path)
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
         config = @xsd_validation ? { "xml_schema" => { "xsd_validation" => true } } : {}
-        validator = Validators::XmlSchemaValidator.new(config)
-        result = validator.validate(path)
-
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
-
-        # Extract issues from the LayerValidationResult
-        issues = extract_issues(result)
-
-        Report::LayerResult.new(
-          name: "XSD Schema",
-          status: result.valid? ? "pass" : "fail",
-          duration_ms: duration,
-          issues: issues,
-        )
+        result = Validators::XmlSchemaValidator.new(config).validate(path)
+        layer_result("XSD Schema", result, start)
       end
 
       def run_semantic_layer(path)
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        validator = Validators::DocumentSemanticsValidator.new
-        result = validator.validate(path)
-        duration = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000).round
+        result = Validators::DocumentSemanticsValidator.new.validate(path)
+        layer_result("Word Document", result, start)
+      end
 
-        issues = extract_issues(result)
-
+      def layer_result(name, result, start)
         Report::LayerResult.new(
-          name: "Word Document",
+          name: name,
           status: result.valid? ? "pass" : "fail",
-          duration_ms: duration,
-          issues: issues,
+          duration_ms: elapsed_ms(start),
+          issues: extract_issues(result),
         )
       end
 
       def extract_issues(layer_result)
-        # LayerValidationResult stores issues as error/warning/info hashes
-        # We need to convert them to ValidationIssue objects
-        issues = layer_result.errors.map do |err|
+        convert_issues(layer_result.errors, "error") +
+          convert_issues(layer_result.warnings, "warning") +
+          convert_issues(layer_result.infos, "info")
+      end
+
+      def convert_issues(entries, severity)
+        entries.map do |entry|
           Report::ValidationIssue.new(
-            severity: "error",
-            code: extract_code(err[:message]),
-            message: clean_message(err[:message]),
+            severity: severity,
+            code: extract_code(entry[:message]),
+            message: clean_message(entry[:message]),
           )
         end
-        layer_result.warnings.each do |warn|
-          issues << Report::ValidationIssue.new(
-            severity: "warning",
-            code: extract_code(warn[:message]),
-            message: clean_message(warn[:message]),
-          )
-        end
-        layer_result.infos.each do |info|
-          issues << Report::ValidationIssue.new(
-            severity: "info",
-            code: extract_code(info[:message]),
-            message: clean_message(info[:message]),
-          )
-        end
-        issues
       end
 
       def extract_code(message)
