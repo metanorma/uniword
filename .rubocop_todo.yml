@@ -40,11 +40,10 @@ Lint/MissingSuper:
     - 'lib/uniword/find_replace/regex_matcher.rb'
     - 'lib/uniword/find_replace/string_matcher.rb'
 
-# Offense count: 2
+# Offense count: 1
 Lint/NoReturnInBeginEndBlocks:
   Exclude:
     - 'lib/uniword/docx/reconciler/helpers.rb'
-    - 'lib/uniword/resource/font_substitutor.rb'
 
 # Offense count: 3
 # This cop supports unsafe autocorrection (--autocorrect-all).
@@ -83,13 +82,12 @@ Lint/UnusedMethodArgument:
     - 'spec/uniword/toc/toc_generator_spec.rb'
     - 'spec/uniword/transformation/transformer_spec.rb'
 
-# Offense count: 2
+# Offense count: 1
 Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
-    - 'lib/uniword/themes/theme_transformation.rb'
 
-# Offense count: 178
+# Offense count: 167
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -118,7 +116,6 @@ Metrics/AbcSize:
     - 'lib/uniword/cli/generate_cli.rb'
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
-    - 'lib/uniword/cli/spellcheck_cli.rb'
     - 'lib/uniword/cli/toc_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
     - 'lib/uniword/diff/diff_result.rb'
@@ -141,7 +138,6 @@ Metrics/AbcSize:
     - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/resource/font_scheme_loader.rb'
-    - 'lib/uniword/resource/font_substitutor.rb'
     - 'lib/uniword/resource/importer.rb'
     - 'lib/uniword/resource/resource_resolver.rb'
     - 'lib/uniword/review/interactive_review.rb'
@@ -155,15 +151,12 @@ Metrics/AbcSize:
     - 'lib/uniword/template/template_validator.rb'
     - 'lib/uniword/theme/theme_applicator.rb'
     - 'lib/uniword/themes/theme.rb'
-    - 'lib/uniword/themes/theme_transformation.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_mhtml_converter.rb'
     - 'lib/uniword/transformation/paragraph_transformation_rule.rb'
     - 'lib/uniword/transformation/run_transformation_rule.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/checkers/external_link_checker.rb'
-    - 'lib/uniword/validation/checkers/internal_link_checker.rb'
     - 'lib/uniword/validation/layer_validation_result.rb'
     - 'lib/uniword/validation/rules/bookmarks_rule.rb'
     - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
@@ -225,7 +218,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 113
+# Offense count: 107
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -245,7 +238,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/builder/has_borders.rb'
     - 'lib/uniword/builder/header_footer_builder.rb'
     - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/cli/spellcheck_cli.rb'
     - 'lib/uniword/diff/diff_result.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/docx/id_allocator.rb'
@@ -261,7 +253,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
-    - 'lib/uniword/resource/font_substitutor.rb'
     - 'lib/uniword/resource/importer.rb'
     - 'lib/uniword/review/interactive_review.rb'
     - 'lib/uniword/section.rb'
@@ -273,13 +264,10 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/template/template_validator.rb'
     - 'lib/uniword/theme/media_file.rb'
     - 'lib/uniword/themes/theme.rb'
-    - 'lib/uniword/themes/theme_transformation.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_mhtml_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/checkers/external_link_checker.rb'
-    - 'lib/uniword/validation/checkers/internal_link_checker.rb'
     - 'lib/uniword/validation/rules/bookmarks_rule.rb'
     - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/core_properties_namespace_rule.rb'
@@ -302,7 +290,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 314
+# Offense count: 302
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -344,7 +332,6 @@ Metrics/MethodLength:
     - 'lib/uniword/cli/page_cli.rb'
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
-    - 'lib/uniword/cli/spellcheck_cli.rb'
     - 'lib/uniword/cli/styles_cli.rb'
     - 'lib/uniword/cli/toc_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
@@ -395,7 +382,6 @@ Metrics/MethodLength:
     - 'lib/uniword/redact/engine.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/resource/font_scheme_loader.rb'
-    - 'lib/uniword/resource/font_substitutor.rb'
     - 'lib/uniword/resource/importer.rb'
     - 'lib/uniword/resource/theme_processor.rb'
     - 'lib/uniword/resource/theme_transition.rb'
@@ -425,7 +411,6 @@ Metrics/MethodLength:
     - 'lib/uniword/theme/theme_applicator.rb'
     - 'lib/uniword/theme/theme_loader.rb'
     - 'lib/uniword/theme/theme_package_reader.rb'
-    - 'lib/uniword/themes/theme_transformation.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/hyperlink_transformation_rule.rb'
     - 'lib/uniword/transformation/image_transformation_rule.rb'
@@ -434,8 +419,6 @@ Metrics/MethodLength:
     - 'lib/uniword/transformation/paragraph_transformation_rule.rb'
     - 'lib/uniword/transformation/run_transformation_rule.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/checkers/external_link_checker.rb'
-    - 'lib/uniword/validation/checkers/internal_link_checker.rb'
     - 'lib/uniword/validation/rules/bookmarks_rule.rb'
     - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/core_properties_namespace_rule.rb'
@@ -476,7 +459,7 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 68
+# Offense count: 64
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
@@ -491,23 +474,19 @@ Metrics/PerceivedComplexity:
     - 'lib/uniword/batch/stages/validate_links_stage.rb'
     - 'lib/uniword/builder.rb'
     - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/cli/spellcheck_cli.rb'
     - 'lib/uniword/lazy_loader.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
-    - 'lib/uniword/resource/font_substitutor.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/template/template_renderer.rb'
     - 'lib/uniword/themes/theme.rb'
-    - 'lib/uniword/themes/theme_transformation.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/checkers/internal_link_checker.rb'
     - 'lib/uniword/validation/rules/bookmarks_rule.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
     - 'lib/uniword/validation/rules/headers_footers_rule.rb'
