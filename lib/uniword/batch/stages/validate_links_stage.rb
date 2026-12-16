@@ -39,23 +39,23 @@ module Uniword
       # @return [Document] Processed document
       def process(document, context = {})
         log "Validating links in #{context[:filename]}"
+        broken_links = broken_links_in(document)
+        report_broken_links(broken_links)
+        document
+      end
 
-        broken_links = []
+      def broken_links_in(document)
+        broken = []
+        collect_hyperlinks(document).each do |link|
+          next unless should_validate_link?(link) && link_is_broken?(link, document)
 
-        # Collect all hyperlinks
-        hyperlinks = collect_hyperlinks(document)
-
-        # Validate each hyperlink
-        hyperlinks.each do |link|
-          next unless should_validate_link?(link)
-
-          if link_is_broken?(link, document)
-            broken_links << link
-            handle_broken_link(link, document)
-          end
+          broken << link
+          handle_broken_link(link, document)
         end
+        broken
+      end
 
-        # Report results
+      def report_broken_links(broken_links)
         if @report_broken && broken_links.any?
           log "Found #{broken_links.size} broken link(s)", level: :warn
           broken_links.each do |link|
@@ -64,8 +64,6 @@ module Uniword
         else
           log "All links valid"
         end
-
-        document
       end
 
       # Get stage description
@@ -83,22 +81,23 @@ module Uniword
       # @return [Array<Hash>] Array of link information
       def collect_hyperlinks(document)
         links = []
-
-        # Scan paragraphs for hyperlinks
         document.paragraphs.each do |paragraph|
           paragraph.runs.each do |run|
             next unless run.is_a?(Wordprocessingml::Hyperlink)
 
-            links << {
-              type: determine_link_type(run),
-              target: run.target || run.anchor,
-              element: run,
-              text: run.text,
-            }
+            links << link_info(run)
           end
         end
-
         links
+      end
+
+      def link_info(run)
+        {
+          type: determine_link_type(run),
+          target: run.target || run.anchor,
+          element: run,
+          text: run.text,
+        }
       end
 
       # Determine link type
@@ -106,15 +105,10 @@ module Uniword
       # @param hyperlink [Hyperlink] Hyperlink element
       # @return [Symbol] Link type (:internal, :external, :bookmark)
       def determine_link_type(hyperlink)
-        if hyperlink.anchor
-          :bookmark
-        elsif hyperlink.target&.start_with?("#")
-          :internal
-        elsif hyperlink.target&.start_with?("http://", "https://")
-          :external
-        else
-          :internal
-        end
+        return :bookmark if hyperlink.anchor
+        return :external if hyperlink.target&.start_with?("http://", "https://")
+
+        :internal
       end
 
       # Check if link should be validated
@@ -140,18 +134,9 @@ module Uniword
       # @param document [Document] Document to check against
       # @return [Boolean] true if link is broken
       def link_is_broken?(link, document)
-        case link[:type]
-        when :bookmark
-          !bookmark_exists?(link[:target], document)
-        when :internal
-          # Internal link validation would check if target exists
-          false # Placeholder - would need document structure analysis
-        when :external
-          # External link validation would make HTTP request
-          false # Placeholder - disabled by default for performance
-        else
-          false
-        end
+        return !bookmark_exists?(link[:target], document) if link[:type] == :bookmark
+
+        false
       end
 
       # Check if bookmark exists in document
