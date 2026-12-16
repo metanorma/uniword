@@ -81,38 +81,36 @@ module Uniword
         properties = section&.properties
         return nil unless properties
 
-        rules = []
+        rules = page_size_rules(properties) + margin_rules(properties)
+        "@page #{section_name} {\n  #{rules.join(";\n  ")};\n}"
+      end
 
-        # Page size
+      def self.page_size_rules(properties)
         width = properties.page_width
         height = properties.page_height
-        if width && height
-          # Convert from twips to inches (1 inch = 1440 twips)
-          w_in = CssNumberFormatter.twips_to_in(width, precision: 1)
-          h_in = CssNumberFormatter.twips_to_in(height, precision: 1)
-          rules << "size: #{w_in} #{h_in}"
-        else
-          # Default letter size
-          rules << "size: 8.5in 11in"
-        end
+        return ["size: 8.5in 11in"] unless width && height
 
-        # Margins
-        rules << "margin-top: #{CssNumberFormatter.twips_to_in(properties.margin_top)}" if properties.margin_top
-        if properties.margin_bottom
-          rules << "margin-bottom: #{CssNumberFormatter.twips_to_in(properties.margin_bottom)}"
-        end
-        rules << "margin-left: #{CssNumberFormatter.twips_to_in(properties.margin_left)}" if properties.margin_left
-        rules << "margin-right: #{CssNumberFormatter.twips_to_in(properties.margin_right)}" if properties.margin_right
+        [
+          "size: #{CssNumberFormatter.twips_to_in(width, precision: 1)} " \
+          "#{CssNumberFormatter.twips_to_in(height, precision: 1)}",
+        ]
+      end
 
-        # Header/Footer margins
-        if properties.header_margin
-          rules << "mso-header-margin: #{CssNumberFormatter.twips_to_in(properties.header_margin)}"
-        end
-        if properties.footer_margin
-          rules << "mso-footer-margin: #{CssNumberFormatter.twips_to_in(properties.footer_margin)}"
-        end
+      def self.margin_rules(properties)
+        rules = []
+        add_margin_rule(rules, "margin-top", properties.margin_top)
+        add_margin_rule(rules, "margin-bottom", properties.margin_bottom)
+        add_margin_rule(rules, "margin-left", properties.margin_left)
+        add_margin_rule(rules, "margin-right", properties.margin_right)
+        add_margin_rule(rules, "mso-header-margin", properties.header_margin)
+        add_margin_rule(rules, "mso-footer-margin", properties.footer_margin)
+        rules
+      end
 
-        "@page #{section_name} {\n  #{rules.join(";\n  ")};\n}"
+      def self.add_margin_rule(rules, name, value)
+        return unless value
+
+        rules << "#{name}: #{CssNumberFormatter.twips_to_in(value)}"
       end
 
       # Build div.Section CSS rule.
@@ -135,27 +133,35 @@ module Uniword
         style_id = style.id
         return nil if style_id.nil? || style_id.empty?
 
-        properties = []
-
-        # Font properties
-        font_family = style.font_family
-        properties << "font-family: '#{font_family}'" if font_family
-        if style.font_size
-          # w:sz is in half-points, so it needs the font-size formatter.
-          formatted_size = CssNumberFormatter
-            .format_font_size(style.font_size, precision: 1)
-          properties << "font-size: #{formatted_size}"
-        end
-        properties << "font-weight: bold" if style.bold
-        properties << "font-style: italic" if style.italic
-
-        # Paragraph properties, whose alignment is a w:jc wrapper element
-        alignment = style.alignment&.value
-        properties << "text-align: #{alignment}" if alignment
-
+        properties = style_properties(style)
         return nil if properties.empty?
 
         ".#{style_id} {\n  #{properties.join(";\n  ")};\n}"
+      end
+
+      def self.style_properties(style)
+        font_properties(style) + paragraph_properties(style)
+      end
+
+      def self.font_properties(style)
+        properties = []
+        font_family = style.font_family
+        properties << "font-family: '#{font_family}'" if font_family
+        properties << "font-size: #{formatted_size(style)}" if style.font_size
+        properties << "font-weight: bold" if style.bold
+        properties << "font-style: italic" if style.italic
+        properties
+      end
+
+      def self.formatted_size(style)
+        CssNumberFormatter.format_font_size(style.font_size, precision: 1)
+      end
+
+      def self.paragraph_properties(style)
+        alignment = style.alignment&.value
+        return [] unless alignment
+
+        ["text-align: #{alignment}"]
       end
 
       # Build a CSS rule for list numbering.
