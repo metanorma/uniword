@@ -67,35 +67,39 @@ module Uniword
       # @param document [Document] Document to process
       # @return [void]
       def process_markers(document)
-        # Group markers by type for efficient processing
-        variable_markers = []
-        loop_pairs = []
-        conditional_pairs = []
+        grouped = group_markers
 
-        # Find loop and conditional pairs
-        @template.markers.each do |marker|
-          case marker.type
-          when :variable
-            variable_markers << marker
-          when :loop_start
-            # Find matching end
-            end_marker = find_matching_end(marker, :loop_end)
-            loop_pairs << [marker, end_marker] if end_marker
-          when :conditional_start
-            # Find matching end
-            end_marker = find_matching_end(marker, :loop_end)
-            conditional_pairs << [marker, end_marker] if end_marker
-          end
-        end
-
-        # Process in order: conditionals, loops, then variables
-        conditional_pairs.each do |start_marker, end_marker|
+        grouped[:conditional_pairs].each do |start_marker, end_marker|
           process_conditional(start_marker, end_marker, document)
         end
-        loop_pairs.each do |start_marker, end_marker|
+        grouped[:loop_pairs].each do |start_marker, end_marker|
           process_loop(start_marker, end_marker, document)
         end
-        variable_markers.each { |marker| process_variable(marker, document) }
+        grouped[:variable_markers].each { |marker| process_variable(marker, document) }
+      end
+
+      def group_markers
+        grouped = { variable_markers: [], loop_pairs: [], conditional_pairs: [] }
+        @template.markers.each do |marker|
+          group_marker(grouped, marker)
+        end
+        grouped
+      end
+
+      def group_marker(grouped, marker)
+        case marker.type
+        when :variable
+          grouped[:variable_markers] << marker
+        when :loop_start
+          add_pair(grouped, :loop_pairs, marker)
+        when :conditional_start
+          add_pair(grouped, :conditional_pairs, marker)
+        end
+      end
+
+      def add_pair(grouped, key, start_marker)
+        end_marker = find_matching_end(start_marker, :loop_end)
+        grouped[key] << [start_marker, end_marker] if end_marker
       end
 
       # Find matching end marker
@@ -104,26 +108,22 @@ module Uniword
       # @param end_type [Symbol] End marker type to find
       # @return [TemplateMarker, nil] Matching end marker
       def find_matching_end(start_marker, end_type)
+        markers = @template.markers
+        start_index = markers.index(start_marker)
+        return nil unless start_index
+
         depth = 0
-        found_start = false
-
-        @template.markers.each do |marker|
-          if marker == start_marker
-            found_start = true
-            next
-          end
-
-          next unless found_start
-
-          # Track nesting depth
-          depth += 1 if marker.type == start_marker.type
-          depth -= 1 if marker.type == end_type
-
-          # Found matching end at same nesting level
+        markers[(start_index + 1)..].each do |marker|
+          depth = adjust_depth(depth, marker, start_marker.type, end_type)
           return marker if depth.negative?
         end
-
         nil
+      end
+
+      def adjust_depth(depth, marker, start_type, end_type)
+        depth += 1 if marker.type == start_type
+        depth -= 1 if marker.type == end_type
+        depth
       end
 
       # Process variable marker
