@@ -43,17 +43,8 @@ module Uniword
       # @return [Drawingml::FontScheme] Transformed font scheme
       def self.transform_font_scheme(font_scheme)
         font_scheme.dup.tap do |scheme|
-          # Transform major font Latin
-          if scheme.major_font_obj&.latin
-            scheme.major_font_obj.latin.typeface =
-              substitute(scheme.major_font_obj.latin.typeface)
-          end
-
-          # Transform minor font Latin
-          if scheme.minor_font_obj&.latin
-            scheme.minor_font_obj.latin.typeface =
-              substitute(scheme.minor_font_obj.latin.typeface)
-          end
+          transform_latin_typeface(scheme.major_font_obj)
+          transform_latin_typeface(scheme.minor_font_obj)
         end
       end
 
@@ -63,36 +54,9 @@ module Uniword
       # @param friendly [Themes::FontScheme] Friendly font scheme
       # @return [Themes::FontScheme] Transformed font scheme
       def self.transform_friendly_font_scheme(friendly)
-        reg = registry
         friendly.tap do |fs|
-          fs.major_font = substitute(fs.major_font) if fs.major_font && !fs.major_font.empty?
-          fs.minor_font = substitute(fs.minor_font) if fs.minor_font && !fs.minor_font.empty?
-
-          # Populate EA fields if empty
-          fs.major_east_asian = if fs.major_east_asian.to_s.empty?
-                                  reg.dig("east_asian", "japanese", "heading")
-                                else
-                                  substitute(fs.major_east_asian)
-                                end
-          fs.minor_east_asian = if fs.minor_east_asian.to_s.empty?
-                                  reg.dig("east_asian", "japanese", "body")
-                                else
-                                  substitute(fs.minor_east_asian)
-                                end
-
-          # Populate CS fields if empty
-          fs.major_complex_script = if fs.major_complex_script.to_s.empty?
-                                      reg.dig("complex_script", "arabic",
-                                              "heading")
-                                    else
-                                      substitute(fs.major_complex_script)
-                                    end
-          fs.minor_complex_script = if fs.minor_complex_script.to_s.empty?
-                                      reg.dig("complex_script", "arabic",
-                                              "body")
-                                    else
-                                      substitute(fs.minor_complex_script)
-                                    end
+          transform_basic_fonts(fs)
+          transform_script_fonts(fs)
         end
       end
 
@@ -115,13 +79,9 @@ module Uniword
       #
       # @return [Hash] The font registry data
       def self.registry
-        @registry ||= begin
-          path = File.join(__dir__, "../../../data/resources/font_registry.yml")
-          return {} unless File.exist?(path)
+        return @registry if @registry
 
-          require "yaml"
-          YAML.load_file(path)
-        end
+        load_registry_data
       end
 
       # Reset cached registry (useful for testing)
@@ -131,6 +91,54 @@ module Uniword
 
       class << self
         private
+
+        def transform_basic_fonts(scheme)
+          scheme.major_font = substituted_font(scheme.major_font)
+          scheme.minor_font = substituted_font(scheme.minor_font)
+        end
+
+        def transform_script_fonts(scheme)
+          scheme.major_east_asian = east_asian_font(scheme.major_east_asian, :heading)
+          scheme.minor_east_asian = east_asian_font(scheme.minor_east_asian, :body)
+          scheme.major_complex_script =
+            complex_script_font(scheme.major_complex_script, :heading)
+          scheme.minor_complex_script =
+            complex_script_font(scheme.minor_complex_script, :body)
+        end
+
+        def transform_latin_typeface(font_obj)
+          return unless font_obj&.latin
+
+          font_obj.latin.typeface = substitute(font_obj.latin.typeface)
+        end
+
+        def substituted_font(font_name)
+          return font_name if font_name.nil? || font_name.empty?
+
+          substitute(font_name)
+        end
+
+        def script_font_value(current, fallback)
+          return fallback if current.to_s.empty?
+
+          substitute(current)
+        end
+
+        def east_asian_font(current, role)
+          script_font_value(current, registry.dig("east_asian", "japanese", role.to_s))
+        end
+
+        def complex_script_font(current, role)
+          script_font_value(current, registry.dig("complex_script", "arabic", role.to_s))
+        end
+
+        def load_registry_data
+          path = File.join(__dir__, "../../../data/resources/font_registry.yml")
+          return {} unless File.exist?(path)
+
+          require "yaml"
+          @registry = YAML.load_file(path)
+        end
 
         # Check registry substitutions as fallback
         def registry_substitution(font_name)
