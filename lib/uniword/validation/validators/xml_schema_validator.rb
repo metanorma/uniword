@@ -32,35 +32,39 @@ module Uniword
 
         def validate(path)
           issues = []
-
-          Zip::File.open(path) do |zip|
-            xml_entries = zip.entries.select { |e| e.name.end_with?(".xml") }
-
-            if xml_entries.empty?
-              issues << Report::ValidationIssue.new(
-                severity: "error",
-                code: "XSD-001",
-                message: "No XML files found in document",
-                suggestion: "A valid DOCX must contain at least [Content_Types].xml.",
-              )
-              return build_result(issues)
-            end
-
-            xml_entries.each do |entry|
-              validate_entry(entry, issues)
-            end
-
-            validate_schemas(zip, xml_entries, issues) if xsd_validation?
-          end
-
+          Zip::File.open(path) { |zip| validate_zip(zip, issues) }
           build_result(issues)
         rescue Zip::Error => e
-          issues << Report::ValidationIssue.new(
+          issues << zip_error_issue(e)
+          build_result(issues)
+        end
+
+        def validate_zip(zip, issues)
+          xml_entries = zip.entries.select { |e| e.name.end_with?(".xml") }
+          if xml_entries.empty?
+            issues << no_xml_issue
+            return
+          end
+
+          xml_entries.each { |entry| validate_entry(entry, issues) }
+          validate_schemas(zip, xml_entries, issues) if xsd_validation?
+        end
+
+        def no_xml_issue
+          Report::ValidationIssue.new(
             severity: "error",
             code: "XSD-001",
-            message: "Cannot open ZIP file: #{e.message}",
+            message: "No XML files found in document",
+            suggestion: "A valid DOCX must contain at least [Content_Types].xml.",
           )
-          build_result(issues)
+        end
+
+        def zip_error_issue(error)
+          Report::ValidationIssue.new(
+            severity: "error",
+            code: "XSD-001",
+            message: "Cannot open ZIP file: #{error.message}",
+          )
         end
 
         private
@@ -82,42 +86,57 @@ module Uniword
           registry = SchemaRegistry.new
 
           xml_entries.each do |entry|
-            schema_path = registry.primary_schema_for_part(entry.name)
-            next unless schema_path
-
-            begin
-              content = entry.get_input_stream.read
-              schema = registry.load_schema(schema_path)
-              doc = moxml.parse(content)
-              preprocess_mce(doc)
-
-              schema.validate(doc).each do |error|
-                issues << Report::ValidationIssue.new(
-                  severity: "error",
-                  code: "XSD-002",
-                  message: error.to_s.gsub("\n", " ").strip,
-                  part: entry.name,
-                )
-              end
-
-              # Report unknown namespaces
-              check_unknown_namespaces(registry, content, entry.name, issues)
-            rescue ArgumentError => e
-              issues << Report::ValidationIssue.new(
-                severity: "warning",
-                code: "XSD-003",
-                message: "Schema not available for #{entry.name}: #{e.message}",
-                part: entry.name,
-              )
-            rescue StandardError => e
-              issues << Report::ValidationIssue.new(
-                severity: "warning",
-                code: "XSD-003",
-                message: "Cannot validate #{entry.name}: #{e.message}",
-                part: entry.name,
-              )
-            end
+            validate_schema_entry(registry, entry, issues)
           end
+        end
+
+        def validate_schema_entry(registry, entry, issues)
+          schema_path = registry.primary_schema_for_part(entry.name)
+          return unless schema_path
+
+          validate_entry_schema(registry, entry, schema_path, issues)
+        end
+
+        def validate_entry_schema(registry, entry, schema_path, issues)
+          content = entry.get_input_stream.read
+          schema = registry.load_schema(schema_path)
+          doc = moxml.parse(content)
+          preprocess_mce(doc)
+          append_schema_errors(schema, doc, entry, issues)
+          check_unknown_namespaces(registry, content, entry.name, issues)
+        rescue ArgumentError => e
+          issues << schema_unavailable_issue(entry, e)
+        rescue StandardError => e
+          issues << cannot_validate_issue(entry, e)
+        end
+
+        def append_schema_errors(schema, doc, entry, issues)
+          schema.validate(doc).each do |error|
+            issues << Report::ValidationIssue.new(
+              severity: "error",
+              code: "XSD-002",
+              message: error.to_s.gsub("\n", " ").strip,
+              part: entry.name,
+            )
+          end
+        end
+
+        def schema_unavailable_issue(entry, error)
+          Report::ValidationIssue.new(
+            severity: "warning",
+            code: "XSD-003",
+            message: "Schema not available for #{entry.name}: #{error.message}",
+            part: entry.name,
+          )
+        end
+
+        def cannot_validate_issue(entry, error)
+          Report::ValidationIssue.new(
+            severity: "warning",
+            code: "XSD-003",
+            message: "Cannot validate #{entry.name}: #{error.message}",
+            part: entry.name,
+          )
         end
 
         # Apply MCE preprocessing per the part's own mc:Ignorable
@@ -162,14 +181,16 @@ module Uniword
           doc.xpath("//mc:AlternateContent", "mc" => MCE_NAMESPACE_URI)
             .to_a.reverse.each do |alternate|
             branch = chosen_branch(alternate, ignorable_uris)
-            if branch
-              anchor = alternate
-              branch.children.each do |child|
-                anchor.add_next_sibling(child)
-                anchor = child
-              end
-            end
+            splice_branch(alternate, branch) if branch
             alternate.remove
+          end
+        end
+
+        def splice_branch(alternate, branch)
+          anchor = alternate
+          branch.children.each do |child|
+            anchor.add_next_sibling(child)
+            anchor = child
           end
         end
 
@@ -209,16 +230,18 @@ module Uniword
           ns_uris = registry.detect_namespaces(content)
           unknown = registry.unknown_namespaces(ns_uris)
 
-          unknown.each do |uri|
-            issues << Report::ValidationIssue.new(
-              severity: "info",
-              code: "XSD-003",
-              message: "Unknown namespace: #{uri}",
-              part: part_name,
-              suggestion: "This namespace has no bundled XSD schema. " \
-                          "Validation of its elements is skipped.",
-            )
-          end
+          unknown.each { |uri| issues << unknown_namespace_issue(uri, part_name) }
+        end
+
+        def unknown_namespace_issue(uri, part_name)
+          Report::ValidationIssue.new(
+            severity: "info",
+            code: "XSD-003",
+            message: "Unknown namespace: #{uri}",
+            part: part_name,
+            suggestion: "This namespace has no bundled XSD schema. " \
+                        "Validation of its elements is skipped.",
+          )
         end
 
         def build_result(issues)
