@@ -70,35 +70,39 @@ module Uniword
         # @example
         #   result = checker.check(hyperlink)
         def check(link, _document = nil)
-          unless enabled?
-            return ValidationResult.unknown(link,
-                                            "Checker disabled")
-          end
+          return ValidationResult.unknown(link, "Checker disabled") unless enabled?
 
           url = link.url
           retry_count = config_value(:retry_count, DEFAULTS[:retry_count])
+          perform_with_retries(url, link, retry_count)
+        end
 
-          # Attempt with retries
+        private
+
+        def perform_with_retries(url, link, retry_count)
           last_error = nil
           (retry_count + 1).times do |attempt|
             return perform_check(url, link)
           rescue StandardError => e
             last_error = e
-            if attempt < retry_count
-              sleep(config_value(:retry_delay,
-                                 DEFAULTS[:retry_delay]))
-            end
+            sleep_retry_delay if attempt < retry_count
           end
 
-          # All retries failed
+          connection_failure(link, retry_count, last_error)
+        end
+
+        def sleep_retry_delay
+          sleep(config_value(:retry_delay, DEFAULTS[:retry_delay]))
+        end
+
+        def connection_failure(link, retry_count, last_error)
           ValidationResult.failure(
             link,
-            "Failed to connect after #{retry_count + 1} attempts: #{last_error.message}",
+            "Failed to connect after #{retry_count + 1} attempts: " \
+            "#{last_error.message}",
             metadata: { error: last_error.class.name },
           )
         end
-
-        private
 
         # Perform the actual HTTP check.
         #
@@ -106,73 +110,110 @@ module Uniword
         # @param link [Object] The link object
         # @return [ValidationResult] The validation result
         def perform_check(url_string, link)
-          uri = URI.parse(url_string)
-          redirects_followed = 0
-          max_redirects = config_value(:max_redirects, DEFAULTS[:max_redirects])
+          follow_check(URI.parse(url_string), link)
+        rescue StandardError => e
+          error_result(link, e)
+        end
 
+        def follow_check(uri, link)
+          redirects_followed = 0
           loop do
             response = make_request(uri)
-            status_code = response.code.to_i
+            result, next_uri = response_step(link, response, redirects_followed)
+            return result if result
 
-            # Check if status is allowed
-            allowed_codes = config_value(:allowed_status_codes,
-                                         DEFAULTS[:allowed_status_codes])
-            unless allowed_codes.include?(status_code)
-              return ValidationResult.failure(
-                link,
-                "HTTP #{status_code}: #{response.message}",
-                metadata: { status_code: status_code },
-              )
-            end
-
-            # Handle redirects
-            if redirect?(status_code)
-              redirects_followed += 1
-
-              if redirects_followed > max_redirects
-                return ValidationResult.failure(
-                  link,
-                  "Too many redirects (#{redirects_followed})",
-                  metadata: { redirects: redirects_followed },
-                )
-              end
-
-              unless config_value(:follow_redirects,
-                                  DEFAULTS[:follow_redirects])
-                return ValidationResult.warning(
-                  link,
-                  "Redirect detected: #{status_code} to #{response['location']}",
-                  metadata: { status_code: status_code,
-                              location: response["location"] },
-                )
-              end
-
-              # Follow redirect
-              location = response["location"]
-              uri = URI.parse(location)
-              next
-            end
-
-            # Success
-            metadata = { status_code: status_code }
-            if redirects_followed.positive?
-              metadata[:redirects] =
-                redirects_followed
-            end
-
-            return ValidationResult.success(link, metadata: metadata)
+            redirects_followed += 1
+            uri = next_uri
           end
-        rescue URI::InvalidURIError => e
-          ValidationResult.failure(link, "Invalid URL: #{e.message}")
-        rescue SocketError => e
-          ValidationResult.failure(link, "Host not found: #{e.message}")
-        rescue Timeout::Error
-          ValidationResult.failure(link, "Request timeout")
-        rescue StandardError => e
+        end
+
+        def response_step(link, response, redirects_followed)
+          status_code = response.code.to_i
+          failure = status_failure(link, response, status_code)
+          return [failure, nil] if failure
+
+          if redirect?(status_code)
+            redirect_result = redirect_outcome(link, response, status_code,
+                                               redirects_followed + 1)
+            return [redirect_result, nil] if redirect_result
+
+            return [nil, URI.parse(response["location"])]
+          end
+
+          [success_result(link, status_code, redirects_followed), nil]
+        end
+
+        def status_failure(link, response, status_code)
+          allowed = config_value(:allowed_status_codes,
+                                 DEFAULTS[:allowed_status_codes])
+          return if allowed.include?(status_code)
+
           ValidationResult.failure(
             link,
-            "Connection error: #{e.message}",
-            metadata: { error: e.class.name },
+            "HTTP #{status_code}: #{response.message}",
+            metadata: { status_code: status_code },
+          )
+        end
+
+        def redirect_outcome(link, response, status_code, redirects_followed)
+          max_redirects = config_value(:max_redirects, DEFAULTS[:max_redirects])
+          if redirects_followed > max_redirects
+            return too_many_redirects_result(link, redirects_followed)
+          end
+          return nil if follow_redirects?
+
+          redirect_warning_result(link, response, status_code)
+        end
+
+        def too_many_redirects_result(link, redirects_followed)
+          ValidationResult.failure(
+            link,
+            "Too many redirects (#{redirects_followed})",
+            metadata: { redirects: redirects_followed },
+          )
+        end
+
+        def follow_redirects?
+          config_value(:follow_redirects, DEFAULTS[:follow_redirects])
+        end
+
+        def redirect_warning_result(link, response, status_code)
+          ValidationResult.warning(
+            link,
+            "Redirect detected: #{status_code} to #{response['location']}",
+            metadata: { status_code: status_code,
+                        location: response["location"] },
+          )
+        end
+
+        def success_result(link, status_code, redirects_followed)
+          metadata = { status_code: status_code }
+          metadata[:redirects] = redirects_followed if redirects_followed.positive?
+          ValidationResult.success(link, metadata: metadata)
+        end
+
+        def error_result(link, error)
+          case error
+          when URI::InvalidURIError then invalid_url_result(link, error)
+          when SocketError then host_not_found_result(link, error)
+          when Timeout::Error then ValidationResult.failure(link, "Request timeout")
+          else connection_error_result(link, error)
+          end
+        end
+
+        def invalid_url_result(link, error)
+          ValidationResult.failure(link, "Invalid URL: #{error.message}")
+        end
+
+        def host_not_found_result(link, error)
+          ValidationResult.failure(link, "Host not found: #{error.message}")
+        end
+
+        def connection_error_result(link, error)
+          ValidationResult.failure(
+            link,
+            "Connection error: #{error.message}",
+            metadata: { error: error.class.name },
           )
         end
 
@@ -182,21 +223,26 @@ module Uniword
         # @return [Net::HTTPResponse] The response
         def make_request(uri)
           timeout = config_value(:timeout, DEFAULTS[:timeout])
-          check_ssl = config_value(:check_ssl, DEFAULTS[:check_ssl])
           user_agent = config_value(:user_agent, DEFAULTS[:user_agent])
+          Net::HTTP.start(uri.host, uri.port, **http_options(uri, timeout)) do |http|
+            http.request(head_request(uri, user_agent))
+          end
+        end
 
-          Net::HTTP.start(
-            uri.host,
-            uri.port,
+        def http_options(uri, timeout)
+          check_ssl = config_value(:check_ssl, DEFAULTS[:check_ssl])
+          {
             use_ssl: uri.scheme == "https",
             verify_mode: check_ssl ? OpenSSL::SSL::VERIFY_PEER : OpenSSL::SSL::VERIFY_NONE,
             open_timeout: timeout,
             read_timeout: timeout,
-          ) do |http|
-            request = Net::HTTP::Head.new(uri.request_uri)
-            request["User-Agent"] = user_agent
-            http.request(request)
-          end
+          }
+        end
+
+        def head_request(uri, user_agent)
+          request = Net::HTTP::Head.new(uri.request_uri)
+          request["User-Agent"] = user_agent
+          request
         end
 
         # Check if status code is a redirect.
