@@ -25,43 +25,15 @@ module Uniword
     option :json, desc: "Output as JSON (machine-readable)",
                   type: :boolean, default: false
     def list(path)
-      doc = load_document(path)
-      manager = Review::ReviewManager.new(doc)
+      manager = Review::ReviewManager.new(load_document(path))
       comment_list = manager.list_comments
-
       if comment_list.empty?
         say "No comments found.", :yellow
         return
       end
 
       anchors = manager.comment_anchor_texts
-
-      if options[:json]
-        puts JSON.pretty_generate(comment_list.map do |comment|
-          {
-            id: comment.comment_id,
-            author: comment.author,
-            date: comment.date,
-            text: comment.text,
-            anchored_text: anchors[comment.comment_id.to_s],
-          }
-        end)
-        return
-      end
-
-      say "Comments (#{comment_list.count}):", :green
-      comment_list.each_with_index do |comment, idx|
-        say "  #{idx + 1}. ID: #{comment.comment_id}"
-        say "     Author: #{comment.author || '(unknown)'}"
-        say "     Date:   #{comment.date || '(unknown)'}"
-        say "     Text:   #{comment.text}"
-        anchored = anchors[comment.comment_id.to_s]
-        preview = anchored ? anchored[0..60] : "(unanchored)"
-        preview += "..." if anchored.to_s.length > 60
-        say "     Anchor: #{preview}"
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
+      list_comments(comment_list, anchors)
     rescue StandardError => e
       handle_error(e)
     end
@@ -89,25 +61,11 @@ module Uniword
     def add(path)
       doc = load_document(path)
       paragraph = find_anchor_paragraph(doc, options[:at])
-      if options[:at] && paragraph.nil?
-        say "No paragraph containing '#{options[:at]}' found.", :red
-        exit 1
-      end
+      verify_anchor_found(paragraph)
 
-      manager = Review::ReviewManager.new(doc)
-      comment = manager.add_comment(
-        text: options[:text],
-        author: options[:author],
-        initials: options[:initials],
-      )
-      manager.anchor_comment(comment.comment_id, paragraph)
-
+      comment = create_comment(doc, paragraph)
       save_output(doc, path)
-      target = options[:output] || path
-      say "Added comment #{comment.comment_id} by #{options[:author]} " \
-          "to #{target}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
+      say_added_comment(comment, path)
     rescue StandardError => e
       handle_error(e)
     end
@@ -127,21 +85,87 @@ module Uniword
     def resolve(path, comment_id)
       doc = load_document(path)
       manager = Review::ReviewManager.new(doc)
-
-      unless manager.resolve_comment!(comment_id)
-        say "Comment '#{comment_id}' not found.", :red
-        exit 1
-      end
-
+      verify_comment_resolved(manager, comment_id)
       save_output(doc, path)
       say "Resolved comment '#{comment_id}'.", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
 
     private
+
+    def list_comments(comment_list, anchors)
+      if options[:json]
+        puts JSON.pretty_generate(comment_json(comment_list, anchors))
+      else
+        print_comments(comment_list, anchors)
+      end
+    end
+
+    def comment_json(comment_list, anchors)
+      comment_list.map do |comment|
+        {
+          id: comment.comment_id,
+          author: comment.author,
+          date: comment.date,
+          text: comment.text,
+          anchored_text: anchors[comment.comment_id.to_s],
+        }
+      end
+    end
+
+    def print_comments(comment_list, anchors)
+      say "Comments (#{comment_list.count}):", :green
+      comment_list.each_with_index do |comment, idx|
+        print_comment(comment, idx, anchors)
+      end
+    end
+
+    def print_comment(comment, idx, anchors)
+      say "  #{idx + 1}. ID: #{comment.comment_id}"
+      say "     Author: #{comment.author || '(unknown)'}"
+      say "     Date:   #{comment.date || '(unknown)'}"
+      say "     Text:   #{comment.text}"
+      say "     Anchor: #{comment_anchor_preview(comment, anchors)}"
+    end
+
+    def comment_anchor_preview(comment, anchors)
+      anchored = anchors[comment.comment_id.to_s]
+      preview = anchored ? anchored[0..60] : "(unanchored)"
+      preview += "..." if anchored.to_s.length > 60
+      preview
+    end
+
+    def verify_anchor_found(paragraph)
+      return unless options[:at] && paragraph.nil?
+
+      say "No paragraph containing '#{options[:at]}' found.", :red
+      exit 1
+    end
+
+    def create_comment(doc, paragraph)
+      manager = Review::ReviewManager.new(doc)
+      comment = manager.add_comment(
+        text: options[:text],
+        author: options[:author],
+        initials: options[:initials],
+      )
+      manager.anchor_comment(comment.comment_id, paragraph)
+      comment
+    end
+
+    def say_added_comment(comment, path)
+      target = options[:output] || path
+      say "Added comment #{comment.comment_id} by #{options[:author]} " \
+          "to #{target}", :green
+    end
+
+    def verify_comment_resolved(manager, comment_id)
+      return if manager.resolve_comment!(comment_id)
+
+      say "Comment '#{comment_id}' not found.", :red
+      exit 1
+    end
 
     # Find the paragraph a new comment anchors to: the first paragraph
     # whose text contains the search phrase, or the document's last
