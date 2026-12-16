@@ -44,53 +44,13 @@ module Uniword
       # @example Load with explicit format
       #   document = DocumentFactory.from_file("doc.mht", format: :mhtml)
       def from_file(path, format: :auto)
-        Uniword.with_boot_adapter do
-          # Handle binary strings (for docx gem compatibility)
-          # Convert to StringIO if it's a binary string (contains null bytes or has binary encoding)
-          path = StringIO.new(path) if path.is_a?(String) &&
-            (path.encoding == Encoding::ASCII_8BIT || path.include?("\x00"))
-
-          validate_path(path)
-
-          format = detect_format(path) if format == :auto
-
-          case format
-          when :docx, :docm
-            package = Docx::Package.from_file(path)
-            doc = package.document
-            copy_package_parts_to_document(package, doc)
-            doc
-          when :dotx, :dotm
-            Ooxml::DotxPackage.from_file(path)
-          when :mhtml
-            mhtml_doc = Mhtml::MhtmlPackage.from_file(path)
-            # Convert Mhtml::Document to DocumentRoot for uniform API
-            if mhtml_doc.is_a?(Mhtml::Document)
-              Transformation::Transformer.new.mhtml_to_docx(mhtml_doc)
-            else
-              mhtml_doc
-            end
-          when :html
-            html_content = read_file_content(path)
-            Uniword.from_html(html_content)
-          else
-            raise ArgumentError, "Unsupported format: #{format}"
-          end
-        end
+        path = binary_string_stream(path)
+        Uniword.with_boot_adapter { load_document(path, format) }
       rescue ArgumentError
         # Re-raise validation errors as-is
         raise
-      rescue Zip::Error => e
-        raise CorruptedFileError.new(path.to_s,
-                                     "Invalid ZIP structure: #{e.message}")
-      rescue Moxml::ParseError => e
-        raise CorruptedFileError.new(path.to_s, "Invalid XML: #{e.message}")
       rescue StandardError => e
-        # Re-raise our custom errors
-        raise if e.is_a?(Uniword::Error)
-
-        # Wrap other errors
-        raise CorruptedFileError.new(path.to_s, e.message)
+        raise wrap_load_error(e, path)
       end
 
       # Create a document from binary data (IO/StringIO stream or binary string).
@@ -131,31 +91,12 @@ module Uniword
       #   theme = DocumentFactory.from_theme_file("celestial.thmx")
       #   theme.name # => "Celestial"
       def from_theme_file(path, format: :auto)
-        validate_path(path)
-
-        format = detect_format(path) if format == :auto
-
-        case format
-        when :thmx
-          Ooxml::ThmxPackage.from_file(path)
-        else
-          raise ArgumentError,
-                "Not a theme format: #{format}. Use from_file() for documents."
-        end
+        load_theme(path, format)
       rescue ArgumentError
         # Re-raise validation errors as-is
         raise
-      rescue Zip::Error => e
-        raise CorruptedFileError.new(path.to_s,
-                                     "Invalid ZIP structure: #{e.message}")
-      rescue Moxml::ParseError => e
-        raise CorruptedFileError.new(path.to_s, "Invalid XML: #{e.message}")
       rescue StandardError => e
-        # Re-raise our custom errors
-        raise if e.is_a?(Uniword::Error)
-
-        # Wrap other errors
-        raise CorruptedFileError.new(path.to_s, e.message)
+        raise wrap_load_error(e, path)
       end
 
       # Detect the format of a file.
@@ -197,6 +138,68 @@ module Uniword
 
       private
 
+      def binary_string_stream(path)
+        return path unless path.is_a?(String) && binary_string?(path)
+
+        StringIO.new(path)
+      end
+
+      def binary_string?(path)
+        path.encoding == Encoding::ASCII_8BIT || path.include?("\x00")
+      end
+
+      def load_document(path, format)
+        validate_path(path)
+        format = detect_format(path) if format == :auto
+        load_formatted_document(path, format)
+      end
+
+      def load_formatted_document(path, format)
+        case format
+        when :docx, :docm then load_docx_document(path)
+        when :dotx, :dotm then Ooxml::DotxPackage.from_file(path)
+        when :mhtml then load_mhtml_document(path)
+        when :html then Uniword.from_html(read_file_content(path))
+        else raise ArgumentError, "Unsupported format: #{format}"
+        end
+      end
+
+      def load_docx_document(path)
+        package = Docx::Package.from_file(path)
+        doc = package.document
+        copy_package_parts_to_document(package, doc)
+        doc
+      end
+
+      def load_mhtml_document(path)
+        mhtml_doc = Mhtml::MhtmlPackage.from_file(path)
+        return mhtml_doc unless mhtml_doc.is_a?(Mhtml::Document)
+
+        Transformation::Transformer.new.mhtml_to_docx(mhtml_doc)
+      end
+
+      def wrap_load_error(error, path)
+        return error if error.is_a?(Uniword::Error)
+
+        case error
+        when Zip::Error
+          CorruptedFileError.new(path.to_s, "Invalid ZIP structure: #{error.message}")
+        when Moxml::ParseError
+          CorruptedFileError.new(path.to_s, "Invalid XML: #{error.message}")
+        else
+          CorruptedFileError.new(path.to_s, error.message)
+        end
+      end
+
+      def load_theme(path, format)
+        validate_path(path)
+        format = detect_format(path) if format == :auto
+        return Ooxml::ThmxPackage.from_file(path) if format == :thmx
+
+        raise ArgumentError,
+              "Not a theme format: #{format}. Use from_file() for documents."
+      end
+
       # Read file content as UTF-8 string.
       #
       # @param path [String, IO, StringIO] File path or stream
@@ -218,16 +221,24 @@ module Uniword
       # @raise [ArgumentError] if path is nil or empty
       def validate_path(path)
         raise ArgumentError, "Path cannot be nil" if path.nil?
+        return if stream?(path)
 
-        # Allow IO and StringIO objects (for docx gem compatibility)
-        return if path.is_a?(IO) || path.is_a?(StringIO)
+        validate_string_path(path)
+      end
 
-        # For strings, validate
-        if path.is_a?(String) && path.empty?
-          raise ArgumentError,
-                "Path cannot be empty"
-        end
+      def stream?(path)
+        path.is_a?(IO) || path.is_a?(StringIO)
+      end
+
+      def validate_string_path(path)
+        validate_not_empty_string(path)
         raise FileNotFoundError, path unless File.exist?(path)
+      end
+
+      def validate_not_empty_string(path)
+        return unless path.is_a?(String) && path.empty?
+
+        raise ArgumentError, "Path cannot be empty"
       end
     end
   end
