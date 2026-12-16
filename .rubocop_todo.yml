@@ -87,7 +87,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 167
+# Offense count: 159
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -116,7 +116,6 @@ Metrics/AbcSize:
     - 'lib/uniword/cli/generate_cli.rb'
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
-    - 'lib/uniword/cli/toc_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
     - 'lib/uniword/diff/diff_result.rb'
     - 'lib/uniword/diff/formatter.rb'
@@ -135,7 +134,6 @@ Metrics/AbcSize:
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/paragraph_border.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/resource/font_scheme_loader.rb'
     - 'lib/uniword/resource/importer.rb'
@@ -147,7 +145,6 @@ Metrics/AbcSize:
     - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/template/template_renderer.rb'
     - 'lib/uniword/template/template_validator.rb'
     - 'lib/uniword/theme/theme_applicator.rb'
     - 'lib/uniword/themes/theme.rb'
@@ -174,11 +171,9 @@ Metrics/AbcSize:
     - 'lib/uniword/validation/rules/theme_completeness_rule.rb'
     - 'lib/uniword/validation/rules/theme_rule.rb'
     - 'lib/uniword/validation/validation_result.rb'
-    - 'lib/uniword/validation/validators/xml_schema_validator.rb'
     - 'lib/uniword/wordprocessingml/document_styling.rb'
     - 'lib/uniword/wordprocessingml/endnotes.rb'
     - 'lib/uniword/wordprocessingml/footnotes.rb'
-    - 'lib/uniword/wordprocessingml/numbering_definition.rb'
     - 'lib/uniword/wordprocessingml/paragraph_borders.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/run_properties/merging.rb'
@@ -218,7 +213,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 107
+# Offense count: 102
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -251,7 +246,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/ooxml/schema/child_definition.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/resource/importer.rb'
     - 'lib/uniword/review/interactive_review.rb'
@@ -260,7 +254,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/streaming_parser.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/template/template_renderer.rb'
     - 'lib/uniword/template/template_validator.rb'
     - 'lib/uniword/theme/media_file.rb'
     - 'lib/uniword/themes/theme.rb'
@@ -290,7 +283,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 302
+# Offense count: 287
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -333,7 +326,6 @@ Metrics/MethodLength:
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
     - 'lib/uniword/cli/styles_cli.rb'
-    - 'lib/uniword/cli/toc_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
     - 'lib/uniword/comment.rb'
     - 'lib/uniword/configuration/configuration_loader.rb'
@@ -377,7 +369,6 @@ Metrics/MethodLength:
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/quality/rules/image_alt_text_rule.rb'
     - 'lib/uniword/quality/rules/paragraph_length_rule.rb'
-    - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/quality/rules/table_header_rule.rb'
     - 'lib/uniword/redact/engine.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
@@ -404,7 +395,6 @@ Metrics/MethodLength:
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/template/helpers/loop_helper.rb'
     - 'lib/uniword/template/helpers/variable_helper.rb'
-    - 'lib/uniword/template/template_renderer.rb'
     - 'lib/uniword/template/template_validator.rb'
     - 'lib/uniword/template_manager.rb'
     - 'lib/uniword/theme/media_file.rb'
@@ -441,11 +431,9 @@ Metrics/MethodLength:
     - 'lib/uniword/validation/schema_registry.rb'
     - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/validation/validators/document_semantics_validator.rb'
-    - 'lib/uniword/validation/validators/xml_schema_validator.rb'
     - 'lib/uniword/wordprocessingml/character_style.rb'
     - 'lib/uniword/wordprocessingml/document_styling.rb'
     - 'lib/uniword/wordprocessingml/instr_text.rb'
-    - 'lib/uniword/wordprocessingml/numbering_definition.rb'
     - 'lib/uniword/wordprocessingml/page_setup.rb'
     - 'lib/uniword/wordprocessingml/paragraph_style.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
@@ -459,7 +447,7 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 64
+# Offense count: 62
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
@@ -476,13 +464,11 @@ Metrics/PerceivedComplexity:
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/lazy_loader.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/quality/rules/style_consistency_rule.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/template/template_renderer.rb'
     - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
