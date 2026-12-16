@@ -40,10 +40,10 @@ module Uniword
         #   checker.can_check?(hyperlink) # => true
         def can_check?(link)
           return false unless enabled?
-          return false unless link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:anchor)
+          return false unless attribute?(link, :anchor)
 
           # Internal links have anchor but no URL
-          link.anchor && !(link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:url) && link.url)
+          link.anchor && !(attribute?(link, :url) && link.url)
         end
 
         # Validate the internal link.
@@ -55,74 +55,76 @@ module Uniword
         # @example
         #   result = checker.check(hyperlink, document)
         def check(link, document = nil)
-          unless enabled?
-            return ValidationResult.unknown(link,
-                                            "Checker disabled")
-          end
-
+          return ValidationResult.unknown(link, "Checker disabled") unless enabled?
           unless document
-            return ValidationResult.warning(
-              link,
-              "Cannot validate without document context",
-            )
+            return ValidationResult.warning(link, "Cannot validate without document context")
           end
 
           anchor = link.anchor
-          unless anchor
-            return ValidationResult.failure(link,
-                                            "No anchor specified")
-          end
+          return ValidationResult.failure(link, "No anchor specified") unless anchor
 
-          # Get bookmarks from document
           bookmarks = extract_bookmarks(document)
+          bookmark_result(link, anchor, bookmarks)
+        end
 
-          # Check if bookmark exists
+        private
+
+        def attribute?(object, name)
+          object.is_a?(Lutaml::Model::Serializable) &&
+            object.class.attributes.key?(name)
+        end
+
+        def bookmark_result(link, anchor, bookmarks)
           if bookmark_exists?(anchor, bookmarks)
             ValidationResult.success(
               link,
               metadata: { anchor: anchor, bookmark_count: bookmarks.size },
             )
           else
-            # Try to find similar bookmarks for suggestions
-            suggestions = find_similar_bookmarks(anchor, bookmarks)
-            message = "Bookmark not found: #{anchor}"
-            message += ". Did you mean: #{suggestions.join(', ')}?" if suggestions.any?
-
-            ValidationResult.failure(
-              link,
-              message,
-              metadata: { anchor: anchor, suggestions: suggestions },
-            )
+            missing_bookmark_result(link, anchor, bookmarks)
           end
         end
 
-        private
+        def missing_bookmark_result(link, anchor, bookmarks)
+          suggestions = find_similar_bookmarks(anchor, bookmarks)
+          message = "Bookmark not found: #{anchor}"
+          message += ". Did you mean: #{suggestions.join(', ')}?" if suggestions.any?
+
+          ValidationResult.failure(
+            link,
+            message,
+            metadata: { anchor: anchor, suggestions: suggestions },
+          )
+        end
 
         # Extract bookmarks from document.
         #
         # @param document [Object] The document
         # @return [Array<String>] Bookmark names
         def extract_bookmarks(document)
-          bookmarks = []
-
-          # Extract from document.bookmarks if available
-          if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-            case document.bookmarks
-            when Hash
-              bookmarks.concat(document.bookmarks.keys.map(&:to_s))
-            when Array
-              bookmarks.concat(document.bookmarks.map do |b|
-                b.is_a?(Lutaml::Model::Serializable) && b.class.attributes.key?(:name) ? b.name : b.to_s
-              end)
-            end
+          bookmarks = document_bookmarks(document)
+          if config_value(:check_heading_links, DEFAULTS[:check_heading_links])
+            bookmarks += extract_heading_bookmarks(document)
           end
-
-          # Extract heading bookmarks if enabled
-          bookmarks.concat(extract_heading_bookmarks(document)) if config_value(
-            :check_heading_links, DEFAULTS[:check_heading_links]
-          )
-
           bookmarks.compact.uniq
+        end
+
+        def document_bookmarks(document)
+          return [] unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
+
+          case document.bookmarks
+          when Hash then document.bookmarks.keys.map(&:to_s)
+          when Array then document.bookmarks.map { |b| bookmark_name(b) }
+          else []
+          end
+        end
+
+        def bookmark_name(bookmark)
+          if attribute?(bookmark, :name)
+            bookmark.name
+          else
+            bookmark.to_s
+          end
         end
 
         # Extract heading bookmarks from document.
