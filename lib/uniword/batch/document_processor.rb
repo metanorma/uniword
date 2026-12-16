@@ -64,13 +64,7 @@ max_workers: 4)
       # @return [BatchResult] Processing results
       def process_batch(input_dir:, output_dir:, pattern: "*.{docx,doc}")
         validate_directories!(input_dir, output_dir)
-
-        # Create output directory if it doesn't exist
-        FileUtils.mkdir_p(output_dir)
-
-        # Find all matching files
-        files = Dir.glob(File.join(input_dir, pattern))
-
+        files = prepare_output_files(input_dir, output_dir, pattern)
         result = BatchResult.new
 
         if @parallel && files.size > 1
@@ -89,45 +83,7 @@ max_workers: 4)
       # @return [BatchResult] Processing result
       def process_file(input_path, output_path)
         result = BatchResult.new
-        start_time = Time.now
-
-        begin
-          # Load document
-          document = DocumentFactory.from_file(input_path)
-
-          # Create context
-          context = {
-            input_path: input_path,
-            output_path: output_path,
-            filename: File.basename(input_path),
-          }
-
-          # Execute pipeline
-          executed_stages = []
-          all_stages = @stages + @custom_stages
-
-          all_stages.each do |stage|
-            next unless stage.enabled?
-
-            stage.process(document, context)
-            executed_stages << stage.name
-          end
-
-          # Save output
-          output_dir = File.dirname(output_path)
-          FileUtils.mkdir_p(output_dir)
-          document.save(output_path)
-
-          duration = Time.now - start_time
-          result.add_success(
-            file: input_path,
-            duration: duration,
-            stages: executed_stages,
-          )
-        rescue StandardError => e
-          handle_error(e, input_path, result)
-        end
-
+        process_document_file(input_path, output_path, result)
         result.complete!
       end
 
@@ -163,22 +119,66 @@ max_workers: 4)
 
       private
 
+      def prepare_output_files(input_dir, output_dir, pattern)
+        FileUtils.mkdir_p(output_dir)
+        Dir.glob(File.join(input_dir, pattern))
+      end
+
+      def process_document_file(input_path, output_path, result)
+        start_time = Time.now
+        document = DocumentFactory.from_file(input_path)
+        context = processing_context(input_path, output_path)
+        document, executed_stages = execute_stages(document, context)
+        save_processed_document(document, output_path)
+        result.add_success(file: input_path, duration: Time.now - start_time,
+                           stages: executed_stages)
+      rescue StandardError => e
+        handle_error(e, input_path, result)
+      end
+
+      def processing_context(input_path, output_path)
+        {
+          input_path: input_path,
+          output_path: output_path,
+          filename: File.basename(input_path),
+        }
+      end
+
+      def execute_stages(document, context)
+        executed_stages = []
+        (@stages + @custom_stages).each do |stage|
+          next unless stage.enabled?
+
+          document = stage.process(document, context)
+          executed_stages << stage.name
+        end
+        [document, executed_stages]
+      end
+
+      def save_processed_document(document, output_path)
+        FileUtils.mkdir_p(File.dirname(output_path))
+        document.save(output_path)
+      end
+
       # Load configuration from file or use provided config
       #
       # @param pipeline_config [String, nil] Path to pipeline file
       # @param config [Hash, nil] Direct configuration
       # @return [Hash] Loaded configuration
       def load_configuration(pipeline_config, config)
-        if config
-          config
-        elsif pipeline_config
-          Configuration::ConfigurationLoader.load_file(pipeline_config)
-        else
-          Configuration::ConfigurationLoader.load("pipeline")
-        end
+        return config if config
+
+        pipeline_config ? load_pipeline_file(pipeline_config) : Configuration::ConfigurationLoader.load("pipeline")
       rescue Configuration::ConfigurationError => e
-        # Use default configuration if file not found
-        warn "Warning: Could not load pipeline configuration: #{e.message}"
+        warn_configuration_fallback(e)
+      end
+
+      def load_pipeline_file(pipeline_config)
+        Configuration::ConfigurationLoader.load_file(pipeline_config)
+      end
+
+      def warn_configuration_fallback(error)
+        warn "Warning: Could not load pipeline configuration: #{error.message}"
         warn "Using default configuration"
         default_configuration
       end
@@ -189,19 +189,19 @@ max_workers: 4)
       def default_configuration
         {
           pipeline: {
-            default: {
-              stages: [],
-            },
-            parallel: {
-              enabled: false,
-              max_workers: 4,
-            },
-            error_handling: {
-              continue_on_error: true,
-              log_errors: true,
-            },
+            default: { stages: [] },
+            parallel: default_parallel_configuration,
+            error_handling: default_error_handling_configuration,
           },
         }
+      end
+
+      def default_parallel_configuration
+        { enabled: false, max_workers: 4 }
+      end
+
+      def default_error_handling_configuration
+        { continue_on_error: true, log_errors: true }
       end
 
       # Load and instantiate all configured stages
@@ -268,44 +268,7 @@ max_workers: 4)
       # @param output_path [String] Output file path
       # @param result [BatchResult] Result tracker
       def process_single_file(input_path, output_path, result)
-        start_time = Time.now
-
-        begin
-          # Load document
-          document = DocumentFactory.from_file(input_path)
-
-          # Create context
-          context = {
-            input_path: input_path,
-            output_path: output_path,
-            filename: File.basename(input_path),
-          }
-
-          # Execute pipeline
-          executed_stages = []
-          all_stages = @stages + @custom_stages
-
-          all_stages.each do |stage|
-            next unless stage.enabled?
-
-            document = stage.process(document, context)
-            executed_stages << stage.name
-          end
-
-          # Save output
-          output_dir = File.dirname(output_path)
-          FileUtils.mkdir_p(output_dir)
-          document.save(output_path)
-
-          duration = Time.now - start_time
-          result.add_success(
-            file: input_path,
-            duration: duration,
-            stages: executed_stages,
-          )
-        rescue StandardError => e
-          handle_error(e, input_path, result)
-        end
+        process_document_file(input_path, output_path, result)
       end
 
       # Handle processing error
