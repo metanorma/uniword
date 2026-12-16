@@ -7,6 +7,26 @@ module Uniword
     # Provides factory methods for common paragraph styles like
     # Normal, Heading1-9, etc.
     class ParagraphStyle
+      # Heading level → font size (half-points)
+      HEADING_SIZES = {
+        1 => "32", 2 => "26", 3 => "24", 4 => "22", 5 => "20",
+        6 => "20", 7 => "20", 8 => "20", 9 => "20"
+      }.freeze
+
+      # Heading level → font family
+      HEADING_FONTS = {
+        1 => "Calibri Light", 2 => "Calibri Light", 3 => "Calibri",
+        4 => "Calibri", 5 => "Calibri", 6 => "Calibri",
+        7 => "Calibri", 8 => "Calibri", 9 => "Calibri"
+      }.freeze
+
+      # Heading level → font color (hex)
+      HEADING_COLORS = {
+        1 => "2E74B5", 2 => "2E74B5", 3 => "1F4E79",
+        4 => "2E74B5", 5 => "2E74B5", 6 => "1F3763",
+        7 => "2E74B5", 8 => "2E74B5", 9 => "2E74B5"
+      }.freeze
+
       # Create a Normal paragraph style
       #
       # @return [Style] Normal style instance
@@ -25,21 +45,15 @@ module Uniword
       # @param level [Integer] Heading level (1-9)
       # @return [Style] Heading style instance
       def self.heading(level)
-        unless (1..9).cover?(level)
-          raise ArgumentError,
-                "Heading level must be 1-9"
-        end
-
-        Style.new(
-          type: "paragraph",
-          styleId: "Heading#{level}",
-          name: StyleName.new(val: "Heading #{level}"),
-          basedOn: BasedOn.new(val: "Normal"),
-          nextStyle: Next.new(val: "Normal"),
-          uiPriority: UiPriority.new(val: (level + 8).to_s),
-          qFormat: Properties::QuickFormat.new,
-          pPr: create_heading_paragraph_properties(level),
-          rPr: create_heading_run_properties(level),
+        validate_heading_level!(level)
+        paragraph_style(
+          style_id: "Heading#{level}",
+          name: "Heading #{level}",
+          priority: level + 8,
+          extra: {
+            pPr: create_heading_paragraph_properties(level),
+            rPr: create_heading_run_properties(level),
+          },
         )
       end
 
@@ -47,19 +61,9 @@ module Uniword
       #
       # @return [Style] Title style instance
       def self.title
-        Style.new(
-          type: "paragraph",
-          styleId: "Title",
-          name: StyleName.new(val: "Title"),
-          basedOn: BasedOn.new(val: "Normal"),
-          nextStyle: Next.new(val: "Normal"),
-          uiPriority: UiPriority.new(val: "10"),
-          qFormat: Properties::QuickFormat.new,
-          rPr: RunProperties.new(
-            size: Properties::FontSize.new(value: "56"),
-            fonts: Properties::RunFonts.new(ascii: "Calibri Light",
-                                            h_ansi: "Calibri Light"),
-          ),
+        paragraph_style(
+          style_id: "Title", name: "Title", priority: 10,
+          extra: { rPr: title_run_properties }
         )
       end
 
@@ -67,20 +71,9 @@ module Uniword
       #
       # @return [Style] Subtitle style instance
       def self.subtitle
-        Style.new(
-          type: "paragraph",
-          styleId: "Subtitle",
-          name: StyleName.new(val: "Subtitle"),
-          basedOn: BasedOn.new(val: "Normal"),
-          nextStyle: Next.new(val: "Normal"),
-          uiPriority: UiPriority.new(val: "11"),
-          qFormat: Properties::QuickFormat.new,
-          rPr: RunProperties.new(
-            color: Properties::ColorValue.new(value: "595959"),
-            size: Properties::FontSize.new(value: "28"),
-            fonts: Properties::RunFonts.new(ascii: "Calibri Light",
-                                            h_ansi: "Calibri Light"),
-          ),
+        paragraph_style(
+          style_id: "Subtitle", name: "Subtitle", priority: 11,
+          extra: { rPr: subtitle_run_properties }
         )
       end
 
@@ -88,20 +81,14 @@ module Uniword
       #
       # @return [Style] Quote style instance
       def self.quote
-        Style.new(
-          type: "paragraph",
-          styleId: "Quote",
-          name: StyleName.new(val: "Quote"),
-          basedOn: BasedOn.new(val: "Normal"),
-          nextStyle: Next.new(val: "Normal"),
-          uiPriority: UiPriority.new(val: "29"),
-          qFormat: Properties::QuickFormat.new,
-          pPr: ParagraphProperties.new(
-            indentation: Properties::Indentation.new(left: "720"),
-          ),
-          rPr: RunProperties.new(
-            italic: Properties::Italic.new,
-          ),
+        paragraph_style(
+          style_id: "Quote", name: "Quote", priority: 29,
+          extra: {
+            pPr: ParagraphProperties.new(
+              indentation: Properties::Indentation.new(left: "720"),
+            ),
+            rPr: RunProperties.new(italic: Properties::Italic.new),
+          }
         )
       end
 
@@ -109,17 +96,10 @@ module Uniword
       #
       # @return [Style] Intense Quote style instance
       def self.intense_quote
-        Style.new(
-          type: "paragraph",
-          styleId: "IntenseQuote",
-          name: StyleName.new(val: "Intense Quote"),
-          basedOn: BasedOn.new(val: "Quote"),
-          nextStyle: Next.new(val: "Normal"),
-          uiPriority: UiPriority.new(val: "30"),
-          qFormat: Properties::QuickFormat.new,
-          rPr: RunProperties.new(
-            bold: Properties::Bold.new,
-          ),
+        paragraph_style(
+          style_id: "IntenseQuote", name: "Intense Quote", priority: 30,
+          based_on: "Quote",
+          extra: { rPr: RunProperties.new(bold: Properties::Bold.new) }
         )
       end
 
@@ -142,28 +122,56 @@ module Uniword
       # @param level [Integer] Heading level
       # @return [RunProperties] Run properties
       def self.create_heading_run_properties(level)
-        sizes = {
-          1 => "32", 2 => "26", 3 => "24", 4 => "22", 5 => "20",
-          6 => "20", 7 => "20", 8 => "20", 9 => "20"
-        }
-        fonts = {
-          1 => "Calibri Light", 2 => "Calibri Light", 3 => "Calibri",
-          4 => "Calibri", 5 => "Calibri", 6 => "Calibri",
-          7 => "Calibri", 8 => "Calibri", 9 => "Calibri"
-        }
-        colors = {
-          1 => "2E74B5", 2 => "2E74B5", 3 => "1F4E79",
-          4 => "2E74B5", 5 => "2E74B5", 6 => "1F3763",
-          7 => "2E74B5", 8 => "2E74B5", 9 => "2E74B5"
-        }
-
         RunProperties.new(
-          size: Properties::FontSize.new(value: sizes[level]),
-          fonts: Properties::RunFonts.new(ascii: fonts[level],
-                                          h_ansi: fonts[level]),
-          color: Properties::ColorValue.new(value: colors[level]),
+          size: Properties::FontSize.new(value: HEADING_SIZES[level]),
+          fonts: Properties::RunFonts.new(ascii: HEADING_FONTS[level],
+                                          h_ansi: HEADING_FONTS[level]),
+          color: Properties::ColorValue.new(value: HEADING_COLORS[level]),
           bold: Properties::Bold.new,
         )
+      end
+
+      class << self
+        private
+
+        def paragraph_style(style_id:, name:, priority:, based_on: "Normal",
+                            extra: {})
+          attrs = {
+            type: "paragraph",
+            styleId: style_id,
+            name: StyleName.new(val: name),
+            basedOn: BasedOn.new(val: based_on),
+            nextStyle: Next.new(val: "Normal"),
+            uiPriority: UiPriority.new(val: priority.to_s),
+            qFormat: Properties::QuickFormat.new,
+          }
+          Style.new(**attrs, **extra)
+        end
+
+        def validate_heading_level!(level)
+          return if (1..9).cover?(level)
+
+          raise ArgumentError, "Heading level must be 1-9"
+        end
+
+        def title_run_properties
+          RunProperties.new(
+            size: Properties::FontSize.new(value: "56"),
+            fonts: calibri_light_fonts,
+          )
+        end
+
+        def subtitle_run_properties
+          RunProperties.new(
+            color: Properties::ColorValue.new(value: "595959"),
+            size: Properties::FontSize.new(value: "28"),
+            fonts: calibri_light_fonts,
+          )
+        end
+
+        def calibri_light_fonts
+          Properties::RunFonts.new(ascii: "Calibri Light", h_ansi: "Calibri Light")
+        end
       end
     end
   end
