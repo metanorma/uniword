@@ -46,24 +46,23 @@ module Uniword
 
       # Add a level to this definition
       def add_level(level_obj = nil, **level_attrs)
-        if levels.size >= MAX_LEVELS
-          raise ArgumentError,
-                "Cannot add more than #{MAX_LEVELS} levels"
-        end
+        raise ArgumentError, "Cannot add more than #{MAX_LEVELS} levels" if levels.size >= MAX_LEVELS
 
-        # Auto-assign level index based on position in array
-        level_index = levels.size
-
+        index = levels.size
         if level_obj
+          level_obj.ilvl = index
           level = level_obj
-          level.ilvl = level_index
         else
-          level_attrs[:ilvl] = level_index unless level_attrs.key?(:ilvl)
-          level = Level.new(**level_attrs)
+          level = build_level(index, level_attrs)
         end
-
         levels << level
         level
+      end
+
+      def build_level(index, level_attrs)
+        attrs = level_attrs.dup
+        attrs[:ilvl] = index unless attrs.key?(:ilvl)
+        Level.new(**attrs)
       end
 
       # Get a specific level by index
@@ -73,91 +72,30 @@ module Uniword
 
       # Create a simple decimal numbering definition
       def self.decimal(abstract_num_id:, name: "Decimal")
-        new(abstract_num_id: abstract_num_id, name: name).tap do |defn|
-          9.times do |i|
-            defn.add_level(
-              ilvl: i,
-              start: Uniword::Wordprocessingml::Start.new(val: 1),
-              numFmt: Uniword::Wordprocessingml::NumFmt.new(val: "decimal"),
-              lvlJc: Uniword::Wordprocessingml::LvlJc.new(val: "left"),
-              pPr: Uniword::Wordprocessingml::ParagraphProperties.new(
-                indentation: Uniword::Properties::Indentation.new(
-                  left: 720 * (i + 1), hanging: 360,
-                ),
-              ),
-            )
-          end
-        end
+        build_definition(abstract_num_id: abstract_num_id, name: name,
+                         num_fmt: "decimal")
       end
 
       # Create a bullet numbering definition
       def self.bullet(abstract_num_id:, name: "Bullet", character: "\u2022")
-        new(abstract_num_id: abstract_num_id, name: name).tap do |defn|
-          9.times do |i|
-            level_char = case i % 3
-                         when 0 then character
-                         when 1 then "\u25CB" # hollow circle
-                         else "\u25A0" # square
-                         end
-
-            defn.add_level(
-              ilvl: i,
-              start: Uniword::Wordprocessingml::Start.new(val: 1),
-              numFmt: Uniword::Wordprocessingml::NumFmt.new(val: "bullet"),
-              lvlText: Uniword::Wordprocessingml::LvlText.new(val: level_char),
-              lvlJc: Uniword::Wordprocessingml::LvlJc.new(val: "left"),
-              pPr: Uniword::Wordprocessingml::ParagraphProperties.new(
-                indentation: Uniword::Properties::Indentation.new(
-                  left: 720 * (i + 1), hanging: 360,
-                ),
-              ),
-              rPr: Uniword::Wordprocessingml::RunProperties.new(
-                fonts: Properties::RunFonts.new(ascii: "Symbol",
-                                                h_ansi: "Symbol", hint: "default"),
-              ),
-            )
-          end
+        build_definition(abstract_num_id: abstract_num_id, name: name,
+                         num_fmt: "bullet") do |index|
+          bullet_level_attributes(index, character)
         end
       end
 
       # Create a roman numeral numbering definition
       def self.roman(abstract_num_id:, name: "Roman", upper: true)
         format = upper ? "upperRoman" : "lowerRoman"
-        new(abstract_num_id: abstract_num_id, name: name).tap do |defn|
-          9.times do |i|
-            defn.add_level(
-              ilvl: i,
-              start: Uniword::Wordprocessingml::Start.new(val: 1),
-              numFmt: Uniword::Wordprocessingml::NumFmt.new(val: format),
-              lvlJc: Uniword::Wordprocessingml::LvlJc.new(val: "left"),
-              pPr: Uniword::Wordprocessingml::ParagraphProperties.new(
-                indentation: Uniword::Properties::Indentation.new(
-                  left: 720 * (i + 1), hanging: 360,
-                ),
-              ),
-            )
-          end
-        end
+        build_definition(abstract_num_id: abstract_num_id, name: name,
+                         num_fmt: format)
       end
 
       # Create a letter numbering definition
       def self.letter(abstract_num_id:, name: "Letter", upper: true)
         format = upper ? "upperLetter" : "lowerLetter"
-        new(abstract_num_id: abstract_num_id, name: name).tap do |defn|
-          9.times do |i|
-            defn.add_level(
-              ilvl: i,
-              start: Uniword::Wordprocessingml::Start.new(val: 1),
-              numFmt: Uniword::Wordprocessingml::NumFmt.new(val: format),
-              lvlJc: Uniword::Wordprocessingml::LvlJc.new(val: "left"),
-              pPr: Uniword::Wordprocessingml::ParagraphProperties.new(
-                indentation: Uniword::Properties::Indentation.new(
-                  left: 720 * (i + 1), hanging: 360,
-                ),
-              ),
-            )
-          end
-        end
+        build_definition(abstract_num_id: abstract_num_id, name: name,
+                         num_fmt: format)
       end
 
       private
@@ -167,6 +105,58 @@ module Uniword
 
         raise ArgumentError,
               "NumberingDefinition cannot have more than #{MAX_LEVELS} levels"
+      end
+
+      class << self
+        private
+
+        def build_definition(abstract_num_id:, name:, num_fmt:)
+          new(abstract_num_id: abstract_num_id, name: name).tap do |defn|
+            MAX_LEVELS.times do |index|
+              attrs = base_level_attributes(index, num_fmt)
+              attrs.merge!(yield(index)) if block_given?
+              defn.add_level(**attrs)
+            end
+          end
+        end
+
+        def base_level_attributes(index, num_fmt)
+          {
+            ilvl: index,
+            start: Uniword::Wordprocessingml::Start.new(val: 1),
+            numFmt: Uniword::Wordprocessingml::NumFmt.new(val: num_fmt),
+            lvlJc: Uniword::Wordprocessingml::LvlJc.new(val: "left"),
+            pPr: level_paragraph_properties(index),
+          }
+        end
+
+        def level_paragraph_properties(index)
+          Uniword::Wordprocessingml::ParagraphProperties.new(
+            indentation: Uniword::Properties::Indentation.new(
+              left: 720 * (index + 1), hanging: 360,
+            ),
+          )
+        end
+
+        def bullet_level_attributes(index, character)
+          {
+            lvlText: Uniword::Wordprocessingml::LvlText.new(
+              val: bullet_character(index, character),
+            ),
+            rPr: Uniword::Wordprocessingml::RunProperties.new(
+              fonts: Properties::RunFonts.new(ascii: "Symbol",
+                                              h_ansi: "Symbol", hint: "default"),
+            ),
+          }
+        end
+
+        def bullet_character(index, character)
+          case index % 3
+          when 0 then character
+          when 1 then "\u25CB" # hollow circle
+          else "\u25A0" # square
+          end
+        end
       end
     end
   end
