@@ -35,23 +35,13 @@ module Uniword
       def process(document, context = {})
         log "Converting to #{@target_format} format: #{context[:filename]}"
 
-        # Detect current format from file extension
         current_format = detect_format(context[:input_path])
-
-        # Skip if already in target format
         if current_format == @target_format
           log "Document already in #{@target_format} format, skipping conversion"
           return document
         end
 
-        # Update output path extension if needed
-        if context[:output_path]
-          context[:output_path] = update_output_extension(
-            context[:output_path],
-            @target_format,
-          )
-        end
-
+        update_output_path(context)
         log "Format conversion complete"
         document
       end
@@ -64,6 +54,15 @@ module Uniword
       end
 
       private
+
+      def update_output_path(context)
+        return unless context[:output_path]
+
+        context[:output_path] = update_output_extension(
+          context[:output_path],
+          @target_format,
+        )
+      end
 
       # Validate target format
       #
