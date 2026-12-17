@@ -81,16 +81,11 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 85
+# Offense count: 78
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
-    - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/cli/resources_cli.rb'
-    - 'lib/uniword/cli/watermark_cli.rb'
-    - 'lib/uniword/diff/formatter.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/diff/redline_result.rb'
     - 'lib/uniword/docx/profile.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
@@ -141,11 +136,10 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 54
+# Offense count: 53
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
-    - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
@@ -165,18 +159,13 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 83
+# Offense count: 72
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
     - 'benchmark/performance.rb'
     - 'benchmark/verb_loop.rb'
-    - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/cli/resources_cli.rb'
-    - 'lib/uniword/cli/watermark_cli.rb'
-    - 'lib/uniword/diff/formatter.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/diff/redline_result.rb'
     - 'lib/uniword/docx/profile.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
@@ -200,11 +189,10 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 40
+# Offense count: 39
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
-    - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
