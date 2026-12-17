@@ -25,13 +25,7 @@ module Uniword
     option :font, desc: "Font family", type: :string, default: "Segoe UI"
     def add(path, text)
       doc = load_document(path)
-      manager = Watermark::Manager.new(doc)
-
-      manager.add(text,
-                  color: options[:color],
-                  font_size: options["font-size"],
-                  font: options[:font])
-
+      add_watermark(doc, text)
       doc.save(options[:output])
       say "Added watermark '#{text}' to #{options[:output]}", :green
     rescue Uniword::Error => e
@@ -50,16 +44,9 @@ module Uniword
     option :output, aliases: "-o", required: true, type: :string
     def remove(path)
       doc = load_document(path)
-      manager = Watermark::Manager.new(doc)
-
-      count = manager.remove
+      count = Watermark::Manager.new(doc).remove
       doc.save(options[:output])
-
-      if count.positive?
-        say "Removed #{count} watermark(s) from #{options[:output]}", :green
-      else
-        say "No watermarks found.", :yellow
-      end
+      report_removal(count)
     rescue Uniword::Error => e
       handle_error(e)
     rescue StandardError => e
@@ -75,22 +62,41 @@ module Uniword
     DESC
     def list(path)
       doc = load_document(path)
-      manager = Watermark::Manager.new(doc)
+      watermarks = Watermark::Manager.new(doc).list
+      report_watermarks(watermarks)
+    rescue Uniword::Error => e
+      handle_error(e)
+    rescue StandardError => e
+      handle_error(e)
+    end
 
-      watermarks = manager.list
+    private
+
+    def add_watermark(doc, text)
+      Watermark::Manager.new(doc).add(
+        text,
+        color: options[:color],
+        font_size: options["font-size"],
+        font: options[:font],
+      )
+    end
+
+    def report_removal(count)
+      if count.positive?
+        say "Removed #{count} watermark(s) from #{options[:output]}", :green
+      else
+        say "No watermarks found.", :yellow
+      end
+    end
+
+    def report_watermarks(watermarks)
       if watermarks.empty?
         say "No watermarks found.", :yellow
         return
       end
 
       say "Watermarks (#{watermarks.count}):", :green
-      watermarks.each_with_index do |text, i|
-        say "  #{i + 1}. #{text}"
-      end
-    rescue Uniword::Error => e
-      handle_error(e)
-    rescue StandardError => e
-      handle_error(e)
+      watermarks.each_with_index { |text, i| say "  #{i + 1}. #{text}" }
     end
   end
 end
