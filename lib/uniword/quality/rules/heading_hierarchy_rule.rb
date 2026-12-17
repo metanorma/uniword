@@ -33,39 +33,49 @@ module Uniword
       def check(document)
         violations = []
         previous_level = 0
-
         document.paragraphs.each_with_index do |para, index|
-          heading_level = extract_heading_level(para)
-          next unless heading_level
+          level = extract_heading_level(para)
+          next unless level
 
-          # Check max level
-          if heading_level > @max_level
-            violations << create_violation(
-              severity: :error,
-              message: "Heading level #{heading_level} exceeds maximum allowed level #{@max_level}",
-              location: "Paragraph #{index + 1}",
-              element: para,
-            )
-          end
-
-          # Check sequential hierarchy
-          if @require_sequential && previous_level.positive? && (heading_level > previous_level + 1)
-            violations << create_violation(
-              severity: :warning,
-              message: "Heading level skips from #{previous_level} to #{heading_level} " \
-                       "(expected #{previous_level + 1} or less)",
-              location: "Paragraph #{index + 1}",
-              element: para,
-            )
-          end
-
-          previous_level = heading_level
+          append_heading_violations(violations, para, index, level, previous_level)
+          previous_level = level
         end
-
         violations
       end
 
       private
+
+      def append_heading_violations(violations, para, index, level, previous_level)
+        if level > @max_level
+          violations << max_level_violation(para, index, level)
+        end
+        if sequential_violation?(level, previous_level)
+          violations << sequence_violation(para, index, level, previous_level)
+        end
+      end
+
+      def sequential_violation?(level, previous_level)
+        @require_sequential && previous_level.positive? && level > previous_level + 1
+      end
+
+      def max_level_violation(para, index, level)
+        create_violation(
+          severity: :error,
+          message: "Heading level #{level} exceeds maximum allowed level #{@max_level}",
+          location: "Paragraph #{index + 1}",
+          element: para,
+        )
+      end
+
+      def sequence_violation(para, index, level, previous_level)
+        create_violation(
+          severity: :warning,
+          message: "Heading level skips from #{previous_level} to #{level} " \
+                   "(expected #{previous_level + 1} or less)",
+          location: "Paragraph #{index + 1}",
+          element: para,
+        )
+      end
 
       # Extract heading level from paragraph style
       #
