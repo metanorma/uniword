@@ -18,26 +18,25 @@ module Uniword
         # @return [RunProperties] New merged properties
         def merged_over(base)
           merged = RunProperties.new
-
           self.class.attributes.each_key do |attr_name|
-            override_val = read_attribute(attr_name)
-            base_val = base.read_attribute(attr_name)
-
-            use_override = if override_val.is_a?(Lutaml::Model::Serializable)
-                             override_val.class.attributes.any? do |k, _|
-                               !override_val.using_default?(k)
-                             end
-                           else
-                             !override_val.nil?
-                           end
-
-            value = use_override ? override_val : base_val
-            next unless value
-
-            merged.write_attribute(attr_name, value)
+            merge_attribute(merged, base, attr_name)
           end
-
           merged
+        end
+
+        private
+
+        def merge_attribute(merged, base, attr_name)
+          override_val = read_attribute(attr_name)
+          base_val = base.read_attribute(attr_name)
+          value = override_present?(override_val) ? override_val : base_val
+          merged.write_attribute(attr_name, value) if value
+        end
+
+        def override_present?(value)
+          return !value.nil? unless value.is_a?(Lutaml::Model::Serializable)
+
+          value.class.attributes.any? { |k, _| !value.using_default?(k) }
         end
       end
     end
