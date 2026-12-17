@@ -57,26 +57,26 @@ module Uniword
       # @return [String] Extracted text
       def extract_text(document)
         parts = []
-
-        paragraphs = if document.is_a?(Uniword::Wordprocessingml::DocumentRoot) || document.is_a?(Uniword::Wordprocessingml::Body)
-                       document.paragraphs
-                     else
-                       []
-                     end
-        paragraphs.each do |para|
+        document_paragraphs(document).each do |para|
           parts << para.text if para.is_a?(Uniword::Wordprocessingml::Paragraph)
         end
-
-        tables = if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
-                   document.tables
-                 else
-                   []
-                 end
-        tables.each do |table|
+        document_tables(document).each do |table|
           extract_table_text(table, parts)
         end
-
         parts.join("\n")
+      end
+
+      def document_paragraphs(document)
+        return [] unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot) ||
+          document.is_a?(Uniword::Wordprocessingml::Body)
+
+        document.paragraphs
+      end
+
+      def document_tables(document)
+        return document.tables if document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
+
+        []
       end
 
       # Extract text from all cells in a table.
@@ -145,15 +145,15 @@ module Uniword
         text.scan(/\b[\p{L}'][\p{L}'-]*\b/) do
           match = Regexp.last_match
           word = match[0]
-          pos = match.begin(0)
+          next if skip_word?(word)
 
-          # Skip very short "words" and pure numbers
-          next if word.length < 2
-          next if word.match?(/\A\d+\z/)
-
-          words << [word, pos]
+          words << [word, match.begin(0)]
         end
         words
+      end
+
+      def skip_word?(word)
+        word.length < 2 || word.match?(/\A\d+\z/)
       end
     end
   end
