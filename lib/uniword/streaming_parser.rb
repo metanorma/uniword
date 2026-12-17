@@ -62,6 +62,8 @@ module Uniword
     class DocumentSaxHandler < Moxml::SAX::Handler
       attr_reader :document
 
+      PROPERTY_ELEMENTS = %w[pPr rPr tblPr trPr tcPr].freeze
+
       def initialize(document, paragraph_limit = nil, table_limit = nil)
         super()
         @document = document
@@ -69,8 +71,12 @@ module Uniword
         @table_limit = table_limit
         @paragraph_count = 0
         @table_count = 0
+        reset_state
+        @start_handlers = build_start_handlers
+        @end_handlers = build_end_handlers
+      end
 
-        # State tracking
+      def reset_state
         @current_element = nil
         @current_paragraph = nil
         @current_run = nil
@@ -82,26 +88,36 @@ module Uniword
         @element_stack = []
       end
 
+      def build_start_handlers
+        {
+          "p" => -> { start_paragraph },
+          "r" => -> { start_run },
+          "t" => -> { start_text },
+          "tbl" => -> { start_table },
+          "tr" => -> { start_table_row },
+          "tc" => -> { start_table_cell },
+        }
+      end
+
+      def build_end_handlers
+        {
+          "p" => -> { end_paragraph },
+          "r" => -> { end_run },
+          "t" => -> { end_text },
+          "tbl" => -> { end_table },
+          "tr" => -> { end_table_row },
+          "tc" => -> { end_table_cell },
+        }
+      end
+
       # Called when an element starts
       def on_start_element(name, _attributes = {}, _namespaces = {})
         name = local_name(name)
         @element_stack.push(name)
-
-        case name
-        when "p"
-          start_paragraph
-        when "r"
-          start_run
-        when "t"
-          start_text
-        when "tbl"
-          start_table
-        when "tr"
-          start_table_row
-        when "tc"
-          start_table_cell
-        when "pPr", "rPr", "tblPr", "trPr", "tcPr"
+        if PROPERTY_ELEMENTS.include?(name)
           @in_properties = true
+        else
+          @start_handlers[name]&.call
         end
       end
 
@@ -109,22 +125,10 @@ module Uniword
       def on_end_element(name)
         name = local_name(name)
         @element_stack.pop
-
-        case name
-        when "p"
-          end_paragraph
-        when "r"
-          end_run
-        when "t"
-          end_text
-        when "tbl"
-          end_table
-        when "tr"
-          end_table_row
-        when "tc"
-          end_table_cell
-        when "pPr", "rPr", "tblPr", "trPr", "tcPr"
+        if PROPERTY_ELEMENTS.include?(name)
           @in_properties = false
+        else
+          @end_handlers[name]&.call
         end
       end
 
@@ -262,18 +266,11 @@ module Uniword
       document_xml = zip_content["word/document.xml"]
       return {} unless document_xml
 
-      metadata = {
-        paragraph_count: 0,
-        table_count: 0,
-        has_images: false,
+      {
+        paragraph_count: document_xml.scan(/<w:p[ >]/).size,
+        table_count: document_xml.scan(/<w:tbl[ >]/).size,
+        has_images: document_xml.include?("<w:drawing"),
       }
-
-      # Use simple regex for fast counting (not parsing full DOM)
-      metadata[:paragraph_count] = document_xml.scan(/<w:p[ >]/).size
-      metadata[:table_count] = document_xml.scan(/<w:tbl[ >]/).size
-      metadata[:has_images] = document_xml.include?("<w:drawing")
-
-      metadata
     end
   end
 end
