@@ -362,9 +362,7 @@ module Uniword
         return result unless body&.paragraphs
 
         body.paragraphs.each do |para|
-          para.bookmark_starts&.each do |bs|
-            result[bs.name.to_s] = bs if bs.name
-          end
+          add_bookmarks(result, para)
         end
         result
       end
@@ -386,6 +384,12 @@ module Uniword
       end
 
       private
+
+      def add_bookmarks(result, para)
+        para.bookmark_starts&.each do |bs|
+          result[bs.name.to_s] = bs if bs.name
+        end
+      end
 
       # Paragraphs held by a table, walking nested tables as well.
       #
