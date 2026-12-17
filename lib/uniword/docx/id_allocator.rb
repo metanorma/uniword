@@ -152,14 +152,8 @@ module Uniword
 
       # Seed footnote/endnote counters from existing note entries.
       def seed_from_notes(footnote_entries, endnote_entries)
-        footnote_entries&.each do |e|
-          id = e.id.to_i
-          @footnote_counter = [@footnote_counter, id + 1].max if id > 0
-        end
-        endnote_entries&.each do |e|
-          id = e.id.to_i
-          @endnote_counter = [@endnote_counter, id + 1].max if id > 0
-        end
+        @footnote_counter = bumped_counter(@footnote_counter, footnote_entries)
+        @endnote_counter = bumped_counter(@endnote_counter, endnote_entries)
       end
 
       # Seed the comment counter from existing comment entries so newly
@@ -211,19 +205,29 @@ module Uniword
 
       private
 
+      def bumped_counter(counter, entries)
+        entries&.each do |entry|
+          id = entry.id.to_i
+          counter = [counter, id + 1].max if id > 0
+        end
+        counter
+      end
+
       # Seed one relationship (see seed_from_rels for the collision rule).
       def seed_rel(rel, scope)
         key = [scope, rel.target, rel.type.to_s]
         return if @rid_entries.key?(key)
 
         if rid_id_taken?(rel.id, scope)
-          alloc_rid(target: rel.target, type: rel.type,
-                    target_mode: rel.target_mode, scope: scope)
-          return
+          alloc_rid(**rel_args(rel, scope))
+        else
+          register_rid(rel.id, **rel_args(rel, scope))
         end
+      end
 
-        register_rid(rel.id, target: rel.target, type: rel.type,
-                             target_mode: rel.target_mode, scope: scope)
+      def rel_args(rel, scope)
+        { target: rel.target, type: rel.type,
+          target_mode: rel.target_mode, scope: scope }
       end
 
       # Whether an rId string is already registered within a scope.
