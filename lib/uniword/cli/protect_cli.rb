@@ -29,15 +29,8 @@ module Uniword
     option :password, desc: "Optional password", type: :string
     def apply(path)
       doc = load_document(path)
-      manager = Protect::Manager.new(doc)
-
-      protection_type = options[:type].to_sym
-      manager.apply(protection_type, password: options[:password])
-
-      doc.save(options[:output])
-      say "Applied #{options[:type]} protection to #{options[:output]}",
-          :green
-      say "Password protected" if options[:password]
+      apply_protection(doc)
+      save_and_report(doc)
     rescue ArgumentError => e
       say "Error: #{e.message}", :red
       exit 1
@@ -76,14 +69,9 @@ module Uniword
         $ uniword protect info document.docx
     DESC
     def info(path)
-      doc = load_document(path)
-      manager = Protect::Manager.new(doc)
-
-      if manager.protected?
-        details = manager.info
-        say "Document is protected:", :yellow
-        say "  Type: #{details[:type]}"
-        say "  Password: #{details[:password_protected] ? 'Yes' : 'No'}"
+      details = protection_details(path)
+      if details
+        report_protection(details)
       else
         say "Document is not protected.", :green
       end
@@ -91,6 +79,33 @@ module Uniword
       handle_error(e)
     rescue StandardError => e
       handle_error(e)
+    end
+
+    private
+
+    def apply_protection(doc)
+      manager = Protect::Manager.new(doc)
+      protection_type = options[:type].to_sym
+      manager.apply(protection_type, password: options[:password])
+    end
+
+    def save_and_report(doc)
+      doc.save(options[:output])
+      say "Applied #{options[:type]} protection to #{options[:output]}",
+          :green
+      say "Password protected" if options[:password]
+    end
+
+    def protection_details(path)
+      doc = load_document(path)
+      manager = Protect::Manager.new(doc)
+      manager.info if manager.protected?
+    end
+
+    def report_protection(details)
+      say "Document is protected:", :yellow
+      say "  Type: #{details[:type]}"
+      say "  Password: #{details[:password_protected] ? 'Yes' : 'No'}"
     end
   end
 end
