@@ -127,19 +127,21 @@ module Uniword
       # Content control: alias wins over tag as the variable name.
       def fill_sdt(sdt)
         name = sdt_variable_name(sdt)
-
         if name
-          if @variables.key?(name)
-            write_value(sdt_run_slots(sdt), stringify(@variables[name]),
-                        sdt_append_target(sdt))
-            @result.add(:sdt)
-            return
-          end
+          return if fill_named_sdt(sdt, name)
 
           @result.record_missing(name)
         end
-
         fill_container(sdt.content) if sdt.content
+      end
+
+      def fill_named_sdt(sdt, name)
+        return unless @variables.key?(name)
+
+        write_value(sdt_run_slots(sdt), stringify(@variables[name]),
+                    sdt_append_target(sdt))
+        @result.add(:sdt)
+        true
       end
 
       # Simple field: parse the MERGEFIELD instruction, fill when known.
@@ -176,17 +178,17 @@ module Uniword
       # Substitute every {{var}} occurrence, recording missing names
       # and leaving those placeholders verbatim.
       def replace_placeholders(content)
-        content.gsub(PLACEHOLDER_PATTERN) do
-          match = Regexp.last_match
-          name = match[1]
+        content.gsub(PLACEHOLDER_PATTERN) { replace_placeholder(Regexp.last_match) }
+      end
 
-          if @variables.key?(name)
-            @result.add(:text)
-            stringify(@variables[name])
-          else
-            @result.record_missing(name)
-            match[0]
-          end
+      def replace_placeholder(match)
+        name = match[1]
+        if @variables.key?(name)
+          @result.add(:text)
+          stringify(@variables[name])
+        else
+          @result.record_missing(name)
+          match[0]
         end
       end
 
