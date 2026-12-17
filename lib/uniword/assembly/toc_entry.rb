@@ -49,25 +49,25 @@ page_number: nil)
       # @param include_page_numbers [Boolean] Whether to include page numbers
       # @return [Wordprocessingml::Paragraph] The paragraph
       def to_paragraph(include_page_numbers: true)
-        para = Wordprocessingml::Paragraph.new
-        para.properties ||= Wordprocessingml::ParagraphProperties.new
-        para.properties.style = "TOC#{@level}"
-
-        # Add indentation based on level (360 twips = 0.25 inch per level)
-        para.properties.indentation ||= Properties::Indentation.new
-        para.properties.indentation.left = (@level - 1) * 360
-
-        # Add hyperlink if bookmark exists
+        para = build_paragraph
         if @bookmark_name
           add_hyperlink_entry(para, include_page_numbers)
         else
           add_simple_entry(para, include_page_numbers)
         end
-
         para
       end
 
       private
+
+      def build_paragraph
+        para = Wordprocessingml::Paragraph.new
+        para.properties ||= Wordprocessingml::ParagraphProperties.new
+        para.properties.style = "TOC#{@level}"
+        para.properties.indentation ||= Properties::Indentation.new
+        para.properties.indentation.left = (@level - 1) * 360
+        para
+      end
 
       # Add simple entry without hyperlink.
       #
