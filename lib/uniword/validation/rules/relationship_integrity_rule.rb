@@ -40,47 +40,43 @@ module Uniword
         private
 
         def check_document_rels(context, issues)
-          rels = context.relationships("word/_rels/document.xml.rels")
-          entries = context.zip_entries.to_set
-
-          rels.each do |rel|
-            next if rel[:target_mode] == "External"
-
-            target = rel[:target]
-            next unless target
-
-            resolved = target.start_with?("/") ? target.delete_prefix("/") : "word/#{target}"
-            next if entries.include?(resolved)
-
-            issues << issue(
-              "Relationship #{rel[:id]} target '#{target}' " \
-              "(resolved: '#{resolved}') not found in ZIP",
-              part: "word/_rels/document.xml.rels",
-              suggestion: "Add the missing part or remove the relationship.",
-            )
-          end
+          check_rels(context, issues, "word/_rels/document.xml.rels",
+                     "word/", "Relationship")
         end
 
         def check_package_rels(context, issues)
-          rels = context.relationships("_rels/.rels")
-          entries = context.zip_entries.to_set
+          check_rels(context, issues, "_rels/.rels", "",
+                     "Package relationship")
+        end
 
-          rels.each do |rel|
+        def check_rels(context, issues, rels_part, base, label)
+          entries = context.zip_entries.to_set
+          context.relationships(rels_part).each do |rel|
             next if rel[:target_mode] == "External"
 
             target = rel[:target]
             next unless target
 
-            resolved = target.start_with?("/") ? target.delete_prefix("/") : target
+            resolved = resolve_target(target, base)
             next if entries.include?(resolved)
 
-            issues << issue(
-              "Package relationship #{rel[:id]} target '#{target}' " \
-              "(resolved: '#{resolved}') not found in ZIP",
-              part: "_rels/.rels",
-              suggestion: "Add the missing part or remove the relationship.",
-            )
+            issues << missing_target_issue(rel, rels_part, label, resolved)
           end
+        end
+
+        def resolve_target(target, base)
+          return target.delete_prefix("/") if target.start_with?("/")
+
+          "#{base}#{target}"
+        end
+
+        def missing_target_issue(rel, rels_part, label, resolved)
+          issue(
+            "#{label} #{rel[:id]} target '#{rel[:target]}' " \
+            "(resolved: '#{resolved}') not found in ZIP",
+            part: rels_part,
+            suggestion: "Add the missing part or remove the relationship.",
+          )
         end
       end
     end
