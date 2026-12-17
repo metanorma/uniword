@@ -50,28 +50,28 @@ module Uniword
       #
       # @return [void]
       def validate_loop_nesting
-        depth = 0
         loop_stack = []
-
         @template.markers.each do |marker|
           case marker.type
           when :loop_start
-            depth += 1
             loop_stack.push(marker)
           when :loop_end
-            depth -= 1
-            loop_stack.pop
-
-            if depth.negative?
-              @errors << "Unmatched {{@end}} at position #{marker.position} " \
-                         "without corresponding {{@each}}"
-            end
+            handle_loop_end(loop_stack, marker)
           end
         end
+        report_unclosed_loops(loop_stack)
+      end
 
-        # Check for unclosed loops
-        return unless depth.positive?
+      def handle_loop_end(loop_stack, marker)
+        if loop_stack.empty?
+          @errors << "Unmatched {{@end}} at position #{marker.position} " \
+                     "without corresponding {{@each}}"
+        else
+          loop_stack.pop
+        end
+      end
 
+      def report_unclosed_loops(loop_stack)
         loop_stack.each do |unclosed|
           @errors << "Unclosed loop {{@each #{unclosed.collection}}} " \
                      "at position #{unclosed.position}: missing {{@end}}"
@@ -84,26 +84,25 @@ module Uniword
       #
       # @return [void]
       def validate_conditional_nesting
-        # Separate tracking for conditionals since they share {{@end}} with loops
         conditional_stack = []
-
         @template.markers.each do |marker|
           case marker.type
           when :conditional_start
             conditional_stack.push(marker)
           when :loop_end
-            # Could be closing a conditional
-            next if conditional_stack.empty?
-
-            # Check if this {{@end}} could be closing a conditional
-            # This is a simplified check - more sophisticated logic would track
-            # the nesting hierarchy properly
-            conditional_stack.pop if should_close_conditional?(marker,
-                                                               conditional_stack.last)
+            close_conditional(conditional_stack, marker)
           end
         end
+        report_unclosed_conditionals(conditional_stack)
+      end
 
-        # Check for unclosed conditionals
+      def close_conditional(conditional_stack, marker)
+        return if conditional_stack.empty?
+
+        conditional_stack.pop if should_close_conditional?(marker, conditional_stack.last)
+      end
+
+      def report_unclosed_conditionals(conditional_stack)
         conditional_stack.each do |unclosed|
           @errors << "Unclosed conditional {{@if #{unclosed.condition}}} " \
                      "at position #{unclosed.position}: missing {{@end}}"
