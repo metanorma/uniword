@@ -26,19 +26,8 @@ module Uniword
       def resolve_inheritance(library = nil)
         return full_properties unless @base_style && library
 
-        base_def = library.table_style(@base_style)
-        base_props = base_def.resolve_inheritance(library)
-
-        {
-          table_properties: merge_properties(base_props[:table_properties],
-                                             @table_properties),
-          cell_properties: merge_properties(base_props[:cell_properties],
-                                            @cell_properties),
-          conditional_formatting: merge_properties(
-            base_props[:conditional_formatting],
-            @conditional_formatting,
-          ),
-        }
+        base_props = library.table_style(@base_style).resolve_inheritance(library)
+        merge_with_base(base_props)
       end
 
       # Get all properties
@@ -56,6 +45,21 @@ module Uniword
 
       def style_type
         :table_style
+      end
+
+      private
+
+      def merge_with_base(base_props)
+        {
+          table_properties: merge_properties(base_props[:table_properties],
+                                             @table_properties),
+          cell_properties: merge_properties(base_props[:cell_properties],
+                                            @cell_properties),
+          conditional_formatting: merge_properties(
+            base_props[:conditional_formatting],
+            @conditional_formatting,
+          ),
+        }
       end
     end
   end
