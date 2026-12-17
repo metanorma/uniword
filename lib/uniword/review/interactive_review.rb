@@ -17,6 +17,14 @@ module Uniword
     #
     # @see ReviewManager For the underlying review operations
     class InteractiveReview
+      # Single-key response → review action mapping.
+      KEY_ACTIONS = {
+        "a" => :accept, "A" => :accept,
+        "r" => :reject, "R" => :reject,
+        "s" => :skip, "S" => :skip,
+        "q" => :quit, "Q" => :quit
+      }.freeze
+
       # Initialize an interactive review session.
       #
       # @param manager [ReviewManager] The review manager
@@ -39,37 +47,51 @@ module Uniword
       # @return [Hash] Summary with :accepted, :rejected, :skipped counts
       def run
         queue = @manager.review_queue
-
         if queue.empty?
           @output.puts "No comments or tracked changes to review."
           return summary
         end
 
+        announce_review(queue)
+        review_items(queue)
+        display_summary
+        summary
+      end
+
+      def announce_review(queue)
         @output.puts "Reviewing #{queue.size} item(s)..."
         @output.puts "Keys: [a]ccept [r]eject [s]kip [q]uit"
         @output.puts separator
+      end
 
+      def review_items(queue)
         queue.each_with_index do |entry, idx|
           display_item(entry, idx, queue.size)
-
-          case prompt_user
-          when :accept
-            handle_accept(entry)
-          when :reject
-            handle_reject(entry)
-          when :skip
-            @skipped += 1
-            @output.puts "  Skipped."
-          when :quit
-            @output.puts "Stopping review."
-            break
-          end
+          break unless handle_action(entry)
 
           @output.puts separator
         end
+      end
 
-        display_summary
-        summary
+      def handle_action(entry)
+        action = prompt_user
+        case action
+        when :accept then handle_accept(entry)
+        when :reject then handle_reject(entry)
+        when :skip then skip_item
+        when :quit then return stop_review
+        end
+        true
+      end
+
+      def skip_item
+        @skipped += 1
+        @output.puts "  Skipped."
+      end
+
+      def stop_review
+        @output.puts "Stopping review."
+        nil
       end
 
       # Get the review session summary.
@@ -129,18 +151,12 @@ module Uniword
       # @return [Symbol] :accept, :reject, :skip, or :quit
       def prompt_user
         @output.print "  Action (a/r/s/q): "
-        char = read_single_char
+        action = KEY_ACTIONS[read_single_char]
         @output.puts
+        return action if action
 
-        case char
-        when "a", "A" then :accept
-        when "r", "R" then :reject
-        when "s", "S" then :skip
-        when "q", "Q" then :quit
-        else
-          @output.puts "  Invalid key. Use a/r/s/q."
-          prompt_user
-        end
+        @output.puts "  Invalid key. Use a/r/s/q."
+        prompt_user
       end
 
       # Read a single character from input without echo.
