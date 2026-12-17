@@ -189,18 +189,13 @@ module Uniword
       # @return [Array<Hash>] Component info list
       def resolve_wildcard(pattern, order: nil)
         paths = resolve_pattern_to_paths(pattern)
-
-        # Sort if requested
         paths = sort_paths(paths, order) if order
+        paths.map { |path| component_info(path) }
+      end
 
-        # Load components
-        paths.map do |path|
-          name = extract_component_name(path)
-          {
-            name: name,
-            document: get(name),
-          }
-        end
+      def component_info(path)
+        name = extract_component_name(path)
+        { name: name, document: get(name) }
       end
 
       # Resolve pattern to file paths.
@@ -246,14 +241,15 @@ module Uniword
         when "alphabetical"
           paths.sort
         when "numeric"
-          # Extract numbers and sort numerically
-          paths.sort_by do |path|
-            match = File.basename(path).match(/(\d+)/)
-            match ? match[1].to_i : Float::INFINITY
-          end
+          paths.sort_by { |path| numeric_sort_key(path) }
         else
           paths
         end
+      end
+
+      def numeric_sort_key(path)
+        match = File.basename(path).match(/(\d+)/)
+        match ? match[1].to_i : Float::INFINITY
       end
     end
   end
