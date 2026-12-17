@@ -89,13 +89,16 @@ module Uniword
           new_size: @new_size,
           size_delta: size_delta,
         }
-        unless @canon_equivalent.nil?
-          result[:canon_equivalent] =
-            @canon_equivalent
-        end
-        result[:canon_summary] = @canon_summary if @canon_summary
+        add_canon_fields(result)
         result[:xml_changes] = @changes.map(&:to_h) if @changes.any?
         result
+      end
+
+      private
+
+      def add_canon_fields(result)
+        result[:canon_equivalent] = @canon_equivalent unless @canon_equivalent.nil?
+        result[:canon_summary] = @canon_summary if @canon_summary
       end
     end
 
@@ -164,11 +167,13 @@ module Uniword
       def summary
         return "No differences found." if empty?
 
-        parts = []
-        parts << "#{added_parts.size} part(s) added" if added_parts.any?
-        parts << "#{removed_parts.size} part(s) removed" if removed_parts.any?
-        parts << "#{modified_parts.size} part(s) modified" if modified_parts.any?
-        parts.join(", ")
+        [
+          [added_parts, "added"],
+          [removed_parts, "removed"],
+          [modified_parts, "modified"],
+        ].filter_map do |list, label|
+          "#{list.size} part(s) #{label}" if list.any?
+        end.join(", ")
       end
 
       # Serialize to JSON string.
@@ -182,7 +187,18 @@ module Uniword
       #
       # @return [Hash]
       def to_h
-        h = {
+        h = base_hash
+        if @zip_metadata_changes.any?
+          h[:zip_metadata_changes] = @zip_metadata_changes.map(&:to_h)
+        end
+        h[:opc_issues] = @opc_issues.map(&:to_h) if @opc_issues.any?
+        h
+      end
+
+      private
+
+      def base_hash
+        {
           old_path: @old_path,
           new_path: @new_path,
           summary: summary,
@@ -192,12 +208,6 @@ module Uniword
           unchanged_count: @unchanged_parts.size,
           xml_changes: @xml_changes.map(&:to_h),
         }
-        if @zip_metadata_changes.any?
-          h[:zip_metadata_changes] =
-            @zip_metadata_changes.map(&:to_h)
-        end
-        h[:opc_issues] = @opc_issues.map(&:to_h) if @opc_issues.any?
-        h
       end
     end
   end
