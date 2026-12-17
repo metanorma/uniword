@@ -43,17 +43,16 @@ module Uniword
       #   omml = MathConverter.mathml_to_omml("<math><mi>x</mi></math>")
       def self.mathml_to_omml(mathml_string)
         return "" if mathml_string.nil? || mathml_string.empty?
+        return wrap_in_omml(mathml_string) unless plurimath_available?
 
-        if plurimath_available?
-          begin
-            Plurimath::Math.parse(mathml_string, :mathml).to_omml
-          rescue Plurimath::Math::ParseError => e
-            Uniword.logger&.debug { "MathML conversion failed: #{e.message}" }
-            wrap_in_omml(mathml_string)
-          end
-        else
-          wrap_in_omml(mathml_string)
-        end
+        convert_mathml(mathml_string)
+      end
+
+      def self.convert_mathml(mathml_string)
+        Plurimath::Math.parse(mathml_string, :mathml).to_omml
+      rescue Plurimath::Math::ParseError => e
+        Uniword.logger&.debug { "MathML conversion failed: #{e.message}" }
+        wrap_in_omml(mathml_string)
       end
 
       # Convert AsciiMath to OOXML Math (OMML).
@@ -69,22 +68,20 @@ module Uniword
       #   omml = MathConverter.asciimath_to_omml("x^2 + y^2 = z^2")
       def self.asciimath_to_omml(asciimath_string, _delimiters = ["$$", "$$"])
         return "" if asciimath_string.nil? || asciimath_string.empty?
+        return asciimath_string unless plurimath_available?
 
-        if plurimath_available?
-          begin
-            parsed = Plurimath::Math.parse(asciimath_string, :asciimath)
-            parsed.to_omml
-          rescue Plurimath::Math::ParseError => e
-            Uniword.logger&.debug do
-              "AsciiMath conversion failed: #{e.message}"
-            end
-            asciimath_string
-          end
-        else
-          # No conversion possible without Plurimath
-          asciimath_string
-        end
+        convert_asciimath(asciimath_string)
       end
+
+      def self.convert_asciimath(asciimath_string)
+        Plurimath::Math.parse(asciimath_string, :asciimath).to_omml
+      rescue Plurimath::Math::ParseError => e
+        Uniword.logger&.debug do
+          "AsciiMath conversion failed: #{e.message}"
+        end
+        asciimath_string
+      end
+      private_class_method :convert_mathml, :convert_asciimath
 
       # Wrap MathML in basic OMML structure.
       #
@@ -139,18 +136,27 @@ module Uniword
       #   math = MathConverter.extract_math(element)
       #   # => { type: :mathml, content: "<math>...</math>" }
       def self.extract_math(element)
-        if (mathml = attribute_value(element, "data-mathml"))
-          { type: :mathml, content: mathml }
-        elsif /^(math|mml:math)$/.match?(element.name)
-          { type: :mathml, content: element.to_xml }
-        elsif /^m:(oMath|oMathPara)$/.match?(element.name)
-          { type: :omml, content: element.to_xml }
-        elsif attribute_value(element, "class").to_s.include?("asciimath")
-          { type: :asciimath, content: element.text }
-        else
-          { type: :unknown, content: element.to_xml }
-        end
+        mathml = attribute_value(element, "data-mathml")
+        return { type: :mathml, content: mathml } if mathml
+        return { type: :mathml, content: element.to_xml } if mathml_name?(element)
+        return { type: :omml, content: element.to_xml } if omml_name?(element)
+        return { type: :asciimath, content: element.text } if asciimath?(element)
+
+        { type: :unknown, content: element.to_xml }
       end
+
+      def self.mathml_name?(element)
+        /^(math|mml:math)$/.match?(element.name)
+      end
+
+      def self.omml_name?(element)
+        /^m:(oMath|oMathPara)$/.match?(element.name)
+      end
+
+      def self.asciimath?(element)
+        attribute_value(element, "class").to_s.include?("asciimath")
+      end
+      private_class_method :mathml_name?, :omml_name?, :asciimath?
 
       # Read an attribute value from a Moxml element.
       def self.attribute_value(element, name)
