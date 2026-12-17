@@ -44,34 +44,37 @@ module Uniword
     # @return [Wordprocessingml::Hyperlink] The OOXML hyperlink element
     def to_model(allocator: nil)
       model = Wordprocessingml::Hyperlink.new
-
-      if url
-        if allocator
-          r_id = allocator.alloc_rid(
-            target: url,
-            type: REL_TYPE,
-            target_mode: "External",
-          )
-          model.id = r_id
-        else
-          model.id = url
-        end
-      end
-
+      assign_url(model, allocator)
       model.anchor = anchor if anchor
       model.tooltip = tooltip if tooltip
-
-      if text
-        run = Wordprocessingml::Run.new
-        run.text = Wordprocessingml::Text.cast(text)
-        model.runs << run
-      end
-
+      assign_text(model) if text
       model
     end
 
     def to_h
       { url: url, anchor: anchor, text: text, tooltip: tooltip }
+    end
+
+    private
+
+    def assign_url(model, allocator)
+      return unless url
+
+      model.id = if allocator
+                   allocator.alloc_rid(
+                     target: url,
+                     type: REL_TYPE,
+                     target_mode: "External",
+                   )
+                 else
+                   url
+                 end
+    end
+
+    def assign_text(model)
+      run = Wordprocessingml::Run.new
+      run.text = Wordprocessingml::Text.cast(text)
+      model.runs << run
     end
   end
 end
