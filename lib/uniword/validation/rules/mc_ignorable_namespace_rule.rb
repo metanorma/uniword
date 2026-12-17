@@ -35,25 +35,31 @@ module Uniword
 
         def check(context)
           issues = []
-
           PARTS.each do |part_name|
-            next unless context.part_exists?(part_name)
-
-            doc = context.part(part_name)
-            next unless doc
-
-            root = doc.root
-            next unless root
-
-            ignorable_attr = root.attribute("Ignorable") ||
-              root.attributes.find { |a| a.name == "Ignorable" }
-            next unless ignorable_attr && !ignorable_attr.value.strip.empty?
-
-            prefixes = ignorable_attr.value.strip.split(/\s+/)
-            check_prefixes(root, prefixes, part_name, issues)
+            check_part(context, part_name, issues) if context.part_exists?(part_name)
           end
-
           issues
+        end
+
+        def check_part(context, part_name, issues)
+          doc = context.part(part_name)
+          root = doc&.root
+          return unless root
+
+          attr = ignorable_attribute(root)
+          return unless attr
+
+          prefixes = attr.value.strip.split(/\s+/)
+          check_prefixes(root, prefixes, part_name, issues)
+        end
+
+        def ignorable_attribute(root)
+          attr = root.attribute("Ignorable") ||
+            root.attributes.find { |a| a.name == "Ignorable" }
+          return nil unless attr
+
+          value = attr.value.strip
+          attr unless value.empty?
         end
 
         private
@@ -63,14 +69,18 @@ module Uniword
           prefixes.each do |prefix|
             next if declared.include?(prefix)
 
-            issues << issue(
-              "mc:Ignorable prefix '#{prefix}' has no xmlns declaration in scope " \
-              "in #{part_name}",
-              part: part_name,
-              suggestion: "Add xmlns:#{prefix} to the root element, " \
-                          "or remove '#{prefix}' from mc:Ignorable.",
-            )
+            issues << undeclared_prefix_issue(prefix, part_name)
           end
+        end
+
+        def undeclared_prefix_issue(prefix, part_name)
+          issue(
+            "mc:Ignorable prefix '#{prefix}' has no xmlns declaration " \
+            "in scope in #{part_name}",
+            part: part_name,
+            suggestion: "Add xmlns:#{prefix} to the root element, " \
+                        "or remove '#{prefix}' from mc:Ignorable.",
+          )
         end
 
         def extract_declared_prefixes(root)
