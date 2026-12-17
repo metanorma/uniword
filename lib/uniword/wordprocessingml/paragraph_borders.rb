@@ -45,11 +45,10 @@ module Uniword
       #
       # @return [Boolean] true if box-style
       def box?
-        return false unless top && bottom && left && right
-        return false unless top.val == bottom.val && top.val == left.val && top.val == right.val
-        return false unless top.color == bottom.color && top.color == left.color && top.color == right.color
+        sides = [top, bottom, left, right]
+        return false if sides.any?(&:nil?)
 
-        true
+        sides.map(&:val).uniq.one? && sides.map(&:color).uniq.one?
       end
     end
   end
