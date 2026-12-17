@@ -68,34 +68,38 @@ module Uniword
       # Variant Types (vt: namespace) for OLE property values
       autoload :VariantTypes, "#{__dir__}/types/variant_types"
 
+      # Variant type class names keyed by element name
+      VT_CLASS_NAMES = {
+        "lpwstr" => "VtLpwstr",
+        "lpstr" => "VtLpstr",
+        "bstr" => "VtBstr",
+        "i1" => "VtI1",
+        "i2" => "VtI2",
+        "i4" => "VtI4",
+        "i8" => "VtI8",
+        "int" => "VtInt",
+        "ui1" => "VtUi1",
+        "ui2" => "VtUi2",
+        "ui4" => "VtUi4",
+        "ui8" => "VtUi8",
+        "uint" => "VtUint",
+        "r4" => "VtR4",
+        "r8" => "VtR8",
+        "decimal" => "VtDecimal",
+        "bool" => "VtBool",
+        "date" => "VtDate",
+        "filetime" => "VtFiletime",
+        "cy" => "VtCy",
+        "error" => "VtError",
+        "clsid" => "VtClsid",
+        "empty" => "VtEmpty",
+        "null" => "VtNull",
+      }.freeze
+
       # Convenience aliases for commonly used variant types
       def self.vt_class_for(element_name)
-        {
-          "lpwstr" => VariantTypes::VtLpwstr,
-          "lpstr" => VariantTypes::VtLpstr,
-          "bstr" => VariantTypes::VtBstr,
-          "i1" => VariantTypes::VtI1,
-          "i2" => VariantTypes::VtI2,
-          "i4" => VariantTypes::VtI4,
-          "i8" => VariantTypes::VtI8,
-          "int" => VariantTypes::VtInt,
-          "ui1" => VariantTypes::VtUi1,
-          "ui2" => VariantTypes::VtUi2,
-          "ui4" => VariantTypes::VtUi4,
-          "ui8" => VariantTypes::VtUi8,
-          "uint" => VariantTypes::VtUint,
-          "r4" => VariantTypes::VtR4,
-          "r8" => VariantTypes::VtR8,
-          "decimal" => VariantTypes::VtDecimal,
-          "bool" => VariantTypes::VtBool,
-          "date" => VariantTypes::VtDate,
-          "filetime" => VariantTypes::VtFiletime,
-          "cy" => VariantTypes::VtCy,
-          "error" => VariantTypes::VtError,
-          "clsid" => VariantTypes::VtClsid,
-          "empty" => VariantTypes::VtEmpty,
-          "null" => VariantTypes::VtNull,
-        }[element_name]
+        class_name = VT_CLASS_NAMES[element_name]
+        VariantTypes.const_get(class_name) if class_name
       end
     end
   end
