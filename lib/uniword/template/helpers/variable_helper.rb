@@ -21,7 +21,6 @@ module Uniword
         # @param value [Object] Value to insert
         # @return [void]
         def replace(element, value)
-          # Convert value to string
           text = value.to_s
 
           case element
@@ -31,9 +30,6 @@ module Uniword
             replace_run(element, text)
           when Uniword::Wordprocessingml::TableCell
             replace_cell(element, text)
-          else
-            # Try to treat as paragraph-like
-            replace_paragraph(element, text) if element.is_a?(Uniword::Wordprocessingml::Paragraph)
           end
         end
 
