@@ -50,20 +50,8 @@ module Uniword
         # Create minimal content types for a valid DOCX
         def minimal_content_types
           ct = Uniword::ContentTypes::Types.new
-          ct.defaults = MINIMAL_CT_DEFAULT_PARTS.map do |key|
-            defn = Ooxml::PartRegistry.find_by_key(key)
-            Uniword::ContentTypes::Default.new(
-              extension: defn.extension,
-              content_type: defn.content_type,
-            )
-          end
-          ct.overrides = MINIMAL_CT_OVERRIDE_PARTS.map do |key|
-            defn = Ooxml::PartRegistry.find_by_key(key)
-            Uniword::ContentTypes::Override.new(
-              part_name: defn.part_name,
-              content_type: defn.content_type,
-            )
-          end
+          ct.defaults = minimal_defaults
+          ct.overrides = minimal_overrides
           ct
         end
 
@@ -78,6 +66,26 @@ module Uniword
         end
 
         private
+
+        def minimal_defaults
+          MINIMAL_CT_DEFAULT_PARTS.map do |key|
+            defn = Ooxml::PartRegistry.find_by_key(key)
+            Uniword::ContentTypes::Default.new(
+              extension: defn.extension,
+              content_type: defn.content_type,
+            )
+          end
+        end
+
+        def minimal_overrides
+          MINIMAL_CT_OVERRIDE_PARTS.map do |key|
+            defn = Ooxml::PartRegistry.find_by_key(key)
+            Uniword::ContentTypes::Override.new(
+              part_name: defn.part_name,
+              content_type: defn.content_type,
+            )
+          end
+        end
 
         # Copy one document part to the package when the definition's
         # guard predicate and value type constraint allow it.
