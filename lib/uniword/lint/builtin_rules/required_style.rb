@@ -15,7 +15,7 @@ module Uniword
         end
 
         def check(document)
-          present = document.styles_configuration&.styles&.map(&:styleId) || []
+          present = present_style_ids(document)
           @required.each do |id|
             next if present.include?(id)
 
@@ -24,6 +24,12 @@ module Uniword
               path: "styles.xml",
             )
           end
+        end
+
+        private
+
+        def present_style_ids(document)
+          document.styles_configuration&.styles&.map(&:styleId) || []
         end
       end
     end
