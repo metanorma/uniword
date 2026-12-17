@@ -14,30 +14,31 @@ module Uniword
         #
         # @param document [Document] Document to check
         # @return [Array<AccessibilityViolation>] Found violations
+        UNHELPFUL_ALT_TEXTS = %w[image picture photo img graphic icon].freeze
+
         def check(document)
           violations = []
-
           document.images.each_with_index do |image, index|
-            alt_text = image.alt_text
-
-            # Drawing#alt_text already treats a blank descr as absent.
-            if alt_text.nil?
-              violations << create_violation(
-                message: "Image #{index + 1} missing alternative text",
-                element: image,
-                severity: @config[:severity] || :error,
-                suggestion: missing_alt_text_suggestion(image),
-              )
-              next # Skip quality checks if no alt text
-            end
-
-            # Check alt text quality if enabled
-            next unless @config[:check_quality]
-
-            violations.concat(check_alt_text_quality(image, alt_text, index))
+            violations.concat(image_violations(image, index))
           end
-
           violations
+        end
+
+        def image_violations(image, index)
+          alt_text = image.alt_text
+          return [missing_alt_text_violation(image, index)] if alt_text.nil?
+          return [] unless @config[:check_quality]
+
+          check_alt_text_quality(image, alt_text, index)
+        end
+
+        def missing_alt_text_violation(image, index)
+          create_violation(
+            message: "Image #{index + 1} missing alternative text",
+            element: image,
+            severity: @config[:severity] || :error,
+            suggestion: missing_alt_text_suggestion(image),
+          )
         end
 
         private
@@ -69,46 +70,57 @@ module Uniword
         # @return [Array<AccessibilityViolation>] Quality violations
         def check_alt_text_quality(image, alt_text, index)
           violations = []
+          violations << short_alt_text_violation(image, alt_text, index) if too_short?(alt_text)
+          violations << long_alt_text_violation(image, alt_text, index) if too_long?(alt_text)
+          violations << generic_alt_text_violation(image, alt_text, index) if unhelpful_alt_text?(alt_text)
+          violations
+        end
 
-          # Check minimum length
-          if @config[:min_length] && alt_text.length < @config[:min_length]
-            violations << create_violation(
-              message: "Image #{index + 1} has insufficient alt text " \
-                       "(too short: #{alt_text.length} chars)",
-              element: image,
-              severity: :warning,
-              suggestion: "Alternative text should describe the image " \
-                          "content meaningfully " \
-                          "(min #{@config[:min_length]} chars)",
-            )
-          end
+        def too_short?(alt_text)
+          @config[:min_length] && alt_text.length < @config[:min_length]
+        end
 
-          # Check maximum length
-          if @config[:max_length] && alt_text.length > @config[:max_length]
-            violations << create_violation(
-              message: "Image #{index + 1} has excessive alt text " \
-                       "(too long: #{alt_text.length} chars)",
-              element: image,
-              severity: :warning,
-              suggestion: "Keep alternative text concise (max #{@config[:max_length]} chars)",
-            )
-          end
+        def too_long?(alt_text)
+          @config[:max_length] && alt_text.length > @config[:max_length]
+        end
 
-          # Check for unhelpful generic text
-          unhelpful = %w[image picture photo img graphic icon]
+        def unhelpful_alt_text?(alt_text)
           alt_lower = alt_text.downcase
-          if unhelpful.any? do |word|
+          UNHELPFUL_ALT_TEXTS.any? do |word|
             alt_lower == word || alt_lower.start_with?("#{word} of")
           end
-            violations << create_violation(
-              message: "Image #{index + 1} has generic alt text: '#{alt_text}'",
-              element: image,
-              severity: :warning,
-              suggestion: "Describe what the image shows, not that it's an image",
-            )
-          end
+        end
 
-          violations
+        def short_alt_text_violation(image, alt_text, index)
+          create_violation(
+            message: "Image #{index + 1} has insufficient alt text " \
+                     "(too short: #{alt_text.length} chars)",
+            element: image,
+            severity: :warning,
+            suggestion: "Alternative text should describe the image " \
+                        "content meaningfully " \
+                        "(min #{@config[:min_length]} chars)",
+          )
+        end
+
+        def long_alt_text_violation(image, alt_text, index)
+          create_violation(
+            message: "Image #{index + 1} has excessive alt text " \
+                     "(too long: #{alt_text.length} chars)",
+            element: image,
+            severity: :warning,
+            suggestion: "Keep alternative text concise " \
+                        "(max #{@config[:max_length]} chars)",
+          )
+        end
+
+        def generic_alt_text_violation(image, alt_text, index)
+          create_violation(
+            message: "Image #{index + 1} has generic alt text: '#{alt_text}'",
+            element: image,
+            severity: :warning,
+            suggestion: "Describe what the image shows, not that it's an image",
+          )
         end
       end
     end
