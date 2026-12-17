@@ -24,57 +24,77 @@ module Uniword
           doc = context.document_xml
           return issues unless doc
 
-          # DOC-040: Paired bookmarks
-          start_ids = doc.root.xpath(".//w:bookmarkStart/@w:id",
-                                     "w" => W_NS).map(&:value)
-          end_ids = doc.root.xpath(".//w:bookmarkEnd/@w:id",
-                                   "w" => W_NS).to_set(&:value)
+          names = doc.root.xpath(".//w:bookmarkStart/@w:name", "w" => W_NS).map(&:value)
+          check_paired_bookmarks(doc, issues)
+          check_bookmark_name_uniqueness(names, issues)
+          check_hyperlink_targets(doc, names, issues)
+          issues
+        end
 
+        # DOC-040: Paired bookmarks
+        def check_paired_bookmarks(doc, issues)
+          start_ids = bookmark_ids(doc, "bookmarkStart")
+          end_ids = bookmark_ids(doc, "bookmarkEnd").to_set
           start_ids.each do |id|
             next if end_ids.include?(id)
 
-            issues << issue(
-              "bookmarkStart id='#{id}' has no matching bookmarkEnd",
-              part: "word/document.xml",
-              suggestion: "Add a <w:bookmarkEnd w:id='#{id}'/> to close " \
-                          "this bookmark.",
-            )
+            issues << unpaired_bookmark_issue(id)
           end
+        end
 
-          # DOC-041: Name uniqueness
-          names = doc.root.xpath(".//w:bookmarkStart/@w:name",
-                                 "w" => W_NS).map(&:value)
+        def bookmark_ids(doc, element)
+          doc.root.xpath(".//w:#{element}/@w:id", "w" => W_NS).map(&:value)
+        end
+
+        def unpaired_bookmark_issue(id)
+          issue(
+            "bookmarkStart id='#{id}' has no matching bookmarkEnd",
+            part: "word/document.xml",
+            suggestion: "Add a <w:bookmarkEnd w:id='#{id}'/> to close " \
+                        "this bookmark.",
+          )
+        end
+
+        # DOC-041: Name uniqueness
+        def check_bookmark_name_uniqueness(names, issues)
           seen = {}
           names.each do |name|
             if seen[name]
-              issues << issue(
-                "Duplicate bookmark name '#{name}'",
-                code: "DOC-041",
-                severity: "warning",
-                part: "word/document.xml",
-                suggestion: "Bookmark names should be unique within a document.",
-              )
+              issues << duplicate_bookmark_issue(name)
             else
               seen[name] = true
             end
           end
+        end
 
-          # DOC-042: Hyperlink anchor targets
+        def duplicate_bookmark_issue(name)
+          issue(
+            "Duplicate bookmark name '#{name}'",
+            code: "DOC-041",
+            severity: "warning",
+            part: "word/document.xml",
+            suggestion: "Bookmark names should be unique within a document.",
+          )
+        end
+
+        # DOC-042: Hyperlink anchor targets
+        def check_hyperlink_targets(doc, names, issues)
           anchors = Set.new(names)
-          doc.root.xpath(".//w:hyperlink/@w:anchor",
-                         "w" => W_NS).each do |anchor|
+          doc.root.xpath(".//w:hyperlink/@w:anchor", "w" => W_NS).each do |anchor|
             next if anchors.include?(anchor.value)
 
-            issues << issue(
-              "Hyperlink target bookmark '#{anchor.value}' does not exist",
-              code: "DOC-042",
-              part: "word/document.xml",
-              suggestion: "Create a bookmark named '#{anchor.value}' or " \
-                          "fix the hyperlink anchor.",
-            )
+            issues << missing_anchor_issue(anchor.value)
           end
+        end
 
-          issues
+        def missing_anchor_issue(value)
+          issue(
+            "Hyperlink target bookmark '#{value}' does not exist",
+            code: "DOC-042",
+            part: "word/document.xml",
+            suggestion: "Create a bookmark named '#{value}' or " \
+                        "fix the hyperlink anchor.",
+          )
         end
       end
     end
