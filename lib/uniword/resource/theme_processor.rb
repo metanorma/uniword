@@ -14,6 +14,11 @@ module Uniword
       SATURATION_SHIFT_RANGE = (-5..5)
       LIGHTNESS_SHIFT_RANGE = (-5..5)
 
+      COLOR_ATTRIBUTES = %i[
+        dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6
+        hlink fol_hlink
+      ].freeze
+
       # Create processor with optional shift values
       #
       # @param hue_shift [Integer, nil] Hue shift in degrees (random if nil)
@@ -65,43 +70,42 @@ lightness_shift: nil)
       # @return [Drawingml::Theme] Processed theme with shifted colors and substituted fonts
       def process(theme)
         theme.dup.tap do |processed|
-          # Transform color scheme
-          transform_color_scheme(processed.theme_elements.clr_scheme) if processed.theme_elements&.clr_scheme
-
-          # Transform font scheme
-          if processed.theme_elements&.font_scheme
-            FontSubstitutor.transform_font_scheme(
-              processed.theme_elements.font_scheme,
-            )
-          end
-
-          # Update name to indicate it's a Uniword variant
+          transform_theme(processed)
           processed.name = "#{theme.name} (Uniword)"
         end
       end
 
       private
 
+      def transform_theme(processed)
+        elements = processed.theme_elements
+        return unless elements
+
+        transform_color_scheme(elements.clr_scheme) if elements.clr_scheme
+        return unless elements.font_scheme
+
+        FontSubstitutor.transform_font_scheme(elements.font_scheme)
+      end
+
       # Transform color scheme by shifting all colors
       #
       # @param color_scheme [Drawingml::ColorScheme] Color scheme to transform
       def transform_color_scheme(color_scheme)
-        # Get all color attributes that respond to srgb_clr
-        color_attrs = %i[dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink
-                         fol_hlink]
-
-        color_attrs.each do |attr|
+        COLOR_ATTRIBUTES.each do |attr|
           color_obj = color_scheme.color_by_name(attr)
           next unless color_obj&.srgb_clr&.val
 
-          original = color_obj.srgb_clr.val
-          color_obj.srgb_clr.val = ColorTransformer.shift_color(
-            original,
-            hue_shift: hue_shift,
-            saturation_shift: saturation_shift,
-            lightness_shift: lightness_shift,
-          )
+          color_obj.srgb_clr.val = shifted(color_obj.srgb_clr.val)
         end
+      end
+
+      def shifted(original)
+        ColorTransformer.shift_color(
+          original,
+          hue_shift: hue_shift,
+          saturation_shift: saturation_shift,
+          lightness_shift: lightness_shift,
+        )
       end
     end
   end
