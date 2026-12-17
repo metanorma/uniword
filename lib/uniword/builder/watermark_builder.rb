@@ -29,26 +29,9 @@ module Uniword
       def self.build_shape(text, font: "Calibri", size: 60, color: nil,
                            opacity: "0.3", angle: -45)
         fill_color = color || "D0D0D0"
-
-        shape = Vml::Shape.new(
-          id: "PowerPlusWaterMarkObject1",
-          type: "#_x0000_t136",
-          style: watermark_style(angle),
-          fillcolor: fill_color,
-          strokecolor: "none",
-        )
-
-        shape.fill = Vml::Fill.new(
-          type: "tile",
-          opacity: opacity,
-          color: fill_color,
-        )
-
-        shape.textpath = Vml::TextPath.new(
-          string: text,
-          style: "font-family:'#{font}';font-size:#{size}pt",
-        )
-
+        shape = build_vml_shape(fill_color, angle)
+        shape.fill = build_fill(fill_color, opacity)
+        shape.textpath = build_textpath(text, font, size)
         shape
       end
 
@@ -75,6 +58,31 @@ module Uniword
 
       class << self
         private
+
+        def build_vml_shape(fill_color, angle)
+          Vml::Shape.new(
+            id: "PowerPlusWaterMarkObject1",
+            type: "#_x0000_t136",
+            style: watermark_style(angle),
+            fillcolor: fill_color,
+            strokecolor: "none",
+          )
+        end
+
+        def build_fill(fill_color, opacity)
+          Vml::Fill.new(
+            type: "tile",
+            opacity: opacity,
+            color: fill_color,
+          )
+        end
+
+        def build_textpath(text, font, size)
+          Vml::TextPath.new(
+            string: text,
+            style: "font-family:'#{font}';font-size:#{size}pt",
+          )
+        end
 
         # Generate the VML style attribute for the watermark shape
         #
