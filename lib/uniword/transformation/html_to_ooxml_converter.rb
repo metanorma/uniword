@@ -10,6 +10,8 @@ module Uniword
     # Pure functions — no state, no side effects.
     # Used by Transformer when source_format is :mhtml.
     class HtmlToOoxmlConverter
+      PARAGRAPH_SELECTOR = ".//p | .//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6 | .//li | .//div | .//tr"
+
       # Convert HTML content to OOXML paragraphs.
       #
       # @param html_content [String] HTML content (may include full HTML document)
@@ -17,25 +19,33 @@ module Uniword
       def self.html_to_paragraphs(html_content)
         return [] if html_content.nil? || html_content.empty?
 
-        body = HtmlFormattingMapper.extract_body(html_content)
-        doc = Moxml.new.parse_html(body)
-        paragraphs = []
+        doc = parse_body_document(html_content)
+        doc.xpath(PARAGRAPH_SELECTOR).filter_map do |element|
+          next nil unless paragraph_element?(element)
 
-        doc.xpath(".//p | .//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6 | .//li | .//div | .//tr").each do |element|
-          next if element.ancestors("td").any? || element.ancestors("th").any?
-          next if %w[tr td].include?(element.name)
-
-          if %w[div li].include?(element.name) &&
-              element.xpath(".//p | .//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6 | .//li | .//div | .//tr").any?
-            next
-          end
-
-          paragraph = HtmlElementBuilder.build_paragraph(element)
-          paragraphs << paragraph if paragraph
+          HtmlElementBuilder.build_paragraph(element)
         end
-
-        paragraphs
       end
+
+      def self.parse_body_document(html_content)
+        body = HtmlFormattingMapper.extract_body(html_content)
+        Moxml.new.parse_html(body)
+      end
+
+      def self.paragraph_element?(element)
+        return false if element.ancestors("td").any? || element.ancestors("th").any?
+        return false if %w[tr td].include?(element.name)
+        return false if nested_block?(element)
+
+        true
+      end
+
+      def self.nested_block?(element)
+        %w[div li].include?(element.name) &&
+          element.xpath(PARAGRAPH_SELECTOR).any?
+      end
+      private_class_method :parse_body_document, :paragraph_element?,
+                           :nested_block?
 
       # Convert HTML content to OOXML tables.
       #
