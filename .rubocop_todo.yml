@@ -81,17 +81,12 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 69
+# Offense count: 63
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/style_references_rule.rb'
-    - 'lib/uniword/validation/rules/tables_rule.rb'
-    - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/settings.rb'
     - 'script/generate_verification_docs.rb'
@@ -127,22 +122,18 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 44
+# Offense count: 40
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
     - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/tables_rule.rb'
-    - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/settings.rb'
     - 'spec/integration/round_trip_spec.rb'
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 56
+# Offense count: 50
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -150,10 +141,6 @@ Metrics/MethodLength:
     - 'benchmark/verb_loop.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/style_references_rule.rb'
-    - 'lib/uniword/validation/rules/tables_rule.rb'
-    - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/settings.rb'
     - 'script/generate_verification_docs.rb'
@@ -162,14 +149,10 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 33
+# Offense count: 29
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
-    - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/tables_rule.rb'
-    - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/settings.rb'
     - 'spec/integration/round_trip_spec.rb'
