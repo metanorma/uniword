@@ -83,27 +83,14 @@ module Uniword
       #     variables: { custom_var: "Value" }
       #   )
       def assemble(manifest_path, variables: {})
-        # Load manifest
-        manifest = AssemblyManifest.new(
-          manifest_path,
-          override_variables: variables,
-        )
-
-        # Create new document
+        manifest = AssemblyManifest.new(manifest_path, override_variables: variables)
         document = Wordprocessingml::DocumentRoot.new
-
-        # Initialize processors
         substitutor = VariableSubstitutor.new(manifest.variables)
         resolver = CrossReferenceResolver.new
-
-        # Process sections
         manifest.section_list.each do |section|
           process_section(document, section, substitutor, resolver)
         end
-
-        # Resolve cross-references
         resolver.resolve(document)
-
         document
       end
 
@@ -122,21 +109,10 @@ module Uniword
       #     output_path: 'custom.docx'
       #   )
       def assemble_and_save(manifest_path, output_path: nil, variables: {})
-        # Load manifest to get output path
-        manifest = AssemblyManifest.new(
-          manifest_path,
-          override_variables: variables,
-        )
-
-        # Determine output path
+        manifest = AssemblyManifest.new(manifest_path, override_variables: variables)
         output = output_path || manifest.output_path
-
-        # Assemble document
         document = assemble(manifest_path, variables: variables)
-
-        # Save document
         document.save(output)
-
         output
       end
 
@@ -150,25 +126,28 @@ module Uniword
       #   puts "Components: #{info[:component_count]}"
       def preview(manifest_path)
         manifest = AssemblyManifest.new(manifest_path)
+        components = manifest.section_list.flat_map { |section| preview_entries(section) }
+        preview_report(manifest, components)
+      end
 
-        components = []
-        manifest.section_list.each do |section|
-          if section["component"] == TOC_COMPONENT
-            components << { type: :toc, options: section["options"] }
-          elsif section["component"].include?("*")
-            # Resolve wildcard
-            resolved = @registry.resolve(
-              section["component"],
-              order: section["order"],
-            )
-            resolved.each do |comp|
-              components << { type: :component, name: comp[:name] }
-            end
-          else
-            components << { type: :component, name: section["component"] }
-          end
+      def preview_entries(section)
+        name = section["component"]
+        if name == TOC_COMPONENT
+          [{ type: :toc, options: section["options"] }]
+        elsif name.include?("*")
+          resolve_preview_entries(name, section["order"])
+        else
+          [{ type: :component, name: name }]
         end
+      end
 
+      def resolve_preview_entries(pattern, order)
+        @registry.resolve(pattern, order: order).map do |comp|
+          { type: :component, name: comp[:name] }
+        end
+      end
+
+      def preview_report(manifest, components)
         {
           output_path: manifest.output_path,
           template: manifest.template_name,
@@ -206,18 +185,10 @@ module Uniword
         options = section["options"]
 
         if component_name == TOC_COMPONENT
-          # Generate and insert TOC
           insert_toc(document, options)
         elsif component_name.include?("*")
-          # Resolve and insert wildcard components
-          insert_wildcard_components(
-            document,
-            component_name,
-            section["order"],
-            substitutor,
-          )
+          insert_wildcard_components(document, component_name, section["order"], substitutor)
         else
-          # Insert single component
           insert_component(document, component_name, substitutor)
         end
       end
