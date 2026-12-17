@@ -21,6 +21,8 @@ module Uniword
         attr_reader :name, :tag, :type, :required, :values, :namespace,
                     :prefix, :property
 
+        BOOLEAN_VALUES = [true, false, "true", "false", "1", "0"].freeze
+
         # Initialize attribute definition from configuration
         #
         # @param definition [Hash] Attribute definition hash from YAML
@@ -62,20 +64,11 @@ module Uniword
         # @return [Boolean] true if valid
         def valid_value?(value)
           return false if value.nil? && @required
+          return @values.include?(value.to_s) if @type == :enum
+          return integer_value?(value) if @type == :integer
+          return BOOLEAN_VALUES.include?(value) if @type == :boolean
 
-          # Type-specific validation
-          case @type
-          when :enum
-            @values.include?(value.to_s)
-          when :integer
-            value.is_a?(Integer) || value.to_s.match?(/^\d+$/)
-          when :boolean
-            [true, false, "true", "false", "1", "0"].include?(value)
-          when :string
-            true # Any value acceptable
-          else
-            true
-          end
+          true
         end
 
         # Get property name for accessing in model
@@ -115,15 +108,12 @@ module Uniword
         #   format_value(42)     # => "42"
         def format_value(value)
           case @type
-          when :boolean
-            value ? "1" : "0"
-          when :integer
-            value.to_i.to_s
+          when :boolean then value ? "1" : "0"
+          when :integer then value.to_i.to_s
           when :enum
             validate_enum_value(value)
             value.to_s
-          else
-            value.to_s
+          else value.to_s
           end
         end
 
@@ -142,6 +132,10 @@ module Uniword
         end
 
         private
+
+        def integer_value?(value)
+          value.is_a?(Integer) || value.to_s.match?(/^\d+$/)
+        end
 
         # Validate enum value
         #
