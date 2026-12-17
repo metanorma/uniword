@@ -37,36 +37,49 @@ module Uniword
           return issues unless doc
 
           fmt = doc.root.at_xpath(".//a:fmtScheme", "a" => A_NS)
-          unless fmt
-            issues << issue(
-              "Theme missing <a:fmtScheme> element",
-              part: "word/theme/theme1.xml",
-            )
-            return issues
-          end
+          return issues << missing_fmt_scheme_issue unless fmt
 
-          MINIMUM_COUNTS.each do |list_name, minimum|
-            list = fmt.at_xpath("a:#{list_name}", "a" => A_NS)
-            unless list
-              issues << issue(
-                "Theme fmtScheme missing <a:#{list_name}> element",
-                part: "word/theme/theme1.xml",
-              )
-              next
-            end
-
-            count = list.children.select(&:element?).count
-            next if count >= minimum
-
-            issues << issue(
-              "Theme <a:#{list_name}> has #{count} elements, " \
-              "minimum #{minimum} required",
-              part: "word/theme/theme1.xml",
-              suggestion: "Add #{minimum - count} more elements to <a:#{list_name}>.",
-            )
-          end
-
+          check_style_lists(fmt, issues)
           issues
+        end
+
+        def missing_fmt_scheme_issue
+          issue(
+            "Theme missing <a:fmtScheme> element",
+            part: "word/theme/theme1.xml",
+          )
+        end
+
+        def check_style_lists(fmt, issues)
+          MINIMUM_COUNTS.each do |list_name, minimum|
+            check_style_list(fmt, issues, list_name, minimum)
+          end
+        end
+
+        def check_style_list(fmt, issues, list_name, minimum)
+          list = fmt.at_xpath("a:#{list_name}", "a" => A_NS)
+          return issues << missing_list_issue(list_name) unless list
+
+          count = list.children.select(&:element?).count
+          return if count >= minimum
+
+          issues << underfilled_list_issue(list_name, count, minimum)
+        end
+
+        def missing_list_issue(list_name)
+          issue(
+            "Theme fmtScheme missing <a:#{list_name}> element",
+            part: "word/theme/theme1.xml",
+          )
+        end
+
+        def underfilled_list_issue(list_name, count, minimum)
+          issue(
+            "Theme <a:#{list_name}> has #{count} elements, " \
+            "minimum #{minimum} required",
+            part: "word/theme/theme1.xml",
+            suggestion: "Add #{minimum - count} more elements to <a:#{list_name}>.",
+          )
         end
       end
     end
