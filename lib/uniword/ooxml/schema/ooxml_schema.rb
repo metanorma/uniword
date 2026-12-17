@@ -130,18 +130,13 @@ module Uniword
         # @param element_class_or_name [Class, Symbol, String] Element identifier
         # @return [Symbol] Normalized element name
         def normalize_name(element_class_or_name)
-          case element_class_or_name
-          when Class
-            # Convert Uniword::Paragraph → :paragraph
-            element_class_or_name.name.split("::").last.downcase.to_sym
-          when Symbol
-            element_class_or_name
-          when String
-            element_class_or_name.to_sym
-          else
-            raise ArgumentError,
-                  "Expected Class, Symbol, or String, got #{element_class_or_name.class}"
-          end
+          return class_name_symbol(element_class_or_name) if element_class_or_name.is_a?(Class)
+          return element_class_or_name if element_class_or_name.is_a?(Symbol)
+          return element_class_or_name.to_sym if element_class_or_name.is_a?(String)
+
+          raise ArgumentError,
+                "Expected Class, Symbol, or String, " \
+                "got #{element_class_or_name.class}"
         end
 
         # Validate schema configuration structure
@@ -149,16 +144,7 @@ module Uniword
         # @param config [Hash] Schema configuration
         # @raise [ConfigurationError] if invalid
         def validate_schema_config(config)
-          unless config.is_a?(Hash)
-            raise Configuration::ConfigurationError,
-                  "Schema configuration must be a Hash"
-          end
-
-          unless config[:schema]
-            raise Configuration::ConfigurationError,
-                  "Schema configuration must have 'schema' section"
-          end
-
+          validate_section_presence(config)
           return if config[:elements]
 
           raise Configuration::ConfigurationError,
@@ -175,51 +161,66 @@ module Uniword
                 "Available elements: #{element_names.join(', ')}"
         end
 
-        # Check if file is a loader configuration
-        #
-        # @param file_path [String] Path to file
-        # @return [Boolean] true if loader config
-        def self.loader_config?(file_path)
-          file_path.end_with?("schema_loader.yml")
+        def class_name_symbol(element_class_or_name)
+          element_class_or_name.name.split("::").last.downcase.to_sym
         end
 
-        # Aggregate multiple schema files into single schema
-        #
-        # @param loader_config [Hash] Loader configuration
-        # @param loader_file [String] Path to loader file
-        # @return [Hash] Combined schema configuration
-        def self.aggregate_schema_files(loader_config, loader_file)
-          base_path = File.dirname(loader_file)
-          all_elements = {}
-
-          # Load each schema file and merge elements
-          loader_config[:schema_files].each do |schema_file|
-            file_path = File.join(base_path, schema_file)
-
-            next unless File.exist?(file_path)
-
-            file_config = Configuration::ConfigurationLoader.load_file(file_path)
-
-            # Merge elements from this file
-            all_elements.merge!(file_config[:elements]) if file_config[:elements]
+        def validate_section_presence(config)
+          unless config.is_a?(Hash)
+            raise Configuration::ConfigurationError,
+                  "Schema configuration must be a Hash"
           end
 
-          # Build combined schema configuration
-          {
-            schema: {
-              version: loader_config[:version],
-              namespace: loader_config[:namespaces]&.dig(:w),
-            },
-            elements: all_elements,
-          }
+          return if config[:schema]
+
+          raise Configuration::ConfigurationError,
+                "Schema configuration must have 'schema' section"
         end
 
-        # Get default loader path
-        #
-        # @return [String] Path to default schema loader
-        def self.default_loader_path
-          File.expand_path("../../../../config/ooxml/schema_loader.yml",
-                           __dir__)
+        class << self
+          private
+
+          # Check if file is a loader configuration
+          #
+          # @param file_path [String] Path to file
+          # @return [Boolean] true if loader config
+          def loader_config?(file_path)
+            file_path.end_with?("schema_loader.yml")
+          end
+
+          # Aggregate multiple schema files into single schema
+          #
+          # @param loader_config [Hash] Loader configuration
+          # @param loader_file [String] Path to loader file
+          # @return [Hash] Combined schema configuration
+          def aggregate_schema_files(loader_config, loader_file)
+            all_elements = merge_schema_elements(File.dirname(loader_file), loader_config[:schema_files])
+            {
+              schema: {
+                version: loader_config[:version],
+                namespace: loader_config[:namespaces]&.dig(:w),
+              },
+              elements: all_elements,
+            }
+          end
+
+          def merge_schema_elements(base_path, schema_files)
+            schema_files.each_with_object({}) do |schema_file, elements|
+              file_path = File.join(base_path, schema_file)
+              next unless File.exist?(file_path)
+
+              file_config = Configuration::ConfigurationLoader.load_file(file_path)
+              elements.merge!(file_config[:elements]) if file_config[:elements]
+            end
+          end
+
+          # Get default loader path
+          #
+          # @return [String] Path to default schema loader
+          def default_loader_path
+            File.expand_path("../../../../config/ooxml/schema_loader.yml",
+                             __dir__)
+          end
         end
       end
     end
