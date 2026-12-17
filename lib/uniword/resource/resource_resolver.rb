@@ -9,6 +9,13 @@ module Uniword
     class ResourceResolver
       # Resolution order: cached -> bundled
       RESOLUTION_ORDER = %i[cached bundled].freeze
+      CACHE_PATH_METHODS = {
+        theme: :themes,
+        styleset: :stylesets,
+        color_scheme: :color_schemes,
+        font_scheme: :font_schemes,
+        document_element: :document_elements,
+      }.freeze
 
       attr_reader :cache
 
@@ -70,14 +77,10 @@ module Uniword
       end
 
       def cache_directory_for_type(type)
-        case type
-        when :theme then cache.paths.themes
-        when :styleset then cache.paths.stylesets
-        when :color_scheme then cache.paths.color_schemes
-        when :font_scheme then cache.paths.font_schemes
-        when :document_element then cache.paths.document_elements
-        else raise ArgumentError, "Unknown resource type: #{type}"
-        end
+        method_name = CACHE_PATH_METHODS[type]
+        raise ArgumentError, "Unknown resource type: #{type}" unless method_name
+
+        cache.paths.method(method_name).call
       end
 
       def bundled_directory_for_type(type)
