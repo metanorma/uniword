@@ -40,29 +40,27 @@ module Uniword
       def update_doc_defaults(document, theme)
         return unless theme.font_scheme
 
-        styles_config = document.styles_configuration
-
-        doc_defaults = styles_config.doc_defaults
-        if doc_defaults.nil?
-          doc_defaults = Uniword::Wordprocessingml::DocDefaults.new
-          styles_config.doc_defaults = doc_defaults
-        end
-
-        rpr_default = doc_defaults.rPrDefault
-        if rpr_default.nil?
-          rpr_default = Uniword::Wordprocessingml::RPrDefault.new
-          doc_defaults.rPrDefault = rpr_default
-        end
-
-        rpr = rpr_default.rPr
-        if rpr.nil?
-          rpr = Uniword::Wordprocessingml::RunProperties.new
-          rpr_default.rPr = rpr
-        end
-
-        # Set theme font references on doc defaults (body text = minor font)
+        rpr = doc_defaults_run_properties(document.styles_configuration)
         rpr.fonts = build_minor_font_reference(theme)
         rpr
+      end
+
+      def doc_defaults_run_properties(styles_config)
+        doc_defaults = styles_config.doc_defaults || assign_doc_defaults(styles_config)
+        rpr_default = doc_defaults.rPrDefault || assign_rpr_default(doc_defaults)
+        rpr_default.rPr || assign_run_properties(rpr_default)
+      end
+
+      def assign_doc_defaults(styles_config)
+        styles_config.doc_defaults = Uniword::Wordprocessingml::DocDefaults.new
+      end
+
+      def assign_rpr_default(doc_defaults)
+        doc_defaults.rPrDefault = Uniword::Wordprocessingml::RPrDefault.new
+      end
+
+      def assign_run_properties(rpr_default)
+        rpr_default.rPr = Uniword::Wordprocessingml::RunProperties.new
       end
 
       # Update built-in heading and hyperlink styles to reference theme
@@ -78,23 +76,23 @@ module Uniword
       def update_heading_styles(styles_config, theme)
         heading_color = theme.color(:dk1)
         (1..9).each do |level|
-          style = styles_config.style_by_id("Heading#{level}")
-          next unless style
-
-          rpr = style.rPr
-          next unless rpr
-
-          # Set major font reference for headings
-          rpr.fonts = build_major_font_reference(theme)
-
-          # Set theme color reference for heading text
-          next unless heading_color
-
-          rpr.color = Uniword::Properties::ColorValue.new(
-            value: heading_color,
-            theme_color: "text1",
-          )
+          update_heading_style(styles_config.style_by_id("Heading#{level}"), theme, heading_color)
         end
+      end
+
+      def update_heading_style(style, theme, heading_color)
+        return unless style
+
+        rpr = style.rPr
+        return unless rpr
+
+        rpr.fonts = build_major_font_reference(theme)
+        return unless heading_color
+
+        rpr.color = Uniword::Properties::ColorValue.new(
+          value: heading_color,
+          theme_color: "text1",
+        )
       end
 
       # Update hyperlink style with theme color reference
