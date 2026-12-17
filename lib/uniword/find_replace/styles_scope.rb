@@ -23,15 +23,19 @@ module Uniword
 
         styles.each do |style|
           name_element = style.name
-          next unless name_element
-          next unless name_element.val
+          next unless name_element&.val
 
-          accessor = TextAccessor.new(
-            -> { name_element.val },
-            ->(value) { name_element.val = value },
-          )
-          yield name_element, accessor
+          yield name_element, text_accessor(name_element)
         end
+      end
+
+      private
+
+      def text_accessor(name_element)
+        TextAccessor.new(
+          -> { name_element.val },
+          ->(value) { name_element.val = value },
+        )
       end
     end
   end
