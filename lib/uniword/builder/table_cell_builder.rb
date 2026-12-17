@@ -31,22 +31,11 @@ module Uniword
       # @return [self]
       def <<(element)
         case element
-        when String
-          para = Wordprocessingml::Paragraph.new
-          para.runs << Wordprocessingml::Run.new(text: element)
-          @model.paragraphs << para
-          track_element_order("p")
-        when Wordprocessingml::Paragraph
-          @model.paragraphs << element
-          track_element_order("p")
-        when Wordprocessingml::Table
-          @model.tables << element
-          track_element_order("tbl")
-        when ParagraphBuilder
-          @model.paragraphs << element.build
-          track_element_order("p")
-        else
-          raise ArgumentError, "Cannot add #{element.class} to table cell"
+        when String then append_run_text(element)
+        when Wordprocessingml::Paragraph then append_paragraph(element)
+        when Wordprocessingml::Table then append_table(element)
+        when ParagraphBuilder then append_paragraph(element.build)
+        else raise ArgumentError, "Cannot add #{element.class} to table cell"
         end
         self
       end
@@ -100,6 +89,23 @@ module Uniword
       end
 
       private
+
+      def append_run_text(text)
+        para = Wordprocessingml::Paragraph.new
+        para.runs << Wordprocessingml::Run.new(text: text)
+        @model.paragraphs << para
+        track_element_order("p")
+      end
+
+      def append_paragraph(paragraph)
+        @model.paragraphs << paragraph
+        track_element_order("p")
+      end
+
+      def append_table(table)
+        @model.tables << table
+        track_element_order("tbl")
+      end
 
       def properties_tag
         "tcPr"
