@@ -71,11 +71,7 @@ module Uniword
       # @return [Uniword::Comment] The reply comment
       # @raise [ArgumentError] If parent comment not found
       def reply_to_comment(parent_id, text:, author:)
-        parent = comments_part.find_comment(parent_id)
-        unless parent
-          raise ArgumentError,
-                "Comment #{parent_id} not found"
-        end
+        raise ArgumentError, "Comment #{parent_id} not found" unless comments_part.find_comment(parent_id)
 
         comment = Uniword::Comment.new(
           text: text,
@@ -257,26 +253,18 @@ module Uniword
       #
       # @return [Array<Hash>] Combined review queue
       def review_queue
-        items = comments_part.comments.map do |comment|
-          {
-            type: :comment,
-            item: comment,
-            position: comment.date.to_s,
-          }
-        end
-
+        items = comments_part.comments.map { |c| queue_item(:comment, c) }
         tracked_changes.revisions.each do |revision|
-          items << {
-            type: :revision,
-            item: revision,
-            position: revision.date.to_s,
-          }
+          items << queue_item(:revision, revision)
         end
-
         items.sort_by { |e| e[:position] }
       end
 
       private
+
+      def queue_item(type, item)
+        { type: type, item: item, position: item.date.to_s }
+      end
 
       # Get or initialize the CommentsPart for the document.
       #
@@ -309,26 +297,25 @@ module Uniword
       #
       # @return [Uniword::TrackedChanges] The tracked changes collection
       def tracked_changes
-        @tracked_changes ||= begin
-          existing = document.revisions
-          if existing.is_a?(TrackedChanges)
-            existing
-          else
-            tc = TrackedChanges.new
-            document.revisions = tc
-            tc
-          end
-        end
-        unless @resolver_hydrated
-          # The facade is shared on the document, so a second manager
-          # (or a second verb on the same manager chain) would re-run
-          # the resolver over already-hydrated entries and duplicate
-          # every revision. Hydrate only a facade that is still empty;
-          # a populated one is already in sync with the document.
-          @resolver.hydrate(@tracked_changes) if @tracked_changes.revisions.empty?
-          @resolver_hydrated = true
-        end
+        @tracked_changes ||= document_tracked_changes
+        hydrate_resolver unless @resolver_hydrated
         @tracked_changes
+      end
+
+      def document_tracked_changes
+        existing = document.revisions
+        return existing if existing.is_a?(TrackedChanges)
+
+        tc = TrackedChanges.new
+        document.revisions = tc
+        tc
+      end
+
+      def hydrate_resolver
+        if @tracked_changes.revisions.empty?
+          @resolver.hydrate(@tracked_changes)
+        end
+        @resolver_hydrated = true
       end
 
       # --- Comment anchor removal ---------------------------------------
@@ -367,17 +354,19 @@ module Uniword
       # @return [void]
       def remove_anchored_elements(paragraph, collection_name, tag,
                                    comment_id)
-        collection = case collection_name
-                     when :comment_range_starts
-                       paragraph.comment_range_starts
-                     when :comment_range_ends
-                       paragraph.comment_range_ends
-                     end
+        collection = marker_collection(paragraph, collection_name)
         matching = collection.select { |element| element.id.to_s == comment_id }
         matching.each do |element|
           index = collection.index(element)
           collection.delete(element)
           remove_nth_order_entry(paragraph, tag, index)
+        end
+      end
+
+      def marker_collection(paragraph, collection_name)
+        case collection_name
+        when :comment_range_starts then paragraph.comment_range_starts
+        when :comment_range_ends then paragraph.comment_range_ends
         end
       end
 
