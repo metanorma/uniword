@@ -40,22 +40,10 @@ module Uniword
       # @raise [QualityCheckError] if quality checks fail and fail_on_errors is true
       def process(document, context = {})
         log "Running quality checks on #{context[:filename]}"
-
-        # Run quality checker
         report = @checker.check(document)
-
-        # Log results
         log_report_summary(report)
-
-        # Generate report file if requested
-        if @generate_report && context[:output_path]
-          generate_report_file(report,
-                               context)
-        end
-
-        # Check if we should fail
+        generate_report_file(report, context) if @generate_report && context[:output_path]
         check_failure_conditions(report, context[:filename])
-
         document
       end
 
@@ -90,27 +78,37 @@ module Uniword
         if report.valid?
           log "Quality check passed - no violations found"
         else
-          error_count = report.errors.size
-          warning_count = report.warnings.size
-          info_count = report.infos.size
-
-          log "Quality check found violations:", level: :warn
-          log "  Errors: #{error_count}", level: :warn if error_count.positive?
-          if warning_count.positive?
-            log "  Warnings: #{warning_count}",
-                level: :warn
-          end
-          log "  Info: #{info_count}" if info_count.positive?
-
-          # Log first few violations
-          report.violations.first(5).each do |violation|
-            level = violation.error? ? :error : :warn
-            log "  [#{violation.severity.upcase}] #{violation.rule}: #{violation.message}",
-                level: level
-          end
-
-          log "  ... and #{report.violations.size - 5} more violation(s)" if report.violations.size > 5
+          log_violation_summary(report)
         end
+      end
+
+      def log_violation_summary(report)
+        log "Quality check found violations:", level: :warn
+        log_violation_count("Errors", report.errors.size)
+        log_violation_count("Warnings", report.warnings.size)
+        log_violation_count("Info", report.infos.size, level: :info)
+        log_first_violations(report.violations)
+        log_remaining_violations(report.violations.size)
+      end
+
+      def log_violation_count(label, count, level: :warn)
+        return unless count.positive?
+
+        log "  #{label}: #{count}", level: level
+      end
+
+      def log_first_violations(violations)
+        violations.first(5).each do |violation|
+          level = violation.error? ? :error : :warn
+          log "  [#{violation.severity.upcase}] #{violation.rule}: #{violation.message}",
+              level: level
+        end
+      end
+
+      def log_remaining_violations(total)
+        return unless total > 5
+
+        log "  ... and #{total - 5} more violation(s)"
       end
 
       # Generate quality report file
