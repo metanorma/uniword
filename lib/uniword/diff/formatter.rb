@@ -29,42 +29,50 @@ module Uniword
       def terminal(result, verbose: false)
         return "No differences found.\n" if result.empty?
 
-        lines = []
-        lines << "Differences found:\n"
-        lines << "  #{result.summary}\n"
-
-        if verbose
-          lines.concat(format_text_changes(result.text_changes))
-          lines.concat(format_format_changes(result.format_changes))
-          lines.concat(format_structure(result.structure_changes))
-          lines.concat(format_metadata(result.metadata_changes))
-          lines.concat(format_styles(result.style_changes))
-        end
-
+        lines = ["Differences found:\n", "  #{result.summary}\n"]
+        lines.concat(verbose_lines(result)) if verbose
         lines.join
       end
 
       private
 
+      def verbose_lines(result)
+        format_text_changes(result.text_changes) +
+          format_format_changes(result.format_changes) +
+          format_structure(result.structure_changes) +
+          format_metadata(result.metadata_changes) +
+          format_styles(result.style_changes)
+      end
+
       def format_text_changes(changes)
         return [] unless changes.any?
 
         lines = ["\nText changes:\n"]
-        changes.each do |c|
-          case c[:change]
-          when :added
-            lines << "  + [p#{c[:position]}] " \
-                     "#{truncate(c[:new])}\n"
-          when :removed
-            lines << "  - [p#{c[:position]}] " \
-                     "#{truncate(c[:old])}\n"
-          when :modified
-            lines << "  ~ [p#{c[:position]}] " \
-                     "#{truncate(c[:old])} -> " \
-                     "#{truncate(c[:new])}\n"
-          end
+        changes.each do |change|
+          line = text_change_line(change)
+          lines << line if line
         end
         lines
+      end
+
+      def text_change_line(change)
+        text = change_text(change)
+        return nil unless text
+
+        "  #{change_marker(change[:change])} [p#{change[:position]}] #{text}\n"
+      end
+
+      def change_marker(kind)
+        { added: "+", removed: "-", modified: "~" }[kind]
+      end
+
+      def change_text(change)
+        case change[:change]
+        when :added then truncate(change[:new])
+        when :removed then truncate(change[:old])
+        when :modified
+          "#{truncate(change[:old])} -> #{truncate(change[:new])}"
+        end
       end
 
       def format_format_changes(changes)
