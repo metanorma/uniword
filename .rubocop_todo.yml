@@ -86,7 +86,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 115
+# Offense count: 113
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -121,14 +121,12 @@ Metrics/AbcSize:
     - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
-    - 'lib/uniword/transformation/run_transformation_rule.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
     - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/document_context.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
     - 'lib/uniword/validation/rules/numbering_rule.rb'
     - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/section_properties_rule.rb'
     - 'lib/uniword/validation/rules/settings_rule.rb'
     - 'lib/uniword/validation/rules/style_references_rule.rb'
     - 'lib/uniword/validation/rules/tables_rule.rb'
@@ -216,7 +214,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 139
+# Offense count: 131
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -254,21 +252,16 @@ Metrics/MethodLength:
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/theme/theme_applicator.rb'
-    - 'lib/uniword/theme/theme_package_reader.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
-    - 'lib/uniword/transformation/run_transformation_rule.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
     - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/core_properties_namespace_rule.rb'
     - 'lib/uniword/validation/rules/document_context.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
     - 'lib/uniword/validation/rules/numbering_rule.rb'
-    - 'lib/uniword/validation/rules/relationship_integrity_rule.rb'
     - 'lib/uniword/validation/rules/rsid_rule.rb'
-    - 'lib/uniword/validation/rules/section_properties_rule.rb'
     - 'lib/uniword/validation/rules/settings_rule.rb'
-    - 'lib/uniword/validation/rules/settings_values_rule.rb'
     - 'lib/uniword/validation/rules/style_references_rule.rb'
     - 'lib/uniword/validation/rules/tables_rule.rb'
     - 'lib/uniword/validation/rules/theme_completeness_rule.rb'
