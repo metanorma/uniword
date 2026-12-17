@@ -81,15 +81,10 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 91
+# Offense count: 85
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
-    - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
-    - 'lib/uniword/accessibility/rules/document_title_rule.rb'
-    - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/cli/resources_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
@@ -146,14 +141,10 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 58
+# Offense count: 54
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
-    - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
-    - 'lib/uniword/accessibility/rules/document_title_rule.rb'
-    - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/drawingml/theme.rb'
@@ -174,17 +165,12 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 90
+# Offense count: 83
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
     - 'benchmark/performance.rb'
     - 'benchmark/verb_loop.rb'
-    - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
-    - 'lib/uniword/accessibility/rules/document_title_rule.rb'
-    - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/cli/resources_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
@@ -214,13 +200,10 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 43
+# Offense count: 40
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
-    - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
-    - 'lib/uniword/accessibility/rules/document_title_rule.rb'
-    - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/styleset.rb'
