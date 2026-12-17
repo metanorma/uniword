@@ -45,20 +45,10 @@ module Uniword
       def self.from_omml(omml_xml)
         require "plurimath"
         node = parse_xml_node(omml_xml)
-
-        # Determine if this is an inline or block equation
-        display_type = determine_display_type(node)
-
-        # Extract equation properties
         properties = extract_properties(node)
-
-        # Convert OMML to Plurimath formula using Plurimath's OMML parser
-        formula = parse_omml_to_formula(node)
-
-        # Create and return MathEquation
         MathEquation.new(
-          formula: formula,
-          display_type: display_type,
+          formula: parse_omml_to_formula(node),
+          display_type: determine_display_type(node),
           alignment: properties[:alignment],
           break_enabled: properties[:break_enabled],
         )
@@ -149,27 +139,21 @@ module Uniword
       # @api private
       def self.extract_properties(node)
         properties = {}
-
-        # Check for paragraph properties if this is oMathPara
-        if node.name == "oMathPara"
-          para_props = node.at_xpath(".//m:oMathParaPr", "m" => OMML_NAMESPACE)
-
-          if para_props
-            # Extract alignment (m:jc)
-            jc_node = para_props.at_xpath(".//m:jc", "m" => OMML_NAMESPACE)
-            if jc_node
-              jc_val = jc_node["m:val"]
-              properties[:alignment] = normalize_alignment(jc_val)
-            end
-          end
-        end
-
-        # Check for break settings (m:brk)
-        brk_node = node.at_xpath(".//m:brk", "m" => OMML_NAMESPACE)
-        properties[:break_enabled] = !brk_node.nil?
-
+        properties[:alignment] = extract_alignment(node) if node.name == "oMathPara"
+        properties[:break_enabled] = !node.at_xpath(".//m:brk", "m" => OMML_NAMESPACE).nil?
         properties
       end
+
+      def self.extract_alignment(node)
+        para_props = node.at_xpath(".//m:oMathParaPr", "m" => OMML_NAMESPACE)
+        return nil unless para_props
+
+        jc_node = para_props.at_xpath(".//m:jc", "m" => OMML_NAMESPACE)
+        return nil unless jc_node
+
+        normalize_alignment(jc_node["m:val"])
+      end
+      private_class_method :extract_alignment
 
       # Normalize OMML alignment value to symbol
       #
@@ -224,23 +208,25 @@ module Uniword
         para = doc.create_element("m:oMathPara")
         para.add_namespace("m", OMML_NAMESPACE)
         doc.root = para
-
-        # Add paragraph properties if needed
-        if equation.alignment || equation.break_enabled
-          props = doc.create_element("m:oMathParaPr")
-          if equation.alignment
-            jc = doc.create_element("m:jc")
-            jc["m:val"] = equation.alignment
-            props.add_child(jc)
-          end
-          para.add_child(props)
-        end
-
-        # Add the math content
+        add_paragraph_properties(doc, para, equation)
         para.add_child(Moxml.parse(omml_content).root)
-
         doc.to_xml
       end
+
+      def self.add_paragraph_properties(doc, para, equation)
+        return unless equation.alignment || equation.break_enabled
+
+        props = doc.create_element("m:oMathParaPr")
+        add_alignment_child(doc, props, equation.alignment) if equation.alignment
+        para.add_child(props)
+      end
+
+      def self.add_alignment_child(doc, props, alignment)
+        jc = doc.create_element("m:jc")
+        jc["m:val"] = alignment
+        props.add_child(jc)
+      end
+      private_class_method :add_paragraph_properties, :add_alignment_child
 
       # Format OMML output
       #
