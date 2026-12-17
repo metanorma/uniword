@@ -23,27 +23,8 @@ module Uniword
       # @param output_path [String] Output YAML path
       # @return [void]
       def import(dotx_path, output_path)
-        # Extract .dotx package
-        reader = StyleSetPackageReader.new
-        files = reader.extract(dotx_path)
-
-        # Parse styles.xml using lutaml-model
-        styles_config = ::Uniword::Wordprocessingml::StylesConfiguration.from_xml(
-          files[:styles],
-          encoding: "UTF-8",
-        )
-
-        # Create StyleSet model
-        styleset = ::Uniword::StyleSet.new(
-          name: extract_name_from_path(dotx_path),
-          styles: styles_config.styles,
-          source_file: File.basename(dotx_path),
-        )
-
-        # Ensure output directory exists
+        styleset = build_styleset(dotx_path)
         FileUtils.mkdir_p(File.dirname(output_path))
-
-        # Serialize to YAML using lutaml-model
         File.write(output_path, styleset.to_yaml)
       end
 
@@ -68,6 +49,24 @@ module Uniword
       end
 
       private
+
+      def build_styleset(dotx_path)
+        reader = StyleSetPackageReader.new
+        files = reader.extract(dotx_path)
+        styles_config = parse_styles(files[:styles])
+        ::Uniword::StyleSet.new(
+          name: extract_name_from_path(dotx_path),
+          styles: styles_config.styles,
+          source_file: File.basename(dotx_path),
+        )
+      end
+
+      def parse_styles(styles_xml)
+        ::Uniword::Wordprocessingml::StylesConfiguration.from_xml(
+          styles_xml,
+          encoding: "UTF-8",
+        )
+      end
 
       # Extract StyleSet name from file path
       #
