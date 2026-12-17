@@ -238,7 +238,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 199
+# Offense count: 194
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -282,14 +282,9 @@ Metrics/MethodLength:
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/ooxml/schema/child_definition.rb'
     - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
-    - 'lib/uniword/ooxml/thmx_package.rb'
-    - 'lib/uniword/ooxml/types.rb'
     - 'lib/uniword/paragraph_border.rb'
-    - 'lib/uniword/properties/boolean_element_factory.rb'
-    - 'lib/uniword/quality/document_checker.rb'
     - 'lib/uniword/quality/quality_report.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/quality/rules/image_alt_text_rule.rb'
     - 'lib/uniword/quality/rules/paragraph_length_rule.rb'
     - 'lib/uniword/quality/rules/table_header_rule.rb'
     - 'lib/uniword/redact/engine.rb'
