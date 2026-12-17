@@ -60,13 +60,9 @@ module Uniword
         content = coerce_content(model)
         part = @store.find_part(kind, type)
         if part
-          part.content = content
-          part.loaded = false
+          update_part(part, content)
         else
-          @store << HeaderFooterPart.new(
-            kind: kind, type: type, content: content,
-            target: @store.next_target(kind)
-          )
+          append_part(type, content)
         end
         model
       end
@@ -154,6 +150,18 @@ module Uniword
       end
 
       private
+
+      def update_part(part, content)
+        part.content = content
+        part.loaded = false
+      end
+
+      def append_part(type, content)
+        @store << HeaderFooterPart.new(
+          kind: kind, type: type, content: content,
+          target: @store.next_target(kind)
+        )
+      end
 
       def adopt_part(part)
         part.target ||= @store.next_target(part.kind || kind)
