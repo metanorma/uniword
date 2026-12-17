@@ -104,6 +104,9 @@ module Uniword
         </o:OfficeDocumentSettings>
       XML
 
+      # Footnote entry types that are Word plumbing, not content.
+      NON_CONTENT_FOOTNOTE_TYPES = %w[separator continuationSeparator].freeze
+
       # Convert OOXML DocumentRoot to Mhtml::Document
       #
       # @param document [Uniword::Wordprocessingml::DocumentRoot] OOXML document
@@ -155,35 +158,39 @@ document_name = nil)
       # Build the complete Mhtml::Document
       def build_mhtml_document
         mhtml_doc = Uniword::Mhtml::Document.new
+        html_part = build_html_part
+        mhtml_doc.html_part = html_part
+        mhtml_doc.parts << html_part
+        mhtml_doc.document_properties = @metadata_builder.build_document_properties
+        append_filelist_part(mhtml_doc)
+        append_image_parts(mhtml_doc)
+        mhtml_doc.boundary = mhtml_boundary
+        mhtml_doc
+      end
 
-        # Build HTML content
-        html_content = build_html_body
+      def build_html_part
         html_part = Uniword::Mhtml::HtmlPart.new
         html_part.content_type = "text/html"
         html_part.content_transfer_encoding = "quoted-printable"
-        html_part.raw_content = html_content
+        html_part.raw_content = build_html_body
         html_part.content_location = "file:///C:/D057922B/#{document_name}.htm"
+        html_part
+      end
 
-        mhtml_doc.html_part = html_part
-        mhtml_doc.parts << html_part
-
-        # Build metadata
-        mhtml_doc.document_properties = @metadata_builder.build_document_properties
-
-        # Build filelist.xml
+      def append_filelist_part(mhtml_doc)
         filelist_part = @metadata_builder.build_filelist_part
         mhtml_doc.parts << filelist_part if filelist_part
+      end
 
-        # Build image parts from document.image_parts
+      def append_image_parts(mhtml_doc)
         @metadata_builder.build_image_parts.each do |image_part|
           mhtml_doc.parts << image_part
         end
+      end
 
-        # Generate deterministic boundary based on document name
+      def mhtml_boundary
         hash = document_name.gsub(/[^a-zA-Z0-9]/, "").upcase[0..7] || "DOC"
-        mhtml_doc.boundary = "----=_NextPart_01DC60F8.#{hash}"
-
-        mhtml_doc
+        "----=_NextPart_01DC60F8.#{hash}"
       end
 
       # Build the HTML body content
@@ -247,24 +254,18 @@ document_name = nil)
       def split_into_sections(elements)
         return [elements] if elements.empty?
 
-        sections = []
-        current_section = []
-
+        sections = [[]]
         elements.each do |element|
-          current_section << element
-
-          # Check if this paragraph marks a section boundary
-          if element.is_a?(Uniword::Wordprocessingml::Paragraph) &&
-              element.properties&.section_properties
-            sections << current_section
-            current_section = []
-          end
+          sections.last << element
+          sections << [] if section_boundary?(element)
         end
-
-        # Add remaining elements as the last section
-        sections << current_section unless current_section.empty?
-
+        sections.pop if sections.last.empty?
         sections
+      end
+
+      def section_boundary?(element)
+        element.is_a?(Uniword::Wordprocessingml::Paragraph) &&
+          element.properties&.section_properties
       end
 
       # Build HTML body content from sections array.
@@ -304,7 +305,7 @@ document_name = nil)
         return [] unless footnotes.is_a?(Uniword::Wordprocessingml::Footnotes)
 
         footnotes.footnote_entries.reject do |entry|
-          ["separator", "continuationSeparator"].include?(entry.type)
+          NON_CONTENT_FOOTNOTE_TYPES.include?(entry.type)
         end
       end
 
@@ -317,22 +318,18 @@ document_name = nil)
       end
 
       def section_divs(sections)
-        section_divs = sections.each_with_index.map do |section_elements, idx|
-          elements_html = section_elements.map do |element|
-            @element_renderer.element_to_html(element)
-          end.join("\n")
-
-          # First N sections get WordSection1..N class, last section is unnamed
-          if idx < sections.size - 1
-            "<div class=WordSection#{idx + 1}>\n\n#{elements_html}\n\n</div>"
-          else
-            "<div class=>\n\n#{elements_html}\n\n</div>"
-          end
+        divs = sections.each_with_index.map do |section_elements, idx|
+          section_div(section_elements, idx, sections.size)
         end
+        divs.join("\n\n<br clear=\"all\" class=\"section\" />\n\n")
+      end
 
-        # Join with <br> between sections (not after the last one)
-        # Word HTML uses <br clear="all" class="section" /> between sections
-        section_divs.join("\n\n<br clear=\"all\" class=\"section\" />\n\n")
+      def section_div(section_elements, idx, total)
+        elements_html = section_elements.map do |element|
+          @element_renderer.element_to_html(element)
+        end.join("\n")
+        class_name = idx < total - 1 ? "WordSection#{idx + 1}" : ""
+        "<div class=#{class_name}>\n\n#{elements_html}\n\n</div>"
       end
     end
   end
