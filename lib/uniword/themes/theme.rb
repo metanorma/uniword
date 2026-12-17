@@ -36,14 +36,7 @@ module Uniword
       # @return [String, nil] Hex color value or nil
       def [](key)
         key_str = key.to_s
-        # Try exact match first
-        result = colors&.[](key.to_sym) || colors&.[](key_str)
-        return result if result
-
-        # Try alias mapping
-        if (aliased = KEY_ALIASES[key.to_sym])
-          colors&.[](aliased.to_sym) || colors&.[](aliased)
-        end
+        exact_color(key.to_sym, key_str) || aliased_color(key.to_sym)
       end
 
       # Convenience setter for colors hash
@@ -53,6 +46,19 @@ module Uniword
       def []=(key, value)
         self.colors ||= {}
         colors[key.to_sym] = value
+      end
+
+      private
+
+      def exact_color(sym_key, str_key)
+        colors&.[](sym_key) || colors&.[](str_key)
+      end
+
+      def aliased_color(key)
+        aliased = KEY_ALIASES[key]
+        return nil unless aliased
+
+        colors&.[](aliased.to_sym) || colors&.[](aliased)
       end
     end
 
