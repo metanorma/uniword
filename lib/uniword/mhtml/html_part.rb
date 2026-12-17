@@ -91,24 +91,27 @@ module Uniword
         head = head_element
         return nil unless head
 
+        tag = "#{prefix}:#{element_name}"
         head.xpath("comment()").each do |comment|
-          text = comment.text
-          tag = "#{prefix}:#{element_name}"
-          next unless text.include?("<#{tag}")
-
-          # Extract the specific element with its content
-          pattern = %r{(<#{tag}[^>]*>.*?</#{tag}>)}m
-          next unless text =~ pattern
-
-          xml = ::Regexp.last_match(1)
-          # Ensure namespace declaration is present
-          ns_decl = "xmlns:#{prefix}=\"#{namespace_uri}\""
-          unless xml.include?(ns_decl)
-            xml = xml.sub(/(<#{tag})/, "\\1 #{ns_decl}")
-          end
-          return xml
+          xml = match_office_xml(comment.text, tag)
+          return ensure_namespace(xml, tag, namespace_uri, prefix) if xml
         end
         nil
+      end
+
+      def match_office_xml(text, tag)
+        return nil unless text.include?("<#{tag}")
+
+        pattern = %r{(<#{tag}[^>]*>.*?</#{tag}>)}m
+        match = text.match(pattern)
+        match && match[1]
+      end
+
+      def ensure_namespace(xml, tag, namespace_uri, prefix)
+        ns_decl = "xmlns:#{prefix}=\"#{namespace_uri}\""
+        return xml if xml.include?(ns_decl)
+
+        xml.sub(/(<#{tag})/, "\\1 #{ns_decl}")
       end
     end
   end
