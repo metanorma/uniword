@@ -134,21 +134,20 @@ lock: false)
                     calendar: "gregorian")
         sdt = new
         sdt.tag(tag) if tag
-
-        date = Wordprocessingml::StructuredDocumentTag::Date.new
-        date.date_format = Wordprocessingml::StructuredDocumentTag::DateFormat.new(
-          value: format,
-        )
-        date.lid = Wordprocessingml::StructuredDocumentTag::Lid.new(value: locale)
-        date.store_mapped_data_as = Wordprocessingml::StructuredDocumentTag::StoreMappedDataAs.new(
-          value: "dateTime",
-        )
-        date.calendar = Wordprocessingml::StructuredDocumentTag::Calendar.new(
-          value: calendar,
-        )
-        sdt.properties.date = date
+        sdt.properties.date = build_date(format, locale, calendar)
         sdt
       end
+
+      def self.build_date(format, locale, calendar)
+        ns = Wordprocessingml::StructuredDocumentTag
+        date = ns::Date.new
+        date.date_format = ns::DateFormat.new(value: format)
+        date.lid = ns::Lid.new(value: locale)
+        date.store_mapped_data_as = ns::StoreMappedDataAs.new(value: "dateTime")
+        date.calendar = ns::Calendar.new(value: calendar)
+        date
+      end
+      private_class_method :build_date
 
       # Create a bibliography placeholder
       #
