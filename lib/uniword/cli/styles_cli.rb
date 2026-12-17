@@ -27,10 +27,7 @@ module Uniword
                      type: :boolean, default: false
     def list(path)
       styles = gather_styles(path)
-      if styles.empty?
-        say "No styles found.", :yellow
-        return
-      end
+      return say("No styles found.", :yellow) if styles.empty?
 
       say "Styles in #{File.basename(path)} (#{styles.size}):", :green
       styles.each { |style| print_style(style) }
