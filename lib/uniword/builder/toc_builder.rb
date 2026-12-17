@@ -15,40 +15,35 @@ module Uniword
       # @param styles [Array<String>] Heading styles to include
       # @return [Array<Wordprocessingml::Paragraph>] TOC paragraphs
       def self.build(title: "Table of Contents", styles: nil)
-        paragraphs = []
+        [title_paragraph(title), toc_paragraph]
+      end
 
-        # Title paragraph
-        title_para = Wordprocessingml::Paragraph.new
-        title_run = Wordprocessingml::Run.new(text: title)
-        title_para.runs << title_run
-        paragraphs << title_para
+      def self.title_paragraph(title)
+        para = Wordprocessingml::Paragraph.new
+        para.runs << Wordprocessingml::Run.new(text: title)
+        para
+      end
 
-        # TOC field paragraph
-        toc_para = Wordprocessingml::Paragraph.new
+      def self.toc_paragraph
+        para = Wordprocessingml::Paragraph.new
+        para.field_chars << field_char("begin")
+        para.instr_text << instruction_text
+        para.field_chars << field_char("separate")
+        para.field_chars << field_char("end")
+        para
+      end
 
-        # Field begin
-        begin_char = Wordprocessingml::FieldChar.new
-        begin_char.fldCharType = "begin"
-        toc_para.field_chars << begin_char
+      def self.field_char(type)
+        Wordprocessingml::FieldChar.new(fldCharType: type)
+      end
 
-        # Instruction text
+      def self.instruction_text
         instr = Wordprocessingml::InstrText.new
         instr.text = ' TOC \\o "1-3" \\h \\z \\u '
-        toc_para.instr_text << instr
-
-        # Field separate
-        sep_char = Wordprocessingml::FieldChar.new
-        sep_char.fldCharType = "separate"
-        toc_para.field_chars << sep_char
-
-        # Field end
-        end_char = Wordprocessingml::FieldChar.new
-        end_char.fldCharType = "end"
-        toc_para.field_chars << end_char
-
-        paragraphs << toc_para
-        paragraphs
+        instr
       end
+      private_class_method :title_paragraph, :toc_paragraph, :field_char,
+                           :instruction_text
     end
   end
 end
