@@ -67,27 +67,17 @@ module Uniword
         # @param document [Document] Document
         # @return [Array<Element>] Elements to remove
         def extract_conditional_elements(start_marker, end_marker, document)
-          elements = []
-          in_block = false
+          extract_between(document.paragraphs, start_marker.element,
+                          end_marker.element)
+        end
 
-          document.paragraphs.each do |para|
-            # Check if this is the start marker's element
-            if para == start_marker.element
-              in_block = true
-              elements << para # Include start marker element
-              next
-            end
+        def extract_between(paragraphs, start_element, end_element)
+          start_index = paragraphs.index(start_element)
+          return [] unless start_index
 
-            # Collect elements in block
-            next unless in_block
-
-            elements << para
-
-            # Check if this is the end marker's element
-            break if para == end_marker.element
-          end
-
-          elements
+          tail = paragraphs[start_index..]
+          end_index = tail[1..].index(end_element)
+          tail[0..(end_index ? end_index + 1 : -1)]
         end
 
         # Remove element from document
