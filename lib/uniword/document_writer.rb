@@ -17,6 +17,17 @@ module Uniword
     # @return [Wordprocessingml::DocumentRoot] The document to write
     attr_reader :document
 
+    FORMAT_EXTENSIONS = {
+      ".docx" => :docx,
+      ".docm" => :docm,
+      ".dotx" => :dotx,
+      ".dotm" => :dotm,
+      ".html" => :html,
+      ".mhtml" => :mhtml,
+      ".mht" => :mhtml,
+      ".doc" => :mhtml,
+    }.freeze
+
     # Initialize a new DocumentWriter.
     #
     # @param document [Wordprocessingml::DocumentRoot] The document to write
@@ -49,39 +60,17 @@ module Uniword
     #
     # @example Save with explicit format
     #   writer.save("output.mht", format: :mhtml)
-    # rubocop:disable Metrics/AbcSize
-    # rubocop:disable Metrics/CyclomaticComplexity
     def save(path, format: :auto, profile: nil, validate: nil)
       validate_path(path)
 
       if path == "-"
-        # stdout: "-" cannot carry an extension; default to DOCX when
-        # the caller does not pin the format (use --to to override).
-        format = :docx if format == :auto
-        write_to_stream($stdout, format: format, validate: validate)
+        write_stdout(format, validate)
         return
       end
 
       format = infer_format(path) if format == :auto
-
-      case format
-      when :docx, :docm
-        Docx::Package.to_file(document, path, profile: profile,
-                                              validate: validate)
-      when :dotx, :dotm
-        Ooxml::DotxPackage.to_file(document, path, profile: profile,
-                                                   validate: validate)
-      when :mhtml
-        Mhtml::MhtmlPackage.to_file(document, path)
-      when :html
-        File.write(path, html_document)
-      else
-        raise ArgumentError,
-              "No handler registered for format: #{format.inspect}"
-      end
+      write(format, path, profile, validate)
     end
-    # rubocop:enable Metrics/AbcSize
-    # rubocop:enable Metrics/CyclomaticComplexity
 
     # Render the document as a standalone HTML string.
     #
@@ -99,25 +88,9 @@ module Uniword
     # @example Infer format
     #   format = writer.infer_format("output.docx")
     #   # => :docx
-    def infer_format(path) # rubocop:disable Metrics/CyclomaticComplexity
+    def infer_format(path)
       extension = File.extname(path).downcase
-
-      case extension
-      when ".docx"
-        :docx
-      when ".docm"
-        :docm
-      when ".dotx"
-        :dotx
-      when ".dotm"
-        :dotm
-      when ".html"
-        :html
-      # .doc can be MHTML saved with Word (not binary old Word format)
-      # We don't support binary .doc output, but MHTML .doc is valid
-      when ".mhtml", ".mht", ".doc"
-        :mhtml
-      else
+      FORMAT_EXTENSIONS.fetch(extension) do
         raise ArgumentError,
               "Cannot infer format from extension: #{extension}. " \
               "Supported extensions: .docx, .docm, .dotx, .dotm, " \
@@ -142,16 +115,10 @@ module Uniword
     def write_to_stream(stream, format: :docx, validate: nil)
       require "tempfile"
 
-      # Use a temporary file to generate the document
       temp_file = Tempfile.new(["uniword_stream", ".#{format}"], binmode: true)
       begin
-        # Save to temp file
         save(temp_file.path, format: format, validate: validate)
-
-        # Read and write to stream in binary mode
-        temp_file.rewind
-        content = File.binread(temp_file.path)
-        stream.write(content)
+        stream.write(File.binread(temp_file.path))
       ensure
         temp_file.close
         temp_file.unlink
@@ -159,6 +126,37 @@ module Uniword
     end
 
     private
+
+    def write_stdout(format, validate)
+      format = :docx if format == :auto
+      write_to_stream($stdout, format: format, validate: validate)
+    end
+
+    def write(format, path, profile, validate)
+      case format
+      when :docx, :docm then write_docx(path, profile, validate)
+      when :dotx, :dotm then write_dotx(path, profile, validate)
+      when :mhtml then write_mhtml(path)
+      when :html then write_html(path)
+      else raise ArgumentError, "No handler registered for format: #{format.inspect}"
+      end
+    end
+
+    def write_docx(path, profile, validate)
+      Docx::Package.to_file(document, path, profile: profile, validate: validate)
+    end
+
+    def write_dotx(path, profile, validate)
+      Ooxml::DotxPackage.to_file(document, path, profile: profile, validate: validate)
+    end
+
+    def write_mhtml(path)
+      Mhtml::MhtmlPackage.to_file(document, path)
+    end
+
+    def write_html(path)
+      File.write(path, html_document)
+    end
 
     # Validate the document.
     #
