@@ -21,16 +21,10 @@ module Uniword
       # @raise [ArgumentError] If profile not found
       def self.load(config, profile_name)
         profiles_config = config[:profiles] || config["profiles"]
-        unless profiles_config
-          raise ArgumentError,
-                "No profiles found in configuration"
-        end
+        raise ArgumentError, "No profiles found in configuration" unless profiles_config
 
         profile_config = profiles_config[profile_name] || profiles_config[profile_name.to_s]
-        unless profile_config
-          raise ArgumentError,
-                "Profile '#{profile_name}' not found"
-        end
+        raise ArgumentError, "Profile '#{profile_name}' not found" unless profile_config
 
         new(profile_config, profiles_config)
       end
@@ -74,34 +68,34 @@ module Uniword
       #
       # @return [Hash] Complete rules configuration
       def build_rules_config
-        rules = {}
-
-        # Start with inherited rules if any
-        if @inherits
-          parent_config = @all_profiles[@inherits] || @all_profiles[@inherits.to_s]
-          if parent_config
-            parent_profile = self.class.new(parent_config, @all_profiles)
-            rules = parent_profile.rules.dup
-          end
-        end
-
-        # Merge in this profile's rules
-        profile_rules = @config[:rules] || @config["rules"] || {}
-        rules.merge!(normalize_keys(profile_rules))
-
-        # Apply overrides
-        overrides_rules = @overrides[:rules] || @overrides["rules"] || @overrides
-        if overrides_rules && !overrides_rules.empty?
-          # Only apply overrides that affect existing rules
-          normalize_keys(overrides_rules).each do |rule_name, override_config|
-            if rules[rule_name]
-              rules[rule_name] =
-                deep_merge(rules[rule_name], override_config)
-            end
-          end
-        end
-
+        rules = inherited_rules
+        rules.merge!(normalize_keys(@config[:rules] || @config["rules"] || {}))
+        apply_rule_overrides(rules)
         rules
+      end
+
+      def inherited_rules
+        return {} unless @inherits
+
+        parent_config = @all_profiles[@inherits] || @all_profiles[@inherits.to_s]
+        return {} unless parent_config
+
+        self.class.new(parent_config, @all_profiles).rules.dup
+      end
+
+      def apply_rule_overrides(rules)
+        overrides_rules = rule_overrides
+        return unless overrides_rules && !overrides_rules.empty?
+
+        normalize_keys(overrides_rules).each do |rule_name, override_config|
+          next unless rules[rule_name]
+
+          rules[rule_name] = deep_merge(rules[rule_name], override_config)
+        end
+      end
+
+      def rule_overrides
+        @overrides[:rules] || @overrides["rules"] || @overrides
       end
 
       # Normalize hash keys to symbols
