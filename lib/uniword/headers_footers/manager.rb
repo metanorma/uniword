@@ -89,11 +89,7 @@ module Uniword
       # @param type [String] Header type to remove (default/first/even)
       # @return [Integer] Number of headers removed
       def remove_headers(type:)
-        return 0 unless document.headers
-
-        before = document.headers.size
-        document.headers = document.headers.reject { |h| h.type == type }
-        before - document.headers.size
+        remove_by_type(:headers, type)
       end
 
       # Remove footers by type.
@@ -101,11 +97,7 @@ module Uniword
       # @param type [String] Footer type to remove (default/first/even)
       # @return [Integer] Number of footers removed
       def remove_footers(type:)
-        return 0 unless document.footers
-
-        before = document.footers.size
-        document.footers = document.footers.reject { |f| f.type == type }
-        before - document.footers.size
+        remove_by_type(:footers, type)
       end
 
       # Clear all headers and footers.
@@ -117,6 +109,16 @@ module Uniword
       end
 
       private
+
+      def remove_by_type(accessor, type)
+        collection = document.method(accessor).call
+        return 0 unless collection
+
+        before = collection.size
+        kept = collection.reject { |item| item.type == type }
+        document.method(:"#{accessor}=").call(kept)
+        before - kept.size
+      end
 
       def validate_type(type)
         return if TYPES.include?(type)
