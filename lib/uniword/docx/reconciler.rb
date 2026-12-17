@@ -9,6 +9,11 @@ module Uniword
       VALID_NOTE_TYPES = %w[separator continuationSeparator
                             footnoteSeparator continuationNotice].freeze
 
+      PLAN_PART_ATTRIBUTES = %i[
+        document settings font_table styles web_settings numbering
+        core_properties app_properties footnotes endnotes comments
+      ].freeze
+
       # Sub-modules autoloaded — registered below, loaded on first use.
       autoload :Fix, "#{__dir__}/reconciler/fix"
       autoload :FixCodes, "#{__dir__}/reconciler/fix_codes"
@@ -45,7 +50,14 @@ module Uniword
       end
 
       def reconcile
-        # Group 1: Document body (always)
+        reconcile_body_group
+        reconcile_profile_parts if @profile
+        clear_stored_namespace_plans
+        reconcile_package_group
+        reconcile_referential_integrity
+      end
+
+      def reconcile_body_group
         reconcile_section_properties
         reconcile_footnotes
         reconcile_endnotes
@@ -53,30 +65,24 @@ module Uniword
         reconcile_headers_footers
         reconcile_tables
         repair_theme
+      end
 
-        # Group 2: Support parts (profile-dependent)
-        if @profile
-          reconcile_theme
-          reconcile_settings
-          reconcile_font_table
-          reconcile_styles
-          reconcile_numbering
-          reconcile_web_settings
-          reconcile_app_properties
-          reconcile_core_properties
-          reconcile_document_body
-        end
+      def reconcile_profile_parts
+        reconcile_theme
+        reconcile_settings
+        reconcile_font_table
+        reconcile_styles
+        reconcile_numbering
+        reconcile_web_settings
+        reconcile_app_properties
+        reconcile_core_properties
+        reconcile_document_body
+      end
 
-        # Clear stored namespace plans so declare: :always scopes take effect
-        clear_stored_namespace_plans
-
-        # Group 3: Package consistency (always)
+      def reconcile_package_group
         reconcile_content_types
         reconcile_package_rels
         reconcile_document_rels
-
-        # Group 4: Integrity checks (after rels are assembled)
-        reconcile_referential_integrity
       end
 
       # Audit trail of repairs applied during reconciliation.
@@ -116,28 +122,22 @@ module Uniword
       end
 
       def clear_stored_namespace_plans
-        parts = [
-          package.document,
-          package.settings,
-          package.font_table,
-          package.styles,
-          package.web_settings,
-          package.numbering,
-          package.core_properties,
-          package.app_properties,
-          package.footnotes,
-          package.endnotes,
-          package.comments,
-        ].compact
-
-        (package.document&.header_footer_parts || []).each do |part|
-          parts << part.content if part.content
-        end
-
-        parts.each do |part|
+        plan_parts.each do |part|
           part.import_declaration_plan = nil
           part.pending_plan_root_element = nil
         end
+      end
+
+      def plan_parts
+        parts = PLAN_PART_ATTRIBUTES.filter_map do |attr|
+          package.method(attr).call
+        end
+        parts.concat(header_footer_contents)
+        parts
+      end
+
+      def header_footer_contents
+        (package.document&.header_footer_parts || []).filter_map(&:content)
       end
     end
   end
