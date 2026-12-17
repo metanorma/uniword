@@ -81,23 +81,10 @@ module Uniword
       def summary
         return "✅ Document is accessible (#{@profile_name} #{@profile_level})" if compliant?
 
-        lines = []
-        lines << "❌ Document has accessibility issues (#{@profile_name} #{@profile_level}):"
-        lines << "  Errors: #{errors.count} (must fix)"
-        lines << "  Warnings: #{warnings.count} (should fix)"
-        lines << "  Info: #{infos.count} (recommended)"
-        lines << ""
-
-        # Group by rule
-        by_rule = @violations.group_by(&:rule_id)
-        by_rule.each do |rule_id, rule_violations|
-          lines << "#{rule_id} (#{rule_violations.count} issues):"
-          rule_violations.first(3).each do |v|
-            lines << "  - #{v.message}"
-          end
-          lines << "  ... and #{rule_violations.count - 3} more" if rule_violations.count > 3
+        lines = summary_header
+        @violations.group_by(&:rule_id).each do |rule_id, rule_violations|
+          lines.concat(rule_summary_lines(rule_id, rule_violations))
         end
-
         lines.join("\n")
       end
 
@@ -105,20 +92,7 @@ module Uniword
       #
       # @return [String] JSON representation of report
       def to_json(*_args)
-        JSON.pretty_generate(
-          profile: {
-            name: @profile_name,
-            level: @profile_level,
-          },
-          compliant: compliant?,
-          summary: {
-            total: @violations.count,
-            errors: errors.count,
-            warnings: warnings.count,
-            infos: infos.count,
-          },
-          violations: @violations.map(&:to_h),
-        )
+        JSON.pretty_generate(json_data)
       end
 
       # Export report to HTML file
@@ -131,6 +105,42 @@ module Uniword
       end
 
       private
+
+      def summary_header
+        [
+          "❌ Document has accessibility issues (#{@profile_name} #{@profile_level}):",
+          "  Errors: #{errors.count} (must fix)",
+          "  Warnings: #{warnings.count} (should fix)",
+          "  Info: #{infos.count} (recommended)",
+          "",
+        ]
+      end
+
+      def rule_summary_lines(rule_id, rule_violations)
+        [
+          "#{rule_id} (#{rule_violations.count} issues):",
+          *rule_violations.first(3).map { |v| "  - #{v.message}" },
+          ("  ... and #{rule_violations.count - 3} more" if rule_violations.count > 3),
+        ].compact
+      end
+
+      def json_data
+        {
+          profile: { name: @profile_name, level: @profile_level },
+          compliant: compliant?,
+          summary: summary_counts,
+          violations: @violations.map(&:to_h),
+        }
+      end
+
+      def summary_counts
+        {
+          total: @violations.count,
+          errors: errors.count,
+          warnings: warnings.count,
+          infos: infos.count,
+        }
+      end
 
       # Generate HTML report content
       #
@@ -188,20 +198,28 @@ module Uniword
         return "<p>No violations found.</p>" if @violations.empty?
 
         @violations.group_by(&:rule_id).map do |rule_id, rule_violations|
-          severity_class = rule_violations.first.severity
-          <<~HTML
-            <div class="#{severity_class}">
-              <div class="violation-header">
-                #{format_rule_name(rule_id)} (#{rule_violations.count} issues)
-              </div>
-              <div class="wcag-ref">WCAG: #{rule_violations.first.wcag_criterion}</div>
-              <ul>
-                #{rule_violations.map do |v|
-                  "<li>#{v.message}<div class=\"suggestion\">💡 #{v.suggestion}</div></li>"
-                end.join("\n")}
-              </ul>
+          violation_rule_html(rule_id, rule_violations)
+        end.join("\n")
+      end
+
+      def violation_rule_html(rule_id, rule_violations)
+        severity_class = rule_violations.first.severity
+        <<~HTML
+          <div class="#{severity_class}">
+            <div class="violation-header">
+              #{format_rule_name(rule_id)} (#{rule_violations.count} issues)
             </div>
-          HTML
+            <div class="wcag-ref">WCAG: #{rule_violations.first.wcag_criterion}</div>
+            <ul>
+              #{violation_items_html(rule_violations)}
+            </ul>
+          </div>
+        HTML
+      end
+
+      def violation_items_html(rule_violations)
+        rule_violations.map do |v|
+          "<li>#{v.message}<div class=\"suggestion\">💡 #{v.suggestion}</div></li>"
         end.join("\n")
       end
 
