@@ -30,6 +30,13 @@ module Uniword
       # Original path in theme package (e.g., 'theme/media/image1.jpeg')
       attr_reader :source_path
 
+      CONTENT_TYPES = {
+        ".jpeg" => "image/jpeg", ".jpg" => "image/jpeg",
+        ".png" => "image/png", ".gif" => "image/gif",
+        ".bmp" => "image/bmp", ".tiff" => "image/tiff",
+        ".tif" => "image/tiff", ".svg" => "image/svg+xml"
+      }.freeze
+
       # Create a new MediaFile
       #
       # @param attributes [Hash] Media file attributes
@@ -117,17 +124,8 @@ module Uniword
       def detect_content_type(filename)
         return "application/octet-stream" unless filename
 
-        ext = File.extname(filename).downcase
-
-        case ext
-        when ".jpeg", ".jpg" then "image/jpeg"
-        when ".png" then "image/png"
-        when ".gif" then "image/gif"
-        when ".bmp" then "image/bmp"
-        when ".tiff", ".tif" then "image/tiff"
-        when ".svg" then "image/svg+xml"
-        else "application/octet-stream"
-        end
+        CONTENT_TYPES.fetch(File.extname(filename).downcase,
+                            "application/octet-stream")
       end
     end
   end
