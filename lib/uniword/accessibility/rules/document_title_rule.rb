@@ -15,36 +15,44 @@ module Uniword
         # @param document [Document] Document to check
         # @return [Array<AccessibilityViolation>] Found violations
         def check(document)
-          violations = []
-
           title = extract_title(document)
+          return [missing_title_violation(document)] if missing_title?(title)
 
-          # Check if title exists
-          if @config[:require_title] && (title.nil? || title.strip.empty?)
-            violations << create_violation(
-              message: "Document missing title",
-              element: document,
-              severity: @config[:severity] || :error,
-              suggestion: @config[:suggestion] ||
-                "Document must have a descriptive title",
-            )
-            return violations
+          violations = []
+          if short_title?(title)
+            violations << short_title_violation(document, title)
           end
-
-          # Check minimum title length
-          if title && @config[:min_title_length] && (title.length < @config[:min_title_length])
-            violations << create_violation(
-              message: "Document title too short (#{title.length} chars)",
-              element: document,
-              severity: :warning,
-              suggestion: "Title should be descriptive (min #{@config[:min_title_length]} chars)",
-            )
-          end
-
           violations
         end
 
         private
+
+        def missing_title?(title)
+          @config[:require_title] && (title.nil? || title.strip.empty?)
+        end
+
+        def short_title?(title)
+          title && @config[:min_title_length] && title.length < @config[:min_title_length]
+        end
+
+        def missing_title_violation(document)
+          create_violation(
+            message: "Document missing title",
+            element: document,
+            severity: @config[:severity] || :error,
+            suggestion: @config[:suggestion] ||
+              "Document must have a descriptive title",
+          )
+        end
+
+        def short_title_violation(document, title)
+          create_violation(
+            message: "Document title too short (#{title.length} chars)",
+            element: document,
+            severity: :warning,
+            suggestion: "Title should be descriptive (min #{@config[:min_title_length]} chars)",
+          )
+        end
 
         # Extract title from document
         #
