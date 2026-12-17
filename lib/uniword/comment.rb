@@ -57,24 +57,11 @@ module Uniword
     # @option attributes [String] :initials Author initials
     # @option attributes [String] :comment_id Unique ID (auto-generated if not provided)
     def initialize(attributes = {})
-      # Extract text before calling super to handle it specially
       text_content = attributes.delete(:text)
-
       super
-
-      # Auto-generate comment_id if not provided
       @comment_id ||= generate_comment_id
-
-      # Set date to current time if not provided
       @date ||= format_date(Time.now)
-
-      # Add text as a paragraph if provided
-      return unless text_content && !text_content.empty?
-
-      para = Uniword::Wordprocessingml::Paragraph.new
-      run = Uniword::Wordprocessingml::Run.new(text: text_content)
-      para.runs << run
-      paragraphs << para
+      add_text_paragraph(text_content)
     end
 
     # Accept a visitor for the visitor pattern
@@ -126,6 +113,15 @@ module Uniword
     end
 
     private
+
+    def add_text_paragraph(text_content)
+      return unless text_content && !text_content.empty?
+
+      para = Uniword::Wordprocessingml::Paragraph.new
+      run = Uniword::Wordprocessingml::Run.new(text: text_content)
+      para.runs << run
+      paragraphs << para
+    end
 
     # Generate a unique comment ID
     #
