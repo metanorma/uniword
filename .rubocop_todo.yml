@@ -81,17 +81,13 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 78
+# Offense count: 74
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/drawingml/theme.rb'
-    - 'lib/uniword/generation/structured_text_parser.rb'
-    - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
@@ -136,15 +132,12 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 53
+# Offense count: 49
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
     - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/drawingml/theme.rb'
-    - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
@@ -159,7 +152,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 72
+# Offense count: 61
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -167,11 +160,6 @@ Metrics/MethodLength:
     - 'benchmark/verb_loop.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/drawingml/theme.rb'
-    - 'lib/uniword/generation/structured_text_parser.rb'
-    - 'lib/uniword/math/plurimath_adapter.rb'
-    - 'lib/uniword/review/review_manager.rb'
-    - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
@@ -189,12 +177,11 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 39
+# Offense count: 38
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
