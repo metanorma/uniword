@@ -35,23 +35,23 @@ module Uniword
       def transform(source_image)
         validate_element_type(source_image, Image)
 
-        # Create new image with core properties
-        target_image = Image.new(
-          relationship_id: source_image.relationship_id,
-          width: source_image.width,
-          height: source_image.height,
-          filename: source_image.filename,
-          alt_text: source_image.alt_text,
-          title: source_image.title,
-        )
-
-        # Transform positioning properties
+        target_image = build_image(source_image)
         transform_positioning(source_image, target_image)
-
         target_image
       end
 
       private
+
+      def build_image(source)
+        Image.new(
+          relationship_id: source.relationship_id,
+          width: source.width,
+          height: source.height,
+          filename: source.filename,
+          alt_text: source.alt_text,
+          title: source.title,
+        )
+      end
 
       # Transform image positioning properties
       #
