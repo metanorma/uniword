@@ -26,43 +26,55 @@ module Uniword
           return issues unless doc
 
           body = doc.root.at_xpath("//w:body", "w" => W_NS)
-          unless body
-            issues << issue("Document missing w:body element",
-                            part: "word/document.xml")
-            return issues
-          end
+          return issues << missing_body_issue unless body
 
+          check_section(body, issues)
+          issues
+        end
+
+        private
+
+        def missing_body_issue
+          issue("Document missing w:body element", part: "word/document.xml")
+        end
+
+        def missing_sect_pr_issue
+          issue(
+            "Document body missing w:sectPr element",
+            part: "word/document.xml",
+            suggestion: "Add a w:sectPr with w:pgSz and w:pgMar " \
+                        "to the end of w:body.",
+          )
+        end
+
+        def check_section(body, issues)
           sect_pr = body.at_xpath("w:sectPr", "w" => W_NS)
           unless sect_pr
-            issues << issue(
-              "Document body missing w:sectPr element",
-              part: "word/document.xml",
-              suggestion: "Add a w:sectPr with w:pgSz and w:pgMar " \
-                          "to the end of w:body.",
-            )
-            return issues
+            issues << missing_sect_pr_issue
+            return
           end
 
-          pg_sz = sect_pr.at_xpath("w:pgSz", "w" => W_NS)
-          unless pg_sz
-            issues << issue(
-              "Section properties missing w:pgSz",
-              part: "word/document.xml",
-              suggestion: "Add <w:pgSz w:w=\"12240\" w:h=\"15840\"/>.",
-            )
-          end
+          check_section_children(sect_pr, issues)
+        end
 
-          pg_mar = sect_pr.at_xpath("w:pgMar", "w" => W_NS)
-          unless pg_mar
-            issues << issue(
-              "Section properties missing w:pgMar",
-              part: "word/document.xml",
-              suggestion: "Add <w:pgMar w:top=\"1440\" w:right=\"1440\" " \
-                          "w:bottom=\"1440\" w:left=\"1440\"/>.",
-            )
-          end
+        def check_section_children(sect_pr, issues)
+          check_child(sect_pr, issues, "w:pgSz",
+                      "Section properties missing w:pgSz",
+                      "Add <w:pgSz w:w=\"12240\" w:h=\"15840\"/>.")
+          check_child(sect_pr, issues, "w:pgMar",
+                      "Section properties missing w:pgMar",
+                      "Add <w:pgMar w:top=\"1440\" w:right=\"1440\" " \
+                      "w:bottom=\"1440\" w:left=\"1440\"/>.")
+        end
 
-          issues
+        def check_child(sect_pr, issues, tag, message, suggestion)
+          return if sect_pr.at_xpath(tag, "w" => W_NS)
+
+          issues << issue(
+            message,
+            part: "word/document.xml",
+            suggestion: suggestion,
+          )
         end
       end
     end
