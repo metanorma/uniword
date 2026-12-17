@@ -27,22 +27,31 @@ module Uniword
       def sync_element_order
         return if element_order.nil? || element_order.empty?
 
-        counts = element_order.each_with_object(Hash.new(0)) do |e, h|
-          h[e.name] += 1
-        end
-
-        missing = endnote_entries.size - counts["endnote"]
+        missing = missing_entry_count
         return unless missing.positive?
 
-        order = Ooxml::ElementOrder.mutable_order(self)
-        missing.times do
-          order << Lutaml::Xml::Element.new("Element", "endnote")
-        end
+        append_missing_entries(missing)
       end
 
       def to_xml(options = {})
         sync_element_order
         super
+      end
+
+      private
+
+      def missing_entry_count
+        counts = element_order.each_with_object(Hash.new(0)) do |e, h|
+          h[e.name] += 1
+        end
+        endnote_entries.size - counts["endnote"]
+      end
+
+      def append_missing_entries(missing)
+        order = Ooxml::ElementOrder.mutable_order(self)
+        missing.times do
+          order << Lutaml::Xml::Element.new("Element", "endnote")
+        end
       end
     end
   end
