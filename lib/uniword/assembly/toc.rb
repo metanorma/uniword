@@ -70,30 +70,26 @@ module Uniword
       def extract_entries(document)
         @entries = []
         bookmark_counter = 0
-
         document.paragraphs.each_with_index do |paragraph, index|
-          level = heading_level(paragraph)
-          next unless level && level <= @max_level
+          entry = build_entry(paragraph, index, bookmark_counter)
+          next unless entry
 
-          text = extract_text(paragraph)
-          next if text.nil? || text.strip.empty?
-
-          # Create bookmark name if creating hyperlinks
-          bookmark_name = nil
-          if @create_hyperlinks
-            bookmark_counter += 1
-            bookmark_name = "_Toc#{bookmark_counter}"
-          end
-
-          @entries << TocEntry.new(
-            text: text.strip,
-            level: level,
-            paragraph_index: index,
-            bookmark_name: bookmark_name,
-          )
+          bookmark_counter += 1 if @create_hyperlinks
+          @entries << entry
         end
-
         @entries
+      end
+
+      def build_entry(paragraph, index, bookmark_counter)
+        level = heading_level(paragraph)
+        return nil unless level && level <= @max_level
+
+        text = extract_text(paragraph)
+        return nil if text.nil? || text.strip.empty?
+
+        bookmark_name = @create_hyperlinks ? "_Toc#{bookmark_counter + 1}" : nil
+        TocEntry.new(text: text.strip, level: level, paragraph_index: index,
+                     bookmark_name: bookmark_name)
       end
 
       # Generate TOC paragraphs from entries.
@@ -169,17 +165,18 @@ module Uniword
         style = paragraph.style
         return nil unless style
 
-        # Check for heading styles (Heading 1, Heading 2, etc.)
         match = style.to_s.match(/^Heading\s*(\d+)$/i)
         return match[1].to_i if match
 
-        # Check for outline level in properties
-        if paragraph.properties.is_a?(Uniword::Wordprocessingml::ParagraphProperties)
-          outline = paragraph.properties.outline_level
-          return outline if outline.is_a?(Integer)
-        end
+        outline_level(paragraph)
+      end
 
-        nil
+      def outline_level(paragraph)
+        props = paragraph.properties
+        return nil unless props.is_a?(Uniword::Wordprocessingml::ParagraphProperties)
+
+        outline = props.outline_level
+        outline if outline.is_a?(Integer)
       end
 
       # Extract text from paragraph.
@@ -197,20 +194,18 @@ module Uniword
         para = Wordprocessingml::Paragraph.new
         para.properties ||= Wordprocessingml::ParagraphProperties.new
         para.properties.style = "TOCHeading"
+        para.runs << create_title_run
+        para
+      end
 
+      def create_title_run
         run = Wordprocessingml::Run.new
         run.text = @title
-
-        # Set run properties
-        if run.is_a?(Uniword::Wordprocessingml::Run)
-          run.properties = Wordprocessingml::RunProperties.new(
-            bold: true,
-            size: 48, # 24pt = 48 half-points
-          )
-        end
-
-        para.runs << run
-        para
+        run.properties = Wordprocessingml::RunProperties.new(
+          bold: true,
+          size: 48, # 24pt = 48 half-points
+        )
+        run
       end
     end
   end
