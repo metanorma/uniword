@@ -44,49 +44,62 @@ module Uniword
 
         def check_abstract_num_integrity(doc, issues)
           doc.root.xpath(".//w:abstractNum", "w" => W_NS).each do |abs|
-            abs_id = abs["w:abstractNumId"]
             levels = abs.xpath("w:lvl", "w" => W_NS)
-
             next unless levels.empty?
 
-            issues << issue(
-              "Abstract numbering #{abs_id} has no levels defined",
-              part: "word/numbering.xml",
-              severity: "warning",
-              code: "DOC-103",
-            )
+            issues << abstract_num_issue(abs["w:abstractNumId"])
           end
+        end
+
+        def abstract_num_issue(abs_id)
+          issue(
+            "Abstract numbering #{abs_id} has no levels defined",
+            part: "word/numbering.xml",
+            severity: "warning",
+            code: "DOC-103",
+          )
         end
 
         def check_num_instance_integrity(doc, issues)
           doc.root.xpath(".//w:num", "w" => W_NS).each do |num|
-            num_id = num["w:numId"]
-            abs_ref = num.at_xpath("w:abstractNumId/@w:val", "w" => W_NS)
-
-            unless abs_ref
-              issues << issue(
-                "Numbering instance numId=#{num_id} missing abstractNumId reference",
-                part: "word/numbering.xml",
-                code: "DOC-103",
-              )
-              next
-            end
-
-            # Check that referenced abstractNum exists
-            abs_id = abs_ref.value
-            abs_exists = doc.root.at_xpath(
-              ".//w:abstractNum[@w:abstractNumId='#{abs_id}']", "w" => W_NS
-            )
-
-            next if abs_exists
-
-            issues << issue(
-              "Numbering instance numId=#{num_id} references " \
-              "non-existent abstractNumId #{abs_id}",
-              part: "word/numbering.xml",
-              code: "DOC-103",
-            )
+            check_num_instance(doc, num, issues)
           end
+        end
+
+        def check_num_instance(doc, num, issues)
+          num_id = num["w:numId"]
+          abs_ref = num.at_xpath("w:abstractNumId/@w:val", "w" => W_NS)
+          unless abs_ref
+            issues << missing_abstract_ref_issue(num_id)
+            return
+          end
+
+          abs_id = abs_ref.value
+          return if find_abstract_num(doc, abs_id)
+
+          issues << missing_abstract_num_issue(num_id, abs_id)
+        end
+
+        def find_abstract_num(doc, abs_id)
+          doc.root.at_xpath(".//w:abstractNum[@w:abstractNumId='#{abs_id}']",
+                            "w" => W_NS)
+        end
+
+        def missing_abstract_ref_issue(num_id)
+          issue(
+            "Numbering instance numId=#{num_id} missing abstractNumId reference",
+            part: "word/numbering.xml",
+            code: "DOC-103",
+          )
+        end
+
+        def missing_abstract_num_issue(num_id, abs_id)
+          issue(
+            "Numbering instance numId=#{num_id} references " \
+            "non-existent abstractNumId #{abs_id}",
+            part: "word/numbering.xml",
+            code: "DOC-103",
+          )
         end
 
         def check_ilvl_range(doc, issues)
@@ -106,34 +119,49 @@ module Uniword
         # R5: Check lvlOverride/startOverride inside num instances
         def check_lvl_overrides(doc, issues)
           doc.root.xpath(".//w:num", "w" => W_NS).each do |num|
-            num_id = num["w:numId"]
-            overrides = num.xpath("w:lvlOverride", "w" => W_NS)
-
-            overrides.each do |ov|
-              ilvl = ov["w:ilvl"]
-              unless ilvl
-                issues << issue(
-                  "lvlOverride in numId=#{num_id} missing w:ilvl attribute",
-                  part: "word/numbering.xml",
-                  code: "DOC-103",
-                )
-              end
-
-              start_ov = ov.at_xpath("w:startOverride", "w" => W_NS)
-              next unless start_ov
-
-              start_val = start_ov["w:val"]
-              if start_val && start_val.to_i < 1
-                issues << issue(
-                  "startOverride in numId=#{num_id} lvlOverride ilvl=#{ilvl} " \
-                  "has invalid val=#{start_val} (must be >= 1)",
-                  part: "word/numbering.xml",
-                  severity: "warning",
-                  code: "DOC-103",
-                )
-              end
-            end
+            check_num_overrides(num, issues)
           end
+        end
+
+        def check_num_overrides(num, issues)
+          num_id = num["w:numId"]
+          num.xpath("w:lvlOverride", "w" => W_NS).each do |override|
+            check_lvl_override(num_id, override, issues)
+          end
+        end
+
+        def check_lvl_override(num_id, override, issues)
+          ilvl = override["w:ilvl"]
+          issues << missing_ilvl_issue(num_id) unless ilvl
+          check_start_override(num_id, ilvl, override, issues)
+        end
+
+        def check_start_override(num_id, ilvl, override, issues)
+          start_ov = override.at_xpath("w:startOverride", "w" => W_NS)
+          return unless start_ov
+
+          start_val = start_ov["w:val"]
+          return unless start_val && start_val.to_i < 1
+
+          issues << invalid_start_override_issue(num_id, ilvl, start_val)
+        end
+
+        def missing_ilvl_issue(num_id)
+          issue(
+            "lvlOverride in numId=#{num_id} missing w:ilvl attribute",
+            part: "word/numbering.xml",
+            code: "DOC-103",
+          )
+        end
+
+        def invalid_start_override_issue(num_id, ilvl, start_val)
+          issue(
+            "startOverride in numId=#{num_id} lvlOverride ilvl=#{ilvl} " \
+            "has invalid val=#{start_val} (must be >= 1)",
+            part: "word/numbering.xml",
+            severity: "warning",
+            code: "DOC-103",
+          )
         end
       end
     end
