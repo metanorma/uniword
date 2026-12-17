@@ -16,36 +16,41 @@ module Uniword
         # @return [Array<AccessibilityViolation>] Found violations
         def check(document)
           violations = []
-
           document.tables.each_with_index do |table, index|
-            # Check if table has header row
-            has_header = table.rows.first&.header?
-
-            unless has_header
-              violations << create_violation(
-                message: "Table #{index + 1} missing header row",
-                element: table,
-                severity: @config[:severity] || :error,
-                suggestion: @config[:suggestion] ||
-                  "Mark first row as header: table.rows.first.header = true",
-              )
-            end
-
-            # Check for caption if required
-            next unless @config[:require_caption] && !table_has_caption?(table)
-
-            violations << create_violation(
-              message: "Table #{index + 1} missing caption",
-              element: table,
-              severity: :warning,
-              suggestion: "Add table caption to describe the data presented",
-            )
+            violations << missing_header_violation(table, index) unless header_row?(table)
+            violations << missing_caption_violation(table, index) if caption_missing?(table)
           end
-
           violations
         end
 
         private
+
+        def header_row?(table)
+          table.rows.first&.header?
+        end
+
+        def caption_missing?(table)
+          @config[:require_caption] && !table_has_caption?(table)
+        end
+
+        def missing_header_violation(table, index)
+          create_violation(
+            message: "Table #{index + 1} missing header row",
+            element: table,
+            severity: @config[:severity] || :error,
+            suggestion: @config[:suggestion] ||
+              "Mark first row as header: table.rows.first.header = true",
+          )
+        end
+
+        def missing_caption_violation(table, index)
+          create_violation(
+            message: "Table #{index + 1} missing caption",
+            element: table,
+            severity: :warning,
+            suggestion: "Add table caption to describe the data presented",
+          )
+        end
 
         # Check if table has caption
         #
