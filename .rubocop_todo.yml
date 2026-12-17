@@ -81,14 +81,11 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 63
+# Offense count: 60
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
-    - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/docx/profile.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
-    - 'lib/uniword/wordprocessingml/settings.rb'
     - 'script/generate_verification_docs.rb'
     - 'spec/integration/compatibility_spec.rb'
     - 'spec/integration/docx_roundtrip_spec.rb'
@@ -122,39 +119,33 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 40
+# Offense count: 38
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
-    - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
-    - 'lib/uniword/wordprocessingml/settings.rb'
     - 'spec/integration/round_trip_spec.rb'
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 50
+# Offense count: 45
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
     - 'benchmark/performance.rb'
     - 'benchmark/verb_loop.rb'
-    - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/docx/profile.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
-    - 'lib/uniword/wordprocessingml/settings.rb'
     - 'script/generate_verification_docs.rb'
 # Offense count: -48
 # Configuration parameters: CountKeywordArgs, MaxOptionalParameters.
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 29
+# Offense count: 28
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
-    - 'lib/uniword/wordprocessingml/settings.rb'
     - 'spec/integration/round_trip_spec.rb'
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
