@@ -40,19 +40,20 @@ module Uniword
         # @return [void]
         def load(context, _definition)
           preservable, stripped = partition_unclaimed(context)
-
           record_stripped(context, stripped)
           return if preservable.empty?
 
+          attach_loaded_parts(context, preservable)
+        end
+
+        def attach_loaded_parts(context, preservable)
           bytes = raw_bytes(context, preservable)
           rels_by_target = relationships_by_target(context.package)
-
           preservable.each do |path|
             next unless bytes[path]
 
-            context.package.raw_parts[path] = build_part(
-              context.package, path, bytes[path], rels_by_target
-            )
+            context.package.raw_parts[path] =
+              build_part(context.package, path, bytes[path], rels_by_target)
           end
         end
 
@@ -108,12 +109,16 @@ module Uniword
         #   The classifier uses `key?` only.
         def relationships_by_target(package)
           rels_collections(package).each_with_object({}) do |(rels, base), memo|
-            rels&.relationships&.each do |rel|
-              target = rel.target.to_s
-              next if target.empty?
+            add_relationships(memo, rels, base)
+          end
+        end
 
-              (memo[resolve_target(base, target)] ||= []) << rel
-            end
+        def add_relationships(memo, rels, base)
+          rels&.relationships&.each do |rel|
+            target = rel.target.to_s
+            next if target.empty?
+
+            (memo[resolve_target(base, target)] ||= []) << rel
           end
         end
 
