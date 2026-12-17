@@ -15,6 +15,13 @@ module Uniword
     #   rule = ParagraphTransformationRule.new(source_format: :docx, target_format: :mhtml)
     #   mhtml_para = rule.transform(docx_para)
     class ParagraphTransformationRule < TransformationRule
+      PROPERTY_ATTRIBUTES = %i[
+        alignment spacing_before spacing_after line_spacing line_rule
+        indent_left indent_right indent_first_line style num_id ilvl
+        keep_next_wrapper keep_lines_wrapper page_break_before_wrapper
+        outline_level
+      ].freeze
+
       # Check if this rule matches the transformation request
       #
       # @param element_type [Class] The element class
@@ -72,28 +79,9 @@ module Uniword
       # @param source_props [Wordprocessingml::ParagraphProperties] Source properties
       # @param target_para [Paragraph] Target paragraph
       def transform_properties_docx_to_mhtml(source_props, target_para)
-        target_props = Wordprocessingml::ParagraphProperties.new
-
-        # Direct mappings (format-agnostic)
-        target_props.alignment = source_props.alignment
-        target_props.spacing_before = source_props.spacing_before
-        target_props.spacing_after = source_props.spacing_after
-        target_props.line_spacing = source_props.line_spacing
-        target_props.line_rule = source_props.line_rule
-        target_props.indent_left = source_props.indent_left
-        target_props.indent_right = source_props.indent_right
-        target_props.indent_first_line = source_props.indent_first_line
-
-        # DOCX-specific properties to preserve
-        target_props.style = source_props.style
-        target_props.num_id = source_props.num_id
-        target_props.ilvl = source_props.ilvl
-        target_props.keep_next_wrapper = source_props.keep_next_wrapper
-        target_props.keep_lines_wrapper = source_props.keep_lines_wrapper
-        target_props.page_break_before_wrapper = source_props.page_break_before_wrapper
-        target_props.outline_level = source_props.outline_level
-
-        target_para.properties = target_props
+        target_para.properties = Wordprocessingml::ParagraphProperties.new(
+          **property_attributes(source_props),
+        )
       end
 
       # Transform MHTML paragraph properties to DOCX format
@@ -112,22 +100,14 @@ module Uniword
       # @param target_para [Paragraph] Target paragraph
       def copy_properties(source_props, target_para)
         target_para.properties = Wordprocessingml::ParagraphProperties.new(
-          alignment: source_props.alignment,
-          spacing_before: source_props.spacing_before,
-          spacing_after: source_props.spacing_after,
-          line_spacing: source_props.line_spacing,
-          line_rule: source_props.line_rule,
-          indent_left: source_props.indent_left,
-          indent_right: source_props.indent_right,
-          indent_first_line: source_props.indent_first_line,
-          style: source_props.style,
-          num_id: source_props.num_id,
-          ilvl: source_props.ilvl,
-          keep_next_wrapper: source_props.keep_next_wrapper,
-          keep_lines_wrapper: source_props.keep_lines_wrapper,
-          page_break_before_wrapper: source_props.page_break_before_wrapper,
-          outline_level: source_props.outline_level,
+          **property_attributes(source_props),
         )
+      end
+
+      def property_attributes(source_props)
+        PROPERTY_ATTRIBUTES.to_h do |attr|
+          [attr, source_props.method(attr).call]
+        end
       end
 
       # Transform runs from source to target paragraph
@@ -141,25 +121,27 @@ module Uniword
         )
 
         source.runs.each do |source_run|
-          # Handle different run types (Run, Image, Hyperlink)
-          transformed = if source_run.is_a?(Image)
-                          image_rule = ImageTransformationRule.new(
-                            source_format: @source_format,
-                            target_format: @target_format,
-                          )
-                          image_rule.transform(source_run)
-                        elsif source_run.is_a?(Hyperlink)
-                          link_rule = HyperlinkTransformationRule.new(
-                            source_format: @source_format,
-                            target_format: @target_format,
-                          )
-                          link_rule.transform(source_run)
-                        else
-                          run_rule.transform(source_run)
-                        end
-
-          target.runs << transformed
+          target.runs << transform_run(source_run, run_rule)
         end
+      end
+
+      def transform_run(source_run, run_rule)
+        rule = rule_for(source_run) || run_rule
+        rule.transform(source_run)
+      end
+
+      def rule_for(source_run)
+        rule_class = transformation_rule_class(source_run)
+        return nil unless rule_class
+
+        rule_class.new(source_format: @source_format, target_format: @target_format)
+      end
+
+      def transformation_rule_class(source_run)
+        return ImageTransformationRule if source_run.is_a?(Image)
+        return HyperlinkTransformationRule if source_run.is_a?(Hyperlink)
+
+        nil
       end
     end
   end
