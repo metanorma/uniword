@@ -152,17 +152,13 @@ module Uniword
       # @example
       #   result.link_identifier # => "https://example.com"
       def link_identifier
-        if @link.is_a?(Lutaml::Model::Serializable) && @link.class.attributes.key?(:url) && @link.url
-          @link.url
-        elsif @link.is_a?(Lutaml::Model::Serializable) && @link.class.attributes.key?(:anchor) && @link.anchor
-          "##{@link.anchor}"
-        elsif @link.is_a?(Lutaml::Model::Serializable) && @link.class.attributes.key?(:id)
-          @link.id.to_s
-        elsif @link.is_a?(Lutaml::Model::Serializable) && @link.class.attributes.key?(:name)
-          @link.name
-        else
-          @link.to_s
-        end
+        return @link.to_s unless serializable_link?
+
+        identifier = url_identifier || anchor_identifier || id_identifier
+        return identifier if identifier
+        return @link.name if link_attribute?(:name)
+
+        @link.to_s
       end
 
       # Get error message (alias for message).
@@ -209,6 +205,34 @@ module Uniword
       def inspect
         "#<ValidationResult status=#{@status} link=#{link_identifier.inspect} " \
           "message=#{@message.inspect}>"
+      end
+
+      private
+
+      def serializable_link?
+        @link.is_a?(Lutaml::Model::Serializable)
+      end
+
+      def link_attribute?(name)
+        @link.class.attributes.key?(name)
+      end
+
+      def url_identifier
+        return nil unless link_attribute?(:url) && @link.url
+
+        @link.url
+      end
+
+      def anchor_identifier
+        return nil unless link_attribute?(:anchor) && @link.anchor
+
+        "##{@link.anchor}"
+      end
+
+      def id_identifier
+        return nil unless link_attribute?(:id)
+
+        @link.id.to_s
       end
     end
   end
