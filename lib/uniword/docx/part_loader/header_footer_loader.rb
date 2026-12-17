@@ -49,15 +49,23 @@ module Uniword
           rel = find_relationship(context.package, definition, target)
           return nil unless rel
 
+          header_footer_part(
+            definition: definition,
+            target: target,
+            rel: rel,
+            ref_type: ref_types[rel.id],
+            content: definition.loader_model.from_xml(context.zip_content[path]),
+          )
+        end
+
+        def header_footer_part(definition:, target:, rel:, ref_type:, content:)
           HeaderFooterPart.new(
             kind: definition.key,
             r_id: rel.id,
             target: target,
             rel_type: rel.type,
-            type: ref_types[rel.id],
-            content: definition.loader_model.from_xml(
-              context.zip_content[path],
-            ),
+            type: ref_type,
+            content: content,
             loaded: true,
           )
         end
