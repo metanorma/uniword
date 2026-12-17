@@ -26,25 +26,32 @@ module Uniword
         end
 
         def validate(path)
-          issues = []
-          context = Rules::DocumentContext.new(path)
-          begin
-            issues = Engine.run(context)
-          ensure
-            context.close
-          end
-
+          issues = run_rules(path)
           build_result(issues)
         rescue StandardError => e
-          issues << Report::ValidationIssue.new(
-            severity: "error",
-            code: "DOC-000",
-            message: "Semantic validation failed: #{e.message}",
-          )
+          issues ||= []
+          issues << error_issue(e)
           build_result(issues)
         end
 
         private
+
+        def run_rules(path)
+          context = Rules::DocumentContext.new(path)
+          begin
+            Engine.run(context)
+          ensure
+            context.close
+          end
+        end
+
+        def error_issue(error)
+          Report::ValidationIssue.new(
+            severity: "error",
+            code: "DOC-000",
+            message: "Semantic validation failed: #{error.message}",
+          )
+        end
 
         def build_result(issues)
           result = LayerValidationResult.new(layer_name)
