@@ -29,37 +29,43 @@ module Uniword
       # @param document [Document] The document to check
       # @return [Array<QualityViolation>] List of violations found
       def check(document)
-        violations = []
-
-        document.paragraphs.each_with_index do |para, index|
-          word_count = count_words(para)
-
-          # Skip empty paragraphs
-          next if word_count.zero?
-
-          if word_count > @max_words
-            violations << create_violation(
-              severity: :error,
-              message: "Paragraph has #{word_count} words (maximum: #{@max_words}). " \
-                       "Consider breaking into smaller paragraphs for readability.",
-              location: "Paragraph #{index + 1}",
-              element: para,
-            )
-          elsif word_count > @warning_words
-            violations << create_violation(
-              severity: :warning,
-              message: "Paragraph has #{word_count} words (warning threshold: #{@warning_words}). " \
-                       "Consider reviewing for clarity.",
-              location: "Paragraph #{index + 1}",
-              element: para,
-            )
-          end
+        document.paragraphs.each_with_index.filter_map do |para, index|
+          violation_for(para, index + 1)
         end
-
-        violations
       end
 
       private
+
+      def violation_for(para, number)
+        word_count = count_words(para)
+        return nil if word_count.zero?
+        return too_long_violation(para, number, word_count) if word_count > @max_words
+        return warning_violation(para, number, word_count) if word_count > @warning_words
+
+        nil
+      end
+
+      def too_long_violation(para, number, word_count)
+        create_violation(
+          severity: :error,
+          message: "Paragraph has #{word_count} words " \
+                   "(maximum: #{@max_words}). " \
+                   "Consider breaking into smaller paragraphs for readability.",
+          location: "Paragraph #{number}",
+          element: para,
+        )
+      end
+
+      def warning_violation(para, number, word_count)
+        create_violation(
+          severity: :warning,
+          message: "Paragraph has #{word_count} words " \
+                   "(warning threshold: #{@warning_words}). " \
+                   "Consider reviewing for clarity.",
+          location: "Paragraph #{number}",
+          element: para,
+        )
+      end
 
       # Count words in a paragraph
       #
