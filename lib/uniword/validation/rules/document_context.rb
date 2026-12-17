@@ -141,12 +141,7 @@ module Uniword
 
           doc = Moxml.parse(raw)
           doc.xpath("//xmlns:Relationship", "xmlns" => RELS_NS).map do |rel|
-            {
-              id: rel["Id"],
-              type: rel["Type"],
-              target: rel["Target"],
-              target_mode: rel["TargetMode"],
-            }
+            relationship_hash(rel)
           end
         end
 
@@ -159,15 +154,8 @@ module Uniword
 
           doc = Moxml.parse(raw)
           types = {}
-
-          doc.xpath("//xmlns:Default", "xmlns" => CT_NS).each do |node|
-            types[node["Extension"]] = node["ContentType"] if node["Extension"]
-          end
-
-          doc.xpath("//xmlns:Override", "xmlns" => CT_NS).each do |node|
-            types[node["PartName"]] = node["ContentType"] if node["PartName"]
-          end
-
+          collect_content_type_nodes(doc, "//xmlns:Default", "Extension", types)
+          collect_content_type_nodes(doc, "//xmlns:Override", "PartName", types)
           types
         end
 
@@ -197,6 +185,24 @@ module Uniword
             ids << attr.value
           end
           ids
+        end
+
+        private
+
+        def relationship_hash(rel)
+          {
+            id: rel["Id"],
+            type: rel["Type"],
+            target: rel["Target"],
+            target_mode: rel["TargetMode"],
+          }
+        end
+
+        def collect_content_type_nodes(doc, xpath, key_attr, types)
+          doc.xpath(xpath, "xmlns" => CT_NS).each do |node|
+            key = node[key_attr]
+            types[key] = node["ContentType"] if key
+          end
         end
       end
     end

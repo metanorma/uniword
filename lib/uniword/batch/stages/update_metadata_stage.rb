@@ -65,30 +65,30 @@ module Uniword
         return unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
 
         cp = document.core_properties
+        update_author(cp) if @update_author
+        update_modified_date(cp) if @update_modified_date
+        update_revision_number(cp) if @update_revision_number
+        cp.title = Uniword::Ooxml::Types::DcTitleType.new(@title) if @title
+      end
 
-        if @update_author
-          cp.creator = Uniword::Ooxml::Types::DcCreatorType.new(
-            @author || current_user,
-          )
-        end
+      def update_author(props)
+        props.creator = Uniword::Ooxml::Types::DcCreatorType.new(
+          @author || current_user,
+        )
+      end
 
-        if @update_modified_date
-          cp.modified = Uniword::Ooxml::Types::DctermsModifiedType.new(
-            value: Time.now.to_s,
-            type: "dcterms:W3CDTF",
-          )
-        end
+      def update_modified_date(props)
+        props.modified = Uniword::Ooxml::Types::DctermsModifiedType.new(
+          value: Time.now.to_s,
+          type: "dcterms:W3CDTF",
+        )
+      end
 
-        if @update_revision_number
-          current = cp.revision.to_i
-          cp.revision = Uniword::Ooxml::Types::CpRevisionType.new(
-            (current + 1).to_s,
-          )
-        end
-
-        return unless @title
-
-        cp.title = Uniword::Ooxml::Types::DcTitleType.new(@title)
+      def update_revision_number(props)
+        current = props.revision.to_i
+        props.revision = Uniword::Ooxml::Types::CpRevisionType.new(
+          (current + 1).to_s,
+        )
       end
 
       # Update extended document properties

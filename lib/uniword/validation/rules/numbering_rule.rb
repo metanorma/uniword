@@ -21,57 +21,59 @@ module Uniword
 
         def check(context)
           issues = []
-          num_ids = context.numbering_ids
-
           doc = context.document_xml
           return issues unless doc
 
-          # DOC-010: Check numId references
-          doc.root.xpath(".//w:numId/@w:val", "w" => W_NS).each do |attr|
-            next if num_ids.include?(attr.value)
-
-            issues << issue(
-              "numId '#{attr.value}' referenced but not defined in numbering.xml",
-              part: "word/document.xml",
-              suggestion: "Define numbering with numId '#{attr.value}' " \
-                          "in numbering.xml, or fix the reference.",
-            )
-          end
-
-          # DOC-012: Check unreferenced abstract num definitions
+          check_num_id_refs(doc, context.numbering_ids, issues)
           check_abstract_refs(context, issues)
-
           issues
         end
 
         private
 
+        def check_num_id_refs(doc, num_ids, issues)
+          doc.root.xpath(".//w:numId/@w:val", "w" => W_NS).each do |attr|
+            next if num_ids.include?(attr.value)
+
+            issues << undefined_num_id_issue(attr.value)
+          end
+        end
+
+        def undefined_num_id_issue(value)
+          issue(
+            "numId '#{value}' referenced but not defined in numbering.xml",
+            part: "word/document.xml",
+            suggestion: "Define numbering with numId '#{value}' " \
+                        "in numbering.xml, or fix the reference.",
+          )
+        end
+
         def check_abstract_refs(context, issues)
           num_doc = context.numbering_xml
           return unless num_doc
 
-          abstract_ids = Set.new
-          num_doc.root.xpath(".//w:abstractNum/@w:abstractNumId",
-                             "w" => W_NS).each do |attr|
-            abstract_ids << attr.value
+          abstract_ids = collect_attr_values(num_doc, ".//w:abstractNum/@w:abstractNumId")
+          referenced = collect_attr_values(num_doc, ".//w:num/w:abstractNumId/@w:val")
+          (abstract_ids - referenced).each do |abs_id|
+            issues << unreferenced_abstract_issue(abs_id)
           end
+        end
 
-          referenced_abstract = Set.new
-          num_doc.root.xpath(".//w:num/w:abstractNumId/@w:val",
-                             "w" => W_NS).each do |attr|
-            referenced_abstract << attr.value
-          end
+        def collect_attr_values(doc, xpath)
+          values = Set.new
+          doc.root.xpath(xpath, "w" => W_NS).each { |attr| values << attr.value }
+          values
+        end
 
-          (abstract_ids - referenced_abstract).each do |abs_id|
-            issues << issue(
-              "Abstract numbering '#{abs_id}' is not referenced by any num definition",
-              code: "DOC-012",
-              severity: "warning",
-              part: "word/numbering.xml",
-              suggestion: "Remove the unused abstractNum or reference it " \
-                          "from a num element.",
-            )
-          end
+        def unreferenced_abstract_issue(abs_id)
+          issue(
+            "Abstract numbering '#{abs_id}' is not referenced by any num definition",
+            code: "DOC-012",
+            severity: "warning",
+            part: "word/numbering.xml",
+            suggestion: "Remove the unused abstractNum or reference it " \
+                        "from a num element.",
+          )
         end
       end
     end

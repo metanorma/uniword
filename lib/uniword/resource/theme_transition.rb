@@ -21,6 +21,8 @@ module Uniword
       # Color keys used for fingerprint matching.
       # These 3 colors are sufficient to uniquely identify each MS theme.
       FINGERPRINT_KEYS = %w[accent1 accent2 dk2].freeze
+      COLOR_KEYS = %w[dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5
+                      accent6].freeze
 
       # Result object returned from transition operations
       TransitionResult = Struct.new(:uniword_slug, :ms_name, keyword_init: true)
@@ -62,24 +64,24 @@ module Uniword
         word_theme = document.theme
         return nil unless word_theme
 
-        # Try detection by color fingerprint
-        uniword_slug = detect_ms_theme(word_theme)
-
-        # Fall back to detection by theme name
-        if uniword_slug.nil? && word_theme.is_a?(Uniword::Drawingml::Theme) &&
-            word_theme.name
-          uniword_slug = from_ms_name(word_theme.name)
-        end
-
+        uniword_slug = detect_slug(word_theme)
         return nil unless uniword_slug
 
         ms_name = ThemeMappingLoader.uniword_to_ms_theme(uniword_slug)
-
-        # Apply the Uniword theme
         apply_uniword_theme(document, uniword_slug)
-
         TransitionResult.new(uniword_slug: uniword_slug, ms_name: ms_name)
       end
+
+      def self.detect_slug(word_theme)
+        detect_ms_theme(word_theme) || detect_by_name(word_theme)
+      end
+
+      def self.detect_by_name(word_theme)
+        return nil unless word_theme.is_a?(Uniword::Drawingml::Theme) && word_theme.name
+
+        from_ms_name(word_theme.name)
+      end
+      private_class_method :detect_slug, :detect_by_name
 
       # Apply a specific Uniword theme to a document
       #
@@ -100,18 +102,7 @@ module Uniword
         cs = drawingml_theme.theme_elements&.clr_scheme
         return nil unless cs
 
-        {
-          "dk1" => extract_hex(cs, :dk1),
-          "lt1" => extract_hex(cs, :lt1),
-          "dk2" => extract_hex(cs, :dk2),
-          "lt2" => extract_hex(cs, :lt2),
-          "accent1" => extract_hex(cs, :accent1),
-          "accent2" => extract_hex(cs, :accent2),
-          "accent3" => extract_hex(cs, :accent3),
-          "accent4" => extract_hex(cs, :accent4),
-          "accent5" => extract_hex(cs, :accent5),
-          "accent6" => extract_hex(cs, :accent6),
-        }
+        COLOR_KEYS.to_h { |key| [key, extract_hex(cs, key.to_sym)] }
       end
 
       # Extract hex value from a color scheme color slot

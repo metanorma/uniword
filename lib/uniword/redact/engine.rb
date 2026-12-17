@@ -24,17 +24,27 @@ module Uniword
         return result if @patterns.empty?
 
         @patterns.each do |pattern|
-          matcher = FindReplace::RegexMatcher.new(pattern: pattern.regex,
-                                                  replacement: pattern.replacement)
-          fr = FindReplace::Engine.new(document: @document,
-                                       matcher: matcher,
-                                       scopes: @scope).run
-          result.add(pattern.name, fr.count)
+          result.add(pattern.name, run_pattern(pattern))
         end
         result
       end
 
       private
+
+      def run_pattern(pattern)
+        FindReplace::Engine.new(
+          document: @document,
+          matcher: regex_matcher(pattern),
+          scopes: @scope,
+        ).run.count
+      end
+
+      def regex_matcher(pattern)
+        FindReplace::RegexMatcher.new(
+          pattern: pattern.regex,
+          replacement: pattern.replacement,
+        )
+      end
 
       def resolve_patterns(patterns)
         return PatternLibrary.all if patterns == :pii

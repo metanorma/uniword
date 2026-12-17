@@ -10,6 +10,15 @@ module Uniword
     attribute :headers, Header, collection: true, initialize_empty: true
     attribute :footers, Footer, collection: true, initialize_empty: true
 
+    MARGIN_ATTRIBUTES = {
+      top: :margin_top,
+      bottom: :margin_bottom,
+      left: :margin_left,
+      right: :margin_right,
+      header: :margin_header,
+      footer: :margin_footer,
+    }.freeze
+
     def initialize(**attributes)
       super
       @properties ||= SectionProperties.a4_portrait
@@ -164,12 +173,11 @@ module Uniword
       return unless value.is_a?(Hash)
 
       ensure_properties
-      @properties.margin_top = value[:top] if value.key?(:top)
-      @properties.margin_bottom = value[:bottom] if value.key?(:bottom)
-      @properties.margin_left = value[:left] if value.key?(:left)
-      @properties.margin_right = value[:right] if value.key?(:right)
-      @properties.margin_header = value[:header] if value.key?(:header)
-      @properties.margin_footer = value[:footer] if value.key?(:footer)
+      MARGIN_ATTRIBUTES.each do |key, attribute|
+        next unless value.key?(key)
+
+        @properties.method(:"#{attribute}=").call(value[key])
+      end
       value
     end
 

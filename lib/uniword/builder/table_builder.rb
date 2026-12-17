@@ -76,14 +76,16 @@ module Uniword
         col_count = @model.rows.map(&:cell_count).max || 0
         return if col_count.zero?
 
-        @model.grid ||= Wordprocessingml::TableGrid.new
-        existing = @model.grid.columns.size
+        grid = @model.grid ||= Wordprocessingml::TableGrid.new
+        resize_grid_columns(grid, col_count)
+      end
+
+      def resize_grid_columns(grid, col_count)
+        existing = grid.columns.size
         if existing < col_count
-          (col_count - existing).times do
-            @model.grid.columns << Wordprocessingml::GridCol.new
-          end
+          (col_count - existing).times { grid.columns << Wordprocessingml::GridCol.new }
         elsif existing > col_count
-          @model.grid.columns = @model.grid.columns.first(col_count)
+          grid.columns = grid.columns.first(col_count)
         end
       end
     end

@@ -26,17 +26,9 @@ module Uniword
     def export(output_dir)
       word_app_path = options[:word_app]
       validate_word_app(word_app_path)
-
       resources_path = File.join(word_app_path, "Contents", "Resources")
       output_base = output_dir || "uniword-private/word-resources"
-
-      export_office_themes(resources_path, output_base)
-      export_quick_styles(resources_path, output_base)
-      export_document_elements(resources_path, output_base)
-      export_citation_styles(resources_path, output_base)
-      export_theme_colors(resources_path, output_base)
-      export_theme_fonts(resources_path, output_base)
-
+      export_all(resources_path, output_base)
       say "\nWord resources exported to #{output_base}", :green
     rescue StandardError => e
       say "Error: #{e.message}", :red
@@ -45,21 +37,25 @@ module Uniword
 
     private
 
+    def export_all(resources_path, output_base)
+      export_office_themes(resources_path, output_base)
+      export_quick_styles(resources_path, output_base)
+      export_document_elements(resources_path, output_base)
+      export_citation_styles(resources_path, output_base)
+      export_theme_colors(resources_path, output_base)
+      export_theme_fonts(resources_path, output_base)
+    end
+
     def validate_word_app(path)
-      unless path
-        say "--word-app is required", :red
-        exit 1
-      end
-
-      unless File.exist?(path)
-        say "Microsoft Word not found at: #{path}", :red
-        exit 1
-      end
-
+      abort_with("--word-app is required") unless path
+      abort_with("Microsoft Word not found at: #{path}") unless File.exist?(path)
       return if File.directory?(path)
 
-      say "#{path} is not a directory (expected path to Microsoft Word.app)",
-          :red
+      abort_with("#{path} is not a directory (expected path to Microsoft Word.app)")
+    end
+
+    def abort_with(message)
+      say message, :red
       exit 1
     end
 
@@ -88,27 +84,39 @@ module Uniword
     end
 
     def export_document_elements(resources_path, output_base)
-      lproj_count = 0
-      elements_count = 0
       elements_dir = File.join(output_base, "document-elements")
-
+      totals = { languages: 0, elements: 0 }
       Dir.glob("#{resources_path}/*.lproj").each do |lproj|
-        doc_elements_path = File.join(lproj, "Document Elements")
-        next unless Dir.exist?(doc_elements_path)
+        count = export_lproj_elements(lproj, elements_dir)
+        next unless count
 
-        lproj_name = File.basename(lproj, ".lproj")
-        lproj_elements_dir = File.join(elements_dir, lproj_name)
-        FileUtils.mkdir_p(lproj_elements_dir)
-        Dir.glob("#{doc_elements_path}/*.dotx").each do |dotx|
-          FileUtils.cp(dotx, lproj_elements_dir)
-          say "  #{lproj_name}: #{File.basename(dotx)}" if options[:verbose]
-          elements_count += 1
-        end
-        lproj_count += 1
+        totals[:languages] += 1
+        totals[:elements] += count
       end
+      report_document_elements(totals, elements_dir)
+    end
 
-      if elements_count.positive?
-        say "Exported #{elements_count} document elements from #{lproj_count} languages to #{elements_dir}",
+    def export_lproj_elements(lproj, elements_dir)
+      doc_elements_path = File.join(lproj, "Document Elements")
+      return nil unless Dir.exist?(doc_elements_path)
+
+      lproj_name = File.basename(lproj, ".lproj")
+      lproj_elements_dir = File.join(elements_dir, lproj_name)
+      FileUtils.mkdir_p(lproj_elements_dir)
+      files = Dir.glob("#{doc_elements_path}/*.dotx")
+      files.each { |dotx| copy_lproj_file(dotx, lproj_name, lproj_elements_dir) }
+      files.count
+    end
+
+    def copy_lproj_file(dotx, lproj_name, elements_dir)
+      FileUtils.cp(dotx, elements_dir)
+      say "  #{lproj_name}: #{File.basename(dotx)}" if options[:verbose]
+    end
+
+    def report_document_elements(totals, elements_dir)
+      if totals[:elements].positive?
+        say "Exported #{totals[:elements]} document elements from " \
+            "#{totals[:languages]} languages to #{elements_dir}",
             :green
       else
         say "No Document Elements found in Word installation", :yellow

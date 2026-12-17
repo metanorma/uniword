@@ -20,15 +20,10 @@ module Uniword
       # @raise [ArgumentError] If revision type is unknown
       def accept(revision)
         case revision.type
-        when :insert
-          accept_insert(revision)
-        when :delete
-          accept_delete(revision)
-        when :format_change
-          accept_format_change(revision)
-        else
-          raise ArgumentError,
-                "Unknown revision type: #{revision.type}"
+        when :insert then accept_insert(revision)
+        when :delete then accept_delete(revision)
+        when :format_change then accept_format_change(revision)
+        else raise ArgumentError, "Unknown revision type: #{revision.type}"
         end
       end
 
@@ -39,15 +34,10 @@ module Uniword
       # @raise [ArgumentError] If revision type is unknown
       def reject(revision)
         case revision.type
-        when :insert
-          reject_insert(revision)
-        when :delete
-          reject_delete(revision)
-        when :format_change
-          reject_format_change(revision)
-        else
-          raise ArgumentError,
-                "Unknown revision type: #{revision.type}"
+        when :insert then reject_insert(revision)
+        when :delete then reject_delete(revision)
+        when :format_change then reject_format_change(revision)
+        else raise ArgumentError, "Unknown revision type: #{revision.type}"
         end
       end
 

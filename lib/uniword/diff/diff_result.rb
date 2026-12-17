@@ -15,6 +15,14 @@ module Uniword
     #   puts result.summary
     #   puts result.to_json
     class DiffResult
+      SUMMARY_GROUPS = [
+        [:text_changes, "text change(s)"],
+        [:format_changes, "format change(s)"],
+        [:structure_changes, "structural change(s)"],
+        [:metadata_changes, "metadata change(s)"],
+        [:style_changes, "style change(s)"],
+      ].freeze
+
       attr_reader :text_changes, :format_changes,
                   :structure_changes, :metadata_changes,
                   :style_changes
@@ -66,13 +74,10 @@ module Uniword
       def summary
         return "No differences found." if empty?
 
-        parts = []
-        parts << "#{text_changes.size} text change(s)" if text_changes.any?
-        parts << "#{format_changes.size} format change(s)" if format_changes.any?
-        parts << "#{structure_changes.size} structural change(s)" if structure_changes.any?
-        parts << "#{metadata_changes.size} metadata change(s)" if metadata_changes.any?
-        parts << "#{style_changes.size} style change(s)" if style_changes.any?
-        parts.join(", ")
+        SUMMARY_GROUPS.filter_map do |attribute, label|
+          count = method(attribute).call.size
+          "#{count} #{label}" if count.positive?
+        end.join(", ")
       end
 
       # Serialize to JSON string.

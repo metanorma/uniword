@@ -38,18 +38,22 @@ module Uniword
       def self.load(name, user: nil)
         presets = load_presets
         key = name.to_s
-
-        unless presets.key?(key)
-          raise ArgumentError,
-                "Profile preset '#{key}' not found. " \
-                "Available: #{presets.keys.join(', ')}"
-        end
-
-        preset = presets[key]
-        sys = SystemProfile.load(preset["system"])
-        loc = LocaleProfile.from_locale(preset["locale"])
-        new(system: sys, locale: loc, user: user || UserProfile.defaults)
+        preset = fetch_preset(presets, key)
+        new(
+          system: SystemProfile.load(preset["system"]),
+          locale: LocaleProfile.from_locale(preset["locale"]),
+          user: user || UserProfile.defaults,
+        )
       end
+
+      def self.fetch_preset(presets, key)
+        return presets[key] if presets.key?(key)
+
+        raise ArgumentError,
+              "Profile preset '#{key}' not found. " \
+              "Available: #{presets.keys.join(', ')}"
+      end
+      private_class_method :fetch_preset
 
       # Default profile (Office 2024, en-US)
       def self.defaults
@@ -144,27 +148,32 @@ module Uniword
 
       # Load from config/system_profiles.yml
       def self.load(name)
-        path = File.join(CONFIG_DIR, "system_profiles.yml")
-        all = YAML.load_file(path)["profiles"]
-
-        unless all.key?(name)
-          raise ArgumentError,
-                "System profile '#{name}' not found. " \
-                "Available: #{all.keys.join(', ')}"
-        end
-
-        data = all[name]
-        # Rename YAML keys to match constructor parameter names
-        if data.key?("font_scheme")
-          data["font_scheme_name"] =
-            data.delete("font_scheme")
-        end
-        if data.key?("default_theme")
-          data["default_theme_name"] =
-            data.delete("default_theme")
-        end
+        all = YAML.load_file(File.join(CONFIG_DIR, "system_profiles.yml"))["profiles"]
+        data = fetch_profile(all, name)
+        renames = {
+          "font_scheme" => "font_scheme_name",
+          "default_theme" => "default_theme_name",
+        }
+        rename_keys(data, renames)
         new(name: name, **data.transform_keys(&:to_sym))
       end
+
+      def self.fetch_profile(all, name)
+        return all[name] if all.key?(name)
+
+        raise ArgumentError,
+              "System profile '#{name}' not found. " \
+              "Available: #{all.keys.join(', ')}"
+      end
+
+      def self.rename_keys(data, mapping)
+        mapping.each do |old_key, new_key|
+          next unless data.key?(old_key)
+
+          data[new_key] = data.delete(old_key)
+        end
+      end
+      private_class_method :fetch_profile, :rename_keys
 
       # Default: Office 2024
       def self.defaults

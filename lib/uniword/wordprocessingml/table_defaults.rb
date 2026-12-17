@@ -29,14 +29,18 @@ module Uniword
         )
       end
 
+      LOOK_ATTRIBUTES = %i[
+        val first_row last_row first_column last_column no_h_band no_v_band
+      ].freeze
+
       def self.fill_missing_table_look(look)
-        look.val ||= DEFAULT_TABLE_LOOK.val
-        look.first_row ||= DEFAULT_TABLE_LOOK.first_row
-        look.last_row ||= DEFAULT_TABLE_LOOK.last_row
-        look.first_column ||= DEFAULT_TABLE_LOOK.first_column
-        look.last_column ||= DEFAULT_TABLE_LOOK.last_column
-        look.no_h_band ||= DEFAULT_TABLE_LOOK.no_h_band
-        look.no_v_band ||= DEFAULT_TABLE_LOOK.no_v_band
+        LOOK_ATTRIBUTES.each do |attribute|
+          next if look.method(attribute).call
+
+          look.method(:"#{attribute}=").call(
+            DEFAULT_TABLE_LOOK.method(attribute).call,
+          )
+        end
         look
       end
     end

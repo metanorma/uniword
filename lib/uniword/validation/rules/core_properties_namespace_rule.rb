@@ -48,21 +48,27 @@ module Uniword
         private
 
         def check_namespaces(root, issues)
-          declared = root.namespaces.each_with_object({}) do |ns, h|
-            h[ns.prefix] = ns.uri if ns.prefix
-          end
-
+          declared = declared_namespaces(root)
           REQUIRED_NAMESPACES.each do |prefix, expected_uri|
-            actual_uri = declared[prefix]
-            next if actual_uri == expected_uri
+            next if declared[prefix] == expected_uri
 
-            issues << issue(
-              "Core properties missing xmlns:#{prefix} declaration",
-              part: "docProps/core.xml",
-              suggestion: "Add xmlns:#{prefix}=\"#{expected_uri}\" " \
-                          "to the root element.",
-            )
+            issues << missing_namespace_issue(prefix, expected_uri)
           end
+        end
+
+        def declared_namespaces(root)
+          root.namespaces.each_with_object({}) do |ns, result|
+            result[ns.prefix] = ns.uri if ns.prefix
+          end
+        end
+
+        def missing_namespace_issue(prefix, expected_uri)
+          issue(
+            "Core properties missing xmlns:#{prefix} declaration",
+            part: "docProps/core.xml",
+            suggestion: "Add xmlns:#{prefix}=\"#{expected_uri}\" " \
+                        "to the root element.",
+          )
         end
 
         def check_date_types(doc, issues)
@@ -70,17 +76,24 @@ module Uniword
             node = doc.root.at_xpath("//dcterms:#{elem}",
                                      "dcterms" => REQUIRED_NAMESPACES["dcterms"])
             next unless node
+            next if valid_w3cdtf_type?(node)
 
-            type_attr = node.attribute("type") ||
-              node.attributes.find { |a| a.name == "type" }
-            next if type_attr && type_attr.value == "dcterms:W3CDTF"
-
-            issues << issue(
-              "dcterms:#{elem} missing xsi:type=\"dcterms:W3CDTF\"",
-              part: "docProps/core.xml",
-              suggestion: "Add xsi:type=\"dcterms:W3CDTF\" attribute.",
-            )
+            issues << missing_date_type_issue(elem)
           end
+        end
+
+        def valid_w3cdtf_type?(node)
+          type_attr = node.attribute("type") ||
+            node.attributes.find { |a| a.name == "type" }
+          type_attr && type_attr.value == "dcterms:W3CDTF"
+        end
+
+        def missing_date_type_issue(elem)
+          issue(
+            "dcterms:#{elem} missing xsi:type=\"dcterms:W3CDTF\"",
+            part: "docProps/core.xml",
+            suggestion: "Add xsi:type=\"dcterms:W3CDTF\" attribute.",
+          )
         end
       end
     end

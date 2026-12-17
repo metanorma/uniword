@@ -28,6 +28,8 @@ module Uniword
       TWIPS_PER_CM = 567
       TWIPS_PER_MM = 57
 
+      MARGIN_PATTERN = /\A([\d.]+)\s*(in|cm|mm|dxa|twips?)?\z/i
+
       ORIENTATIONS = %w[portrait landscape].freeze
 
       # @return [Integer] number of sections updated
@@ -99,14 +101,19 @@ module Uniword
         case value
         when nil then nil
         when Numeric then value.round
-        when /\A([\d.]+)\s*(in|cm|mm|dxa|twips?)?\z/i
-          amount = Regexp.last_match(1).to_f
-          unit = Regexp.last_match(2)&.downcase || "in"
-          to_twips(amount, unit)
+        when MARGIN_PATTERN
+          parse_margin_string(value)
         else
           raise ArgumentError, "Invalid margin '#{value}' " \
                                "(use twips, or '1in' / '2.5cm' / '25mm')"
         end
+      end
+
+      def parse_margin_string(value)
+        match = value.match(MARGIN_PATTERN)
+        amount = match[1].to_f
+        unit = match[2]&.downcase || "in"
+        to_twips(amount, unit)
       end
 
       def to_twips(amount, unit)

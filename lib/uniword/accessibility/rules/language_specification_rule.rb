@@ -15,27 +15,25 @@ module Uniword
         # @param document [Document] Document to check
         # @return [Array<AccessibilityViolation>] Found violations
         def check(document)
-          violations = []
-
-          return violations unless @config[:require_language]
+          return [] unless @config[:require_language]
 
           language = extract_language(document)
+          return [] unless language.nil? || language.strip.empty?
 
-          # Check if language is specified
-          if language.nil? || language.strip.empty?
-            violations << create_violation(
-              message: "Document language not specified",
-              element: document,
-              severity: @config[:severity] || :error,
-              suggestion: @config[:suggestion] ||
-                "Set document language property for screen readers",
-            )
-          end
-
-          violations
+          [missing_language_violation(document)]
         end
 
         private
+
+        def missing_language_violation(document)
+          create_violation(
+            message: "Document language not specified",
+            element: document,
+            severity: @config[:severity] || :error,
+            suggestion: @config[:suggestion] ||
+              "Set document language property for screen readers",
+          )
+        end
 
         # Extract language from document
         #

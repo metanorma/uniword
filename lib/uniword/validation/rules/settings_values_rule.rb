@@ -49,7 +49,11 @@ module Uniword
           val = node.value
           return if val.match?(GUID_RE)
 
-          issues << issue(
+          issues << w15_doc_id_issue(val)
+        end
+
+        def w15_doc_id_issue(val)
+          issue(
             "w15:docId value '#{val}' is not GUID format " \
             "(expected {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX})",
             part: "word/settings.xml",
@@ -65,7 +69,11 @@ module Uniword
           val = node.value
           return if val.match?(HEX8_RE)
 
-          issues << issue(
+          issues << w14_doc_id_issue(val)
+        end
+
+        def w14_doc_id_issue(val)
+          issue(
             "w14:docId value '#{val}' is not 8-char hex format",
             part: "word/settings.xml",
             severity: "warning",

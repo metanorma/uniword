@@ -23,23 +23,11 @@ module Uniword
       # @return [Theme] Loaded theme with variants and media
       # @raise [ArgumentError] if file is invalid
       def load(path)
-        # Extract package
-        reader = ThemePackageReader.new
-        extracted = reader.extract(path)
-
-        # Parse base theme
-        parser = ThemeXmlParser.new
-        theme = parser.parse(extracted[:base])
-
-        # Store source file reference
+        extracted = ThemePackageReader.new.extract(path)
+        theme = ThemeXmlParser.new.parse(extracted[:base])
         theme.source_file = path
-
-        # Store media files
         theme.media_files = extracted[:media] || {}
-
-        # Load variants
         theme.variants = load_variants(extracted[:variants])
-
         theme
       end
 
@@ -51,13 +39,8 @@ module Uniword
       # @return [Theme] Theme with variant applied
       # @raise [ArgumentError] if variant not found
       def load_with_variant(path, variant_id)
-        # Normalize variant ID
         variant_key = normalize_variant_id(variant_id)
-
-        # Load base theme
         base_theme = load(path)
-
-        # Get variant
         variant = base_theme.variants[variant_key]
         unless variant
           raise ArgumentError,
@@ -65,7 +48,6 @@ module Uniword
                 "Available variants: #{base_theme.variants.keys.join(', ')}"
         end
 
-        # Apply variant to base theme
         variant.apply_to(base_theme)
       end
 

@@ -145,28 +145,31 @@ module Uniword
       # @param attributes [Array<Hash>] Attribute definitions
       # @return [String] XML mapping code
       def generate_xml_mapping(element_name, attributes)
-        lines = []
-        lines << "          xml do"
-        lines << "            element '#{element_name}'"
-        lines << "            namespace '#{@namespace_info['uri']}', '#{@namespace_info['prefix']}'"
-        lines << "            mixed_content" if has_nested_content?(attributes)
-        lines << ""
-
-        # Map each attribute
-        attributes.each do |attr|
-          if attr["xml_attribute"]
-            # Attribute value (e.g., <w:p w:val="value">)
-            lines << "            map_attribute '#{attr['xml_name']}', to: :#{attr['name']}"
-          else
-            # Element value (e.g., <w:p><w:pPr>...</w:pPr></w:p>)
-            map_line = "            map_element '#{attr['xml_name']}', to: :#{attr['name']}"
-            map_line += ", render_nil: false" unless attr["required"]
-            lines << map_line
-          end
-        end
-
+        lines = xml_header_lines(element_name, attributes)
+        lines.concat(attributes.flat_map { |attr| mapping_lines(attr) })
         lines << "          end"
         lines.join("\n")
+      end
+
+      def xml_header_lines(element_name, attributes)
+        lines = [
+          "          xml do",
+          "            element '#{element_name}'",
+          "            namespace '#{@namespace_info['uri']}', '#{@namespace_info['prefix']}'",
+        ]
+        lines << "            mixed_content" if has_nested_content?(attributes)
+        lines << ""
+        lines
+      end
+
+      def mapping_lines(attr)
+        if attr["xml_attribute"]
+          ["            map_attribute '#{attr['xml_name']}', to: :#{attr['name']}"]
+        else
+          map_line = "            map_element '#{attr['xml_name']}', to: :#{attr['name']}"
+          map_line += ", render_nil: false" unless attr["required"]
+          [map_line]
+        end
       end
 
       # Check if element has nested content requiring mixed_content

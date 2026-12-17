@@ -68,23 +68,13 @@ module Uniword
     # @option attributes [String] :date Revision date
     # @option attributes [String] :revision_id Unique ID
     def initialize(attributes = {})
-      # Extract custom attributes before calling super
       @type = attributes.delete(:type) || :insert
       text_content = attributes.delete(:text)
       @content = attributes.delete(:content)
-
       super
-
-      # Auto-generate revision_id if not provided
       @revision_id ||= generate_revision_id
-
-      # Set date to current time if not provided
       @date ||= format_date(Time.now)
-
-      # Set content from text if provided
-      return unless text_content && !text_content.empty?
-
-      @content = text_content
+      @content = text_content if text_content && !text_content.empty?
     end
 
     # Accept a visitor for the visitor pattern

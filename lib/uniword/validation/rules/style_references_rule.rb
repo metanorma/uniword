@@ -10,6 +10,9 @@ module Uniword
       # DOC-003: Style references in numbering.xml exist in styles.xml
       class StyleReferencesRule < Base
         W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        DOCUMENT_STYLE_XPATHS = %w[
+          .//w:pStyle/@w:val .//w:rStyle/@w:val .//w:tblStyle/@w:val
+        ].freeze
 
         def code = "DOC-001"
         def category = :styles
@@ -35,36 +38,39 @@ module Uniword
           doc = context.document_xml
           return unless doc
 
-          referenced = Set.new
-          doc.root.xpath(".//w:pStyle/@w:val", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
-          doc.root.xpath(".//w:rStyle/@w:val", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
-          doc.root.xpath(".//w:tblStyle/@w:val", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
-
+          referenced = style_references(doc.root, DOCUMENT_STYLE_XPATHS)
           (referenced - defined_ids).each do |style_id|
-            issues << issue(
-              "Style '#{style_id}' referenced in document.xml but not defined in styles.xml",
-              part: "word/document.xml",
-              suggestion: "Define style '#{style_id}' in styles.xml, " \
-                          "or remove references to it.",
-            )
+            issues << undefined_document_style_issue(style_id)
           end
+        end
+
+        def style_references(root, xpaths)
+          xpaths.each_with_object(Set.new) do |xpath, ids|
+            root.xpath(xpath, "w" => W_NS).each { |attr| ids << attr.value }
+          end
+        end
+
+        def undefined_document_style_issue(style_id)
+          issue(
+            "Style '#{style_id}' referenced in document.xml but not defined in styles.xml",
+            part: "word/document.xml",
+            suggestion: "Define style '#{style_id}' in styles.xml, " \
+                        "or remove references to it.",
+          )
         end
 
         def check_default_style(context, _defined_ids, issues)
           doc = context.styles_xml
           return unless doc
 
-          has_default = doc.root.xpath(".//w:style[@w:default='1']",
-                                       "w" => W_NS).any?
-          return if has_default
+          return if doc.root.xpath(".//w:style[@w:default='1']",
+                                   "w" => W_NS).any?
 
-          issues << issue(
+          issues << missing_default_style_issue
+        end
+
+        def missing_default_style_issue
+          issue(
             "No default style defined in styles.xml",
             code: "DOC-002",
             severity: "warning",
@@ -81,14 +87,18 @@ module Uniword
           doc.root.xpath(".//w:pStyle/@w:val", "w" => W_NS).each do |attr|
             next if defined_ids.include?(attr.value)
 
-            issues << issue(
-              "Style '#{attr.value}' referenced in numbering.xml but not defined",
-              code: "DOC-003",
-              severity: "warning",
-              part: "word/numbering.xml",
-              suggestion: "Define style '#{attr.value}' in styles.xml.",
-            )
+            issues << undefined_numbering_style_issue(attr.value)
           end
+        end
+
+        def undefined_numbering_style_issue(style_id)
+          issue(
+            "Style '#{style_id}' referenced in numbering.xml but not defined",
+            code: "DOC-003",
+            severity: "warning",
+            part: "word/numbering.xml",
+            suggestion: "Define style '#{style_id}' in styles.xml.",
+          )
         end
       end
     end

@@ -9,6 +9,9 @@ module Uniword
       # DOC-071: Panose signatures present for non-symbol fonts
       class FontsRule < Base
         W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        FONT_ATTRIBUTE_XPATHS = %w[
+          .//w:rFonts/@w:ascii .//w:rFonts/@w:hAnsi .//w:rFonts/@w:eastAsia
+        ].freeze
 
         def code = "DOC-070"
         def category = :fonts
@@ -20,41 +23,38 @@ module Uniword
         end
 
         def check(context)
-          issues = []
           doc = context.document_xml
-          return issues unless doc
+          return [] unless doc
 
           ft = context.font_table_xml
-          return issues unless ft
+          return [] unless ft
 
-          # Collect defined font names
-          defined_fonts = Set.new
-          ft.root.xpath(".//w:font/@w:name", "w" => W_NS).each do |attr|
-            defined_fonts << attr.value
-          end
+          defined_fonts = font_names(ft.root, ".//w:font/@w:name")
+          referenced = referenced_font_names(doc.root)
+          (referenced - defined_fonts).map { |font| missing_font_issue(font) }
+        end
 
-          # Collect referenced fonts from run properties
-          referenced = Set.new
-          doc.root.xpath(".//w:rFonts/@w:ascii", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
-          doc.root.xpath(".//w:rFonts/@w:hAnsi", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
-          doc.root.xpath(".//w:rFonts/@w:eastAsia", "w" => W_NS).each do |attr|
-            referenced << attr.value
-          end
+        private
 
-          (referenced - defined_fonts).each do |font|
-            issues << issue(
-              "Font '#{font}' referenced but not in fontTable.xml",
-              part: "word/document.xml",
-              suggestion: "The font may render incorrectly. Add it to " \
-                          "fontTable.xml or substitute with an available font.",
-            )
-          end
+        def font_names(root, xpath)
+          names = Set.new
+          root.xpath(xpath, "w" => W_NS).each { |attr| names << attr.value }
+          names
+        end
 
-          issues
+        def referenced_font_names(root)
+          FONT_ATTRIBUTE_XPATHS.each_with_object(Set.new) do |xpath, names|
+            names.merge(font_names(root, xpath))
+          end
+        end
+
+        def missing_font_issue(font)
+          issue(
+            "Font '#{font}' referenced but not in fontTable.xml",
+            part: "word/document.xml",
+            suggestion: "The font may render incorrectly. Add it to " \
+                        "fontTable.xml or substitute with an available font.",
+          )
         end
       end
     end

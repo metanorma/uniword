@@ -43,26 +43,24 @@ module Uniword
       def self.format(value, unit, precision: DEFAULT_PRECISION)
         return nil if value.nil?
 
-        # Convert to float
         numeric_value = value.to_f
+        return "0" if omit_unit?(numeric_value, unit)
 
-        # Handle zero specially - omit unit
-        return "0" if numeric_value.zero? && OMIT_UNIT_FOR_ZERO.include?(unit)
-
-        # Round to specified precision
-        rounded = numeric_value.round(precision)
-
-        # Format and remove unnecessary trailing zeros
-        formatted = if rounded == rounded.to_i
-                      rounded.to_i.to_s
-                    else
-                      # Format with precision, then remove trailing zeros
-                      Kernel.format("%.#{precision}f", rounded).sub(/\.?0+$/,
-                                                                    "")
-                    end
-
-        "#{formatted}#{unit}"
+        "#{format_number(numeric_value, precision)}#{unit}"
       end
+
+      def self.format_number(numeric_value, precision)
+        rounded = numeric_value.round(precision)
+        return rounded.to_i.to_s if rounded == rounded.to_i
+
+        Kernel.format("%.#{precision}f", rounded).sub(/\.?0+$/, "")
+      end
+      private_class_method :format_number
+
+      def self.omit_unit?(numeric_value, unit)
+        numeric_value.zero? && OMIT_UNIT_FOR_ZERO.include?(unit)
+      end
+      private_class_method :omit_unit?
 
       # Convert twips to points and format.
       #

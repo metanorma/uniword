@@ -72,14 +72,16 @@ module Uniword
         "docProps/custom.xml" => "iso/shared-documentPropertiesCustom.xsd",
       }.freeze
 
+      SCHEMA_PART_PATHS = {
+        "[Content_Types].xml" => "ecma/opc-contentTypes.xsd",
+        "_rels/.rels" => "ecma/opc-relationships.xsd",
+      }.merge(DOCPROPS_SCHEMAS).freeze
+
       # Pattern for header/footer parts
       HEADER_FOOTER_PATTERN = %r{\Aword/(header|footer)\d*\.xml\z}
 
       # Pattern for theme parts
       THEME_PATTERN = %r{\Aword/theme/theme\d+\.xml\z}
-
-      # Pattern for relationship parts
-      RELS_PATTERN = %r{_rels/.*\.rels\z}
 
       attr_reader :schemas_dir
 
@@ -128,18 +130,12 @@ module Uniword
       # @param part_name [String] Path within ZIP (e.g., "word/document.xml")
       # @return [String, nil] XSD path relative to schemas_dir
       def primary_schema_for_part(part_name)
-        case part_name
-        when "[Content_Types].xml"
-          "ecma/opc-contentTypes.xsd"
-        when "_rels/.rels", ->(n) { n.match?(RELS_PATTERN) }
-          "ecma/opc-relationships.xsd"
-        when *DOCPROPS_SCHEMAS.keys
-          DOCPROPS_SCHEMAS[part_name]
-        when *WORDML_PARTS, ->(n) { n.match?(HEADER_FOOTER_PATTERN) }
-          "microsoft/wml-2010.xsd"
-        when ->(n) { n.match?(THEME_PATTERN) }
-          "iso/dml-main.xsd"
-        end
+        return SCHEMA_PART_PATHS[part_name] if SCHEMA_PART_PATHS.key?(part_name)
+        return "ecma/opc-relationships.xsd" if rels_part?(part_name)
+        return "microsoft/wml-2010.xsd" if wordml_part?(part_name)
+        return "iso/dml-main.xsd" if part_name.match?(THEME_PATTERN)
+
+        nil
       end
 
       # Load and cache an XSD schema for validation.
@@ -150,19 +146,10 @@ module Uniword
         return @schema_cache[xsd_relative_path] if @schema_cache.key?(xsd_relative_path)
 
         xsd_path = File.join(schemas_dir, xsd_relative_path)
-        unless File.exist?(xsd_path)
-          raise ArgumentError,
-                "XSD schema not found: #{xsd_path}"
-        end
+        raise ArgumentError, "XSD schema not found: #{xsd_path}" unless File.exist?(xsd_path)
 
-        # Path-based compilation resolves xsd:import chains relative
-        # to the schema file's own directory; string compilation does
-        # not resolve them.
-        handle = Leptris::XML::XSD.compile_file(xsd_path)
-        schema = Moxml::XSD::Schema.new(handle, @moxml)
-
+        schema = build_schema(xsd_path)
         @schema_cache[xsd_relative_path] = schema
-        schema
       end
 
       # Map namespace URIs to their corresponding XSD files.
@@ -195,6 +182,20 @@ module Uniword
       end
 
       private
+
+      def rels_part?(part_name)
+        part_name.include?("_rels/") && part_name.end_with?(".rels")
+      end
+
+      def wordml_part?(part_name)
+        WORDML_PARTS.include?(part_name) ||
+          part_name.match?(HEADER_FOOTER_PATTERN)
+      end
+
+      def build_schema(xsd_path)
+        handle = Leptris::XML::XSD.compile_file(xsd_path)
+        Moxml::XSD::Schema.new(handle, @moxml)
+      end
 
       def default_schemas_dir
         File.join(File.dirname(__FILE__), "..", "..", "..", "data", "schemas")

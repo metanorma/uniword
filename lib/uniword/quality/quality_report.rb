@@ -99,22 +99,8 @@ module Uniword
       # @param file_path [String] Path to save JSON file (optional)
       # @return [String] JSON string
       def to_json(file_path = nil)
-        json_data = {
-          checked_at: checked_at.iso8601,
-          summary: {
-            total: total_count,
-            errors: error_count,
-            warnings: warning_count,
-            info: info_count,
-            valid: valid?,
-          },
-          violations: violations.map(&:to_h),
-        }
-
-        json_string = JSON.pretty_generate(json_data)
-
+        json_string = JSON.pretty_generate(json_report_data)
         File.write(file_path, json_string) if file_path
-
         json_string
       end
 
@@ -123,22 +109,8 @@ module Uniword
       # @param file_path [String] Path to save YAML file (optional)
       # @return [String] YAML string
       def to_yaml(file_path = nil)
-        yaml_data = {
-          "checked_at" => checked_at.iso8601,
-          "summary" => {
-            "total" => total_count,
-            "errors" => error_count,
-            "warnings" => warning_count,
-            "info" => info_count,
-            "valid" => valid?,
-          },
-          "violations" => violations.map(&:to_h),
-        }
-
-        yaml_string = YAML.dump(yaml_data)
-
+        yaml_string = YAML.dump(yaml_report_data)
         File.write(file_path, yaml_string) if file_path
-
         yaml_string
       end
 
@@ -171,6 +143,32 @@ module Uniword
       end
 
       private
+
+      def json_report_data
+        {
+          checked_at: checked_at.iso8601,
+          summary: summary_counts,
+          violations: violations.map(&:to_h),
+        }
+      end
+
+      def yaml_report_data
+        {
+          "checked_at" => checked_at.iso8601,
+          "summary" => summary_counts.transform_keys(&:to_s),
+          "violations" => violations.map(&:to_h),
+        }
+      end
+
+      def summary_counts
+        {
+          total: total_count,
+          errors: error_count,
+          warnings: warning_count,
+          info: info_count,
+          valid: valid?,
+        }
+      end
 
       # Generate HTML report
       #

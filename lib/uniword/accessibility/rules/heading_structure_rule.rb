@@ -15,38 +15,43 @@ module Uniword
         # @param document [Document] Document to check
         # @return [Array<AccessibilityViolation>] Found violations
         def check(document)
-          violations = []
           headings = extract_headings(document)
+          return [missing_headings_violation(document)] if missing_headings?(document, headings)
 
-          # Check if document needs headings but has none
-          if headings.empty? && requires_headings?(document)
-            violations << create_violation(
-              message: "Document lacks heading structure (#{document.paragraphs.count} paragraphs without headings)",
-              element: document,
-              severity: :warning,
-              suggestion: @config[:suggestion] ||
-                "Add headings to structure the content for screen readers",
-            )
-            return violations
-          end
-
-          # Check heading hierarchy
+          violations = []
           violations.concat(check_hierarchy(headings)) if @config[:check_hierarchy]
-
-          # Check for H1 requirement
-          if @config[:require_h1] && !has_h1?(headings)
-            violations << create_violation(
-              message: "Document missing top-level heading (H1)",
-              element: document,
-              severity: :error,
-              suggestion: "Start document with a level 1 heading (H1)",
-            )
-          end
-
+          violations << missing_h1_violation(document) if missing_h1?(headings)
           violations
         end
 
         private
+
+        def missing_headings?(document, headings)
+          headings.empty? && requires_headings?(document)
+        end
+
+        def missing_h1?(headings)
+          @config[:require_h1] && !has_h1?(headings)
+        end
+
+        def missing_headings_violation(document)
+          create_violation(
+            message: "Document lacks heading structure (#{document.paragraphs.count} paragraphs without headings)",
+            element: document,
+            severity: :warning,
+            suggestion: @config[:suggestion] ||
+              "Add headings to structure the content for screen readers",
+          )
+        end
+
+        def missing_h1_violation(document)
+          create_violation(
+            message: "Document missing top-level heading (H1)",
+            element: document,
+            severity: :error,
+            suggestion: "Start document with a level 1 heading (H1)",
+          )
+        end
 
         # Extract headings from document
         #
@@ -95,24 +100,27 @@ module Uniword
         def check_hierarchy(headings)
           violations = []
           previous_level = 0
-
           headings.each_with_index do |heading, index|
             level = heading[:level]
-
-            # Headings should not skip levels
-            if @config[:no_level_skipping] && level > previous_level + 1
-              violations << create_violation(
-                message: "Heading hierarchy skip: Level #{previous_level} to #{level} (heading #{index + 1})",
-                element: heading[:paragraph],
-                severity: @config[:severity] || :error,
-                suggestion: "Headings should increase by one level at a time (e.g., H1 → H2, not H1 → H3)",
-              )
+            if hierarchy_skip?(level, previous_level)
+              violations << skip_violation(heading, index, level, previous_level)
             end
-
             previous_level = level
           end
-
           violations
+        end
+
+        def hierarchy_skip?(level, previous_level)
+          @config[:no_level_skipping] && level > previous_level + 1
+        end
+
+        def skip_violation(heading, index, level, previous_level)
+          create_violation(
+            message: "Heading hierarchy skip: Level #{previous_level} to #{level} (heading #{index + 1})",
+            element: heading[:paragraph],
+            severity: @config[:severity] || :error,
+            suggestion: "Headings should increase by one level at a time (e.g., H1 → H2, not H1 → H3)",
+          )
         end
 
         # Check if document has H1

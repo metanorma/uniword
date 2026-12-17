@@ -38,26 +38,16 @@ module Uniword
       # @example
       #   pkg = Package.from_file('Distinctive.dotx')
       def self.from_file(path)
-        # Validate file exists
         raise Uniword::FileNotFoundError, path unless File.exist?(path)
 
-        # Extract ZIP
         extracted = extract_zip(path)
-
-        # Deserialize styles.xml using lutaml-model (MODEL-DRIVEN!)
         styles_xml = extracted["word/styles.xml"]
         unless styles_xml
-          raise Uniword::CorruptedFileError.new(path,
-                                                "styles.xml missing")
+          raise Uniword::CorruptedFileError.new(path, "styles.xml missing")
         end
 
         styles_config = Uniword::Wordprocessingml::StylesConfiguration.from_xml(styles_xml)
-
-        # Create Package instance
-        new(
-          styles_configuration: styles_config,
-          source_path: path,
-        )
+        new(styles_configuration: styles_config, source_path: path)
       end
 
       # Convert to StyleSet model
@@ -71,8 +61,6 @@ module Uniword
         )
       end
 
-      private
-
       # Extract ZIP contents
       #
       # @param path [String] ZIP file path
@@ -82,17 +70,23 @@ module Uniword
 
         contents = {}
         Zip::File.open(path) do |zip|
-          zip.each do |entry|
-            next if entry.directory?
-
-            contents[entry.name] = entry.get_input_stream.read
-          end
+          zip.each { |entry| read_zip_entry(contents, entry) }
         end
         contents
       rescue Zip::Error => e
         raise Uniword::CorruptedFileError.new(path,
                                               "Failed to extract: #{e.message}")
       end
+      private_class_method :extract_zip
+
+      def self.read_zip_entry(contents, entry)
+        return if entry.directory?
+
+        contents[entry.name] = entry.get_input_stream.read
+      end
+      private_class_method :read_zip_entry
+
+      private
 
       # Extract StyleSet name from source path
       #

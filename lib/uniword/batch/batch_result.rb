@@ -65,17 +65,7 @@ module Uniword
       # @param metadata [Hash] Additional metadata
       # @return [self]
       def add_failure(file:, error:, stage: nil, metadata: {})
-        error_message = error.is_a?(Exception) ? error.message : error.to_s
-        error_class = error.is_a?(Exception) ? error.class.name : "Error"
-
-        @failures << {
-          file: file,
-          error: error_message,
-          error_class: error_class,
-          stage: stage,
-          metadata: metadata,
-          timestamp: Time.now,
-        }
+        @failures << failure_entry(file, error, stage, metadata)
         self
       end
 
@@ -152,14 +142,7 @@ module Uniword
       #
       # @return [String] Summary text
       def summary_text
-        lines = []
-        lines << "Batch Processing Results"
-        lines << ("=" * 40)
-        lines << "Total files:      #{total_count}"
-        lines << "Successful:       #{success_count}"
-        lines << "Failed:           #{failure_count}"
-        lines << "Success rate:     #{success_rate}%"
-        lines << "Elapsed time:     #{elapsed_time}s"
+        lines = summary_lines
         lines << "Average duration: #{average_duration}s" if success_count.positive?
         lines.join("\n")
       end
@@ -200,35 +183,65 @@ module Uniword
       # @return [self]
       def export_csv(path)
         CSV.open(path, "wb") do |csv|
-          # Header row
           csv << %w[File Status Duration Error Stage]
-
-          # Success rows
-          successes.each do |success|
-            csv << [
-              success[:file],
-              "SUCCESS",
-              success[:duration],
-              "",
-              success[:stages].join(", "),
-            ]
-          end
-
-          # Failure rows
-          failures.each do |failure|
-            csv << [
-              failure[:file],
-              "FAILURE",
-              "",
-              failure[:error],
-              failure[:stage] || "",
-            ]
-          end
+          successes.each { |success| csv << success_row(success) }
+          failures.each { |failure| csv << failure_row(failure) }
         end
         self
       end
 
       private
+
+      def failure_entry(file, error, stage, metadata)
+        {
+          file: file,
+          error: error_message(error),
+          error_class: error_class(error),
+          stage: stage,
+          metadata: metadata,
+          timestamp: Time.now,
+        }
+      end
+
+      def error_message(error)
+        error.is_a?(Exception) ? error.message : error.to_s
+      end
+
+      def error_class(error)
+        error.is_a?(Exception) ? error.class.name : "Error"
+      end
+
+      def summary_lines
+        [
+          "Batch Processing Results",
+          ("=" * 40),
+          "Total files:      #{total_count}",
+          "Successful:       #{success_count}",
+          "Failed:           #{failure_count}",
+          "Success rate:     #{success_rate}%",
+          "Elapsed time:     #{elapsed_time}s",
+        ]
+      end
+
+      def success_row(success)
+        [
+          success[:file],
+          "SUCCESS",
+          success[:duration],
+          "",
+          success[:stages].join(", "),
+        ]
+      end
+
+      def failure_row(failure)
+        [
+          failure[:file],
+          "FAILURE",
+          "",
+          failure[:error],
+          failure[:stage] || "",
+        ]
+      end
 
       # Convert hash keys to strings
       #

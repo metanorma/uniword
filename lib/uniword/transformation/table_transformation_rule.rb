@@ -91,29 +91,31 @@ module Uniword
       # @return [TableCell] Transformed cell
       def transform_cell(source_cell)
         target_cell = TableCell.new
+        target_cell.properties = copy_cell_properties(source_cell.properties)
+        append_transformed_paragraphs(target_cell, source_cell.paragraphs)
+        target_cell
+      end
 
-        # Copy cell properties
-        target_cell.properties = TableCellProperties.new if source_cell.properties
-        if target_cell.properties
-          target_cell.properties.width = source_cell.properties&.width
-          target_cell.properties.grid_span = source_cell.properties&.grid_span
-          target_cell.properties.v_merge = source_cell.properties&.v_merge
-          target_cell.properties.shading = source_cell.properties&.shading
-          target_cell.properties.vertical_align = source_cell.properties&.vertical_align
-        end
+      def copy_cell_properties(source_props)
+        return nil unless source_props
 
-        # Transform cell content (paragraphs)
+        props = TableCellProperties.new
+        props.width = source_props.width
+        props.grid_span = source_props.grid_span
+        props.v_merge = source_props.v_merge
+        props.shading = source_props.shading
+        props.vertical_align = source_props.vertical_align
+        props
+      end
+
+      def append_transformed_paragraphs(target_cell, source_paragraphs)
         para_rule = ParagraphTransformationRule.new(
           source_format: @source_format,
           target_format: @target_format,
         )
-
-        source_cell.paragraphs.each do |source_para|
-          target_para = para_rule.transform(source_para)
-          target_cell.paragraphs << target_para
+        source_paragraphs.each do |source_para|
+          target_cell.paragraphs << para_rule.transform(source_para)
         end
-
-        target_cell
       end
     end
   end

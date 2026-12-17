@@ -22,17 +22,7 @@ module Uniword
       # @return [self] For method chaining
       def apply_theme(name, **options)
         friendly = Themes::Theme.load(name.to_s)
-
-        options[:colors]&.each do |key, value|
-          friendly.color_scheme[key.to_s] = value
-        end
-        if options[:major_font]
-          friendly.font_scheme.major_font = options[:major_font]
-        end
-        if options[:minor_font]
-          friendly.font_scheme.minor_font = options[:minor_font]
-        end
-
+        apply_theme_options(friendly, options)
         word_theme = Themes::ThemeTransformation.new.to_word(friendly)
         Themes::ThemeApplicator.new.apply(word_theme, self)
         self
@@ -345,6 +335,14 @@ module Uniword
       end
 
       private
+
+      def apply_theme_options(friendly, options)
+        options[:colors]&.each do |key, value|
+          friendly.color_scheme[key.to_s] = value
+        end
+        friendly.font_scheme.major_font = options[:major_font] if options[:major_font]
+        friendly.font_scheme.minor_font = options[:minor_font] if options[:minor_font]
+      end
 
       def build_find_replace_matcher(pattern, replacement, ignore_case)
         if pattern.is_a?(Regexp)

@@ -88,12 +88,10 @@ module Uniword
       def add_element(builder, element)
         element_type = element[:element].to_s
         text = element[:text].to_s
-
-        case element_type
-        when /\Aheading_(\d+)\z/
-          level = ::Regexp.last_match(1).to_i
-          add_heading(builder, text, level)
-        when "table"
+        match = element_type.match(/\Aheading_(\d+)\z/)
+        if match
+          add_heading(builder, text, match[1].to_i)
+        elsif element_type == "table"
           add_table(builder, element)
         else
           add_styled_paragraph(builder, element_type, text)
@@ -118,15 +116,18 @@ module Uniword
 
       def add_table(builder, element)
         builder.table do |tbl|
-          if element[:children].is_a?(Array)
-            element[:children].each do |row_data|
-              tbl.row do |row|
-                cells = row_data.is_a?(Hash) ? row_data["cells"] : row_data
-                Array(cells).each do |cell_text|
-                  row.cell(text: cell_text.to_s)
-                end
-              end
-            end
+          children = element[:children]
+          next unless children.is_a?(Array)
+
+          children.each { |row_data| add_row(tbl, row_data) }
+        end
+      end
+
+      def add_row(tbl, row_data)
+        cells = row_data.is_a?(Hash) ? row_data["cells"] : row_data
+        tbl.row do |row|
+          Array(cells).each do |cell_text|
+            row.cell(text: cell_text.to_s)
           end
         end
       end

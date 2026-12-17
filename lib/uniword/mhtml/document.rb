@@ -19,6 +19,11 @@ module Uniword
     class Document < Lutaml::Model::Serializable
       include Uniword::DocumentInput
 
+      HTML_ENTITIES = {
+        "&lt;" => "<", "&gt;" => ">", "&amp;" => "&",
+        "&quot;" => '"', "&#39;" => "'", "&nbsp;" => " "
+      }.freeze
+
       # MIME headers
       attribute :mime_version, :string, default: -> { "1.0" }
       attribute :boundary, :string
@@ -68,16 +73,9 @@ module Uniword
       def text
         return "" unless raw_html
 
-        raw_html
-          .gsub(/<[^>]+>/, " ")
-          .gsub("&lt;", "<")
-          .gsub("&gt;", ">")
-          .gsub("&amp;", "&")
-          .gsub("&quot;", '"')
-          .gsub("&#39;", "'")
-          .gsub("&nbsp;", " ")
-          .gsub(/\s+/, " ")
-          .strip
+        html = raw_html.gsub(/<[^>]+>/, " ")
+        HTML_ENTITIES.each { |entity, char| html = html.gsub(entity, char) }
+        html.gsub(/\s+/, " ").strip
       end
 
       # File parts by type

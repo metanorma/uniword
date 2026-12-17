@@ -24,31 +24,20 @@ module Uniword
       #   - :media => Hash of filename => MediaFile objects
       # @raise [ArgumentError] if file is invalid or missing required theme
       def extract(path)
-        extractor = Infrastructure::ZipExtractor.new
-        content = extractor.extract(path)
-
-        # Extract base theme from corrected path
-        base_theme_xml = content["theme/theme/theme1.xml"]
-        unless base_theme_xml
-          raise ArgumentError,
-                "Invalid theme package: missing theme/theme/theme1.xml"
-        end
-
-        # Extract variants
-        variants = extract_variants(content)
-
-        # Extract variant manager if present
-        variant_manager_xml = content["themeVariants/themeVariantManager.xml"]
-
-        # Extract media files
-        media = extract_media_files(content)
+        content = Infrastructure::ZipExtractor.new.extract(path)
 
         {
-          base: base_theme_xml,
-          variants: variants,
-          variant_manager: variant_manager_xml,
-          media: media,
+          base: fetch_base_theme(content),
+          variants: extract_variants(content),
+          variant_manager: content["themeVariants/themeVariantManager.xml"],
+          media: extract_media_files(content),
         }
+      end
+
+      def fetch_base_theme(content)
+        content["theme/theme/theme1.xml"] ||
+          raise(ArgumentError,
+                "Invalid theme package: missing theme/theme/theme1.xml")
       end
 
       private
@@ -80,22 +69,21 @@ module Uniword
       # @return [Hash] filename => MediaFile object
       def extract_media_files(content)
         media = {}
-
         content.each_key do |file_path|
-          # Match pattern: theme/media/{filename}
-          next unless file_path =~ %r{^theme/media/(.+)$}
+          match = file_path.match(%r{^theme/media/(.+)$})
+          next unless match
 
-          filename = Regexp.last_match(1)
-
-          # Create MediaFile value object
-          media[filename] = MediaFile.new(
-            filename: filename,
-            content: content[file_path],
-            source_path: file_path,
-          )
+          media[match[1]] = media_file(match[1], content, file_path)
         end
-
         media
+      end
+
+      def media_file(filename, content, file_path)
+        MediaFile.new(
+          filename: filename,
+          content: content[file_path],
+          source_path: file_path,
+        )
       end
     end
   end

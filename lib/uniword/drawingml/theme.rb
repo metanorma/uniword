@@ -167,6 +167,17 @@ module Uniword
         "followedHyperlink" => :fol_hlink,
       }.freeze
 
+      FONT_REFERENCE_ATTRIBUTES = {
+        "majorAscii" => :major_font,
+        "majorHAnsi" => :major_font,
+        "majorEastAsia" => :major_east_asian,
+        "majorBidi" => :major_complex_script,
+        "minorAscii" => :minor_font,
+        "minorHAnsi" => :minor_font,
+        "minorEastAsia" => :minor_east_asian,
+        "minorBidi" => :minor_complex_script,
+      }.freeze
+
       # Get a theme color by name (accepts both scheme names and OOXML names)
       #
       # @param color_name [String, Symbol] The color name
@@ -194,20 +205,8 @@ module Uniword
       def resolve_font(theme_font_ref)
         return nil unless theme_font_ref && font_scheme
 
-        case theme_font_ref
-        when "majorAscii", "majorHAnsi"
-          font_scheme.major_font
-        when "majorEastAsia"
-          font_scheme.major_east_asian
-        when "majorBidi"
-          font_scheme.major_complex_script
-        when "minorAscii", "minorHAnsi"
-          font_scheme.minor_font
-        when "minorEastAsia"
-          font_scheme.minor_east_asian
-        when "minorBidi"
-          font_scheme.minor_complex_script
-        end
+        attribute = FONT_REFERENCE_ATTRIBUTES[theme_font_ref]
+        font_scheme.method(attribute).call if attribute
       end
 
       # Get the major font (for headings)
@@ -229,10 +228,10 @@ module Uniword
       # @return [String] A readable representation of the theme
       def inspect
         "#<Uniword::Drawingml::Theme name=#{name.inspect} " \
-          "colors=#{@color_scheme&.colors&.count || 0} " \
+          "colors=#{color_count} " \
           "major_font=#{major_font.inspect} " \
           "minor_font=#{minor_font.inspect} " \
-          "variants=#{@variants&.keys&.count || 0}>"
+          "variants=#{variant_count}>"
       end
 
       # Load theme from .thmx file
@@ -262,6 +261,16 @@ module Uniword
       def apply_to(document)
         applicator = Uniword::Themes::ThemeApplicator.new
         applicator.apply(self, document)
+      end
+
+      private
+
+      def color_count
+        @color_scheme&.colors&.count || 0
+      end
+
+      def variant_count
+        @variants&.keys&.count || 0
       end
     end
   end

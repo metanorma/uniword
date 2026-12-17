@@ -18,6 +18,17 @@ module Uniword
       #     optional: true
       #   })
       class ChildDefinition
+        PROPERTY_NAME_OVERRIDES = {
+          "paragraph_properties" => "properties",
+          "run_properties" => "properties",
+          "table_properties" => "properties",
+          "table_cell_properties" => "properties",
+          "table_row_properties" => "properties",
+          "text" => "text_element",
+          "table_row" => "row",
+          "table_cell" => "cell",
+        }.freeze
+
         attr_reader :element_type, :tag, :optional, :multiple, :required
 
         # Initialize child definition from configuration
@@ -90,33 +101,9 @@ module Uniword
         #   run → :runs (if multiple)
         #   paragraph_properties → :properties
         def property_name
-          name = @element_type.to_s
-
-          # Handle special cases
-          name = case name
-                 when "paragraph_properties"
-                   "properties"
-                 when "run_properties"
-                   "properties"
-                 when "table_properties"
-                   "properties"
-                 when "table_cell_properties"
-                   "properties"
-                 when "table_row_properties"
-                   "properties"
-                 when "text"
-                   "text_element"
-                 when "table_row"
-                   "row"
-                 when "table_cell"
-                   "cell"
-                 else
-                   name
-                 end
-
-          # Pluralize if multiple
+          base = @element_type.to_s
+          name = PROPERTY_NAME_OVERRIDES.fetch(base, base)
           name = "#{name}s" if @multiple && !name.end_with?("s")
-
           name.to_sym
         end
       end

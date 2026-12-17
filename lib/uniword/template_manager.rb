@@ -36,22 +36,15 @@ module Uniword
     # @return [Hash] Metadata hash for the created template
     # @raise [ArgumentError] If source file does not exist
     def self.create(name, source_docx, output_dir, description: nil)
-      unless File.exist?(source_docx)
-        raise ArgumentError,
-              "Source file not found: #{source_docx}"
-      end
+      raise ArgumentError, "Source file not found: #{source_docx}" unless File.exist?(source_docx)
 
       FileUtils.mkdir_p(output_dir)
-
-      dest_path = File.join(output_dir, "#{name}.docx")
-      FileUtils.cp(source_docx, dest_path)
+      FileUtils.cp(source_docx, File.join(output_dir, "#{name}.docx"))
 
       metadata = build_metadata(
-        name: name,
-        description: description,
-        source: File.basename(source_docx),
+        name: name, description: description,
+        source: File.basename(source_docx)
       )
-
       write_metadata(output_dir, name, metadata)
       metadata
     end
@@ -68,21 +61,8 @@ module Uniword
     def self.list(template_dir)
       return [] unless Dir.exist?(template_dir)
 
-      docx_files = Dir.glob(File.join(template_dir, "*.docx"))
-
-      docx_files.map do |path|
-        name = File.basename(path, ".docx")
-        metadata = read_metadata(template_dir, name)
-
-        {
-          name: name,
-          path: path,
-          description: metadata[:description],
-          source: metadata[:source],
-          created_at: metadata[:created_at],
-          updated_at: metadata[:updated_at],
-          markers: metadata[:markers],
-        }
+      Dir.glob(File.join(template_dir, "*.docx")).map do |path|
+        info_for(template_dir, path)
       end
     end
 
@@ -112,6 +92,14 @@ module Uniword
 
     class << self
       private
+
+      def info_for(template_dir, path)
+        name = File.basename(path, ".docx")
+        metadata = read_metadata(template_dir, name)
+        { name: name, path: path, description: metadata[:description],
+          source: metadata[:source], created_at: metadata[:created_at],
+          updated_at: metadata[:updated_at], markers: metadata[:markers] }
+      end
 
       def build_metadata(name:, description:, source:)
         now = Time.now.utc.iso8601

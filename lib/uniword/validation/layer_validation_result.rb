@@ -144,13 +144,22 @@ module Uniword
       # @return [String] String representation
       def to_s
         status = valid? ? "PASS" : "FAIL"
-        details = []
-        details << "#{error_count} error(s)" if error_count.positive?
-        details << "#{warning_count} warning(s)" if warning_count.positive?
-        details << "#{info_count} info(s)" if info_count.positive?
+        "[#{status}] #{@layer_name}#{detail_suffix}"
+      end
 
-        detail_str = details.empty? ? "" : " (#{details.join(', ')})"
-        "[#{status}] #{@layer_name}#{detail_str}"
+      private
+
+      def detail_suffix
+        details = detail_parts
+        details.empty? ? "" : " (#{details.join(', ')})"
+      end
+
+      def detail_parts
+        parts = []
+        parts << "#{error_count} error(s)" if error_count.positive?
+        parts << "#{warning_count} warning(s)" if warning_count.positive?
+        parts << "#{info_count} info(s)" if info_count.positive?
+        parts
       end
     end
   end

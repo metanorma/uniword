@@ -19,6 +19,15 @@ module Uniword
     # @example Parse Markdown content
     #   elements = StructuredTextParser.parse("document.md")
     class StructuredTextParser
+      HEADING_PATTERNS = {
+        "heading_6" => /\A6\s+(.+)/,
+        "heading_5" => /\A5\s+(.+)/,
+        "heading_4" => /\A4\s+(.+)/,
+        "heading_3" => /\A3\s+(.+)/,
+        "heading_2" => /\A2\s+(.+)/,
+        "heading_1" => /\A#\s+(.+)/,
+      }.freeze
+
       # Parse a structured text file into content elements.
       #
       # @param input_path [String] Path to .yml, .yaml, or .md file
@@ -26,23 +35,23 @@ module Uniword
       # @raise [ArgumentError] if file format is unsupported
       def self.parse(input_path)
         validate_path(input_path)
-
         ext = File.extname(input_path).downcase
         content = File.read(input_path, encoding: "UTF-8")
-
-        case ext
-        when ".yml", ".yaml"
-          parse_yaml(content)
-        when ".md"
-          parse_markdown(content)
-        else
-          raise ArgumentError,
-                "Unsupported format: #{ext}. Use .yml, .yaml, or .md"
-        end
+        parse_content(ext, content)
       end
 
       class << self
         private
+
+        def parse_content(ext, content)
+          case ext
+          when ".yml", ".yaml" then parse_yaml(content)
+          when ".md" then parse_markdown(content)
+          else
+            raise ArgumentError,
+                  "Unsupported format: #{ext}. Use .yml, .yaml, or .md"
+          end
+        end
 
         def validate_path(path)
           return if File.exist?(path)
@@ -77,36 +86,40 @@ module Uniword
         end
 
         def parse_markdown_line(line)
-          case line
-          when /\A6\s+(.+)/
-            build_element("heading_6", ::Regexp.last_match(1).strip)
-          when /\A5\s+(.+)/
-            build_element("heading_5", ::Regexp.last_match(1).strip)
-          when /\A4\s+(.+)/
-            build_element("heading_4", ::Regexp.last_match(1).strip)
-          when /\A3\s+(.+)/
-            build_element("heading_3", ::Regexp.last_match(1).strip)
-          when /\A2\s+(.+)/
-            build_element("heading_2", ::Regexp.last_match(1).strip)
-          when /\A#\s+(.+)/
-            build_element("heading_1", ::Regexp.last_match(1).strip)
-          when /\A>\s*(?:NOTE|Note)[:\s]*(.*)/
-            text = ::Regexp.last_match(1).to_s.strip
-            text = "NOTE" if text.empty?
-            build_element("note", text)
-          when /\A>\s*(?:EXAMPLE|Example)[:\s]*(.*)/
-            text = ::Regexp.last_match(1).to_s.strip
-            text = "EXAMPLE" if text.empty?
-            build_element("example", text)
-          when /\A>\s*(.+)/
-            build_element("note", ::Regexp.last_match(1).strip)
-          when /\A---\s*$/
-            nil
-          when /\A[*_-]{3,}\s*$/
-            nil
-          else
-            build_element("body", line)
+          heading_element(line) || quoted_element(line) || body_element(line)
+        end
+
+        def heading_element(line)
+          HEADING_PATTERNS.each do |element, pattern|
+            match = line.match(pattern)
+            return build_element(element, match[1].strip) if match
           end
+          nil
+        end
+
+        def quoted_element(line)
+          match = line.match(/\A>\s*(?:NOTE|Note)[:\s]*(.*)/)
+          return quoted_text("note", "NOTE", match[1]) if match
+
+          match = line.match(/\A>\s*(?:EXAMPLE|Example)[:\s]*(.*)/)
+          return quoted_text("example", "EXAMPLE", match[1]) if match
+
+          match = line.match(/\A>\s*(.+)/)
+          return build_element("note", match[1].strip) if match
+
+          nil
+        end
+
+        def quoted_text(element, default_text, content)
+          text = content.to_s.strip
+          text = default_text if text.empty?
+          build_element(element, text)
+        end
+
+        def body_element(line)
+          return nil if line.match?(/\A---\s*$/) || line.match?(/\A[*_-]{3,}\s*$/)
+
+          build_element("body", line)
         end
 
         def normalize_element(item)

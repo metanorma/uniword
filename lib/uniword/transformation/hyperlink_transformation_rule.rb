@@ -35,22 +35,22 @@ module Uniword
       def transform(source_link)
         validate_element_type(source_link, Hyperlink)
 
-        # Create new hyperlink with core properties
-        target_link = Hyperlink.new(
-          url: source_link.url,
-          anchor: source_link.anchor,
-          text: source_link.text,
-          tooltip: source_link.tooltip,
-          relationship_id: source_link.relationship_id,
-        )
-
-        # Transform runs within hyperlink
+        target_link = build_hyperlink(source_link)
         transform_runs(source_link, target_link)
-
         target_link
       end
 
       private
+
+      def build_hyperlink(source)
+        Hyperlink.new(
+          url: source.url,
+          anchor: source.anchor,
+          text: source.text,
+          tooltip: source.tooltip,
+          relationship_id: source.relationship_id,
+        )
+      end
 
       # Transform runs within hyperlink
       #

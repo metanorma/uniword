@@ -33,14 +33,8 @@ module Uniword
         # @param description [String, nil]
         def initialize(kind:, modifier: nil, old_index: nil,
                        new_index: nil, description: nil)
-          unless KINDS.include?(kind)
-            raise ArgumentError,
-                  "unknown kind #{kind.inspect}"
-          end
-          if modifier && !MODIFIERS.include?(modifier)
-            raise ArgumentError, "unknown modifier #{modifier.inspect}"
-          end
-
+          validate_kind!(kind)
+          validate_modifier!(modifier)
           @kind = kind
           @modifier = modifier
           @old_index = old_index
@@ -59,6 +53,20 @@ module Uniword
         # @return [Boolean]
         def ==(other)
           other.is_a?(Change) && to_h == other.to_h
+        end
+
+        private
+
+        def validate_kind!(kind)
+          return if KINDS.include?(kind)
+
+          raise ArgumentError, "unknown kind #{kind.inspect}"
+        end
+
+        def validate_modifier!(modifier)
+          return if modifier.nil? || MODIFIERS.include?(modifier)
+
+          raise ArgumentError, "unknown modifier #{modifier.inspect}"
         end
       end
     end

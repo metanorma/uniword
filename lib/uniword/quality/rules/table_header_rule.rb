@@ -27,26 +27,24 @@ module Uniword
       # @param document [Document] The document to check
       # @return [Array<QualityViolation>] List of violations found
       def check(document)
-        violations = []
+        return [] unless @require_headers
 
-        return violations unless @require_headers
-
-        document.tables.each_with_index do |table, index|
-          next if has_header_row?(table)
-
-          violations << create_violation(
-            severity: :warning,
-            message: "Table #{index + 1} does not have a header row. " \
-                     "Headers improve accessibility and readability.",
-            location: "Table #{index + 1}",
-            element: table,
-          )
+        document.tables.each_with_index.filter_map do |table, index|
+          missing_header_violation(table, index + 1) unless has_header_row?(table)
         end
-
-        violations
       end
 
       private
+
+      def missing_header_violation(table, number)
+        create_violation(
+          severity: :warning,
+          message: "Table #{number} does not have a header row. " \
+                   "Headers improve accessibility and readability.",
+          location: "Table #{number}",
+          element: table,
+        )
+      end
 
       # Check if table has a header row
       #

@@ -142,26 +142,36 @@ module Uniword
     def apply_to(document, strategy: :keep_existing)
       return unless document.is_a?(Uniword::Wordprocessingml::DocumentRoot)
 
-      styles.each do |style|
-        case strategy
-        when :replace
-          document.styles_configuration.add_style(style.dup,
-                                                  allow_overwrite: true)
-        when :keep_existing
-          unless document.styles_configuration.style_exists?(style.id)
-            document.styles_configuration.add_style(style.dup)
-          end
-        when :rename
-          if document.styles_configuration.style_exists?(style.id)
-            new_style = style.dup
-            new_style.id = "#{style.id}_styleset"
-            document.styles_configuration.add_style(new_style)
-          else
-            document.styles_configuration.add_style(style.dup)
-          end
-        else
-          raise ArgumentError, "Invalid strategy: #{strategy}"
-        end
+      config = document.styles_configuration
+      styles.each { |style| apply_style(config, style, strategy) }
+    end
+
+    private
+
+    def apply_style(config, style, strategy)
+      case strategy
+      when :replace then replace_style(config, style)
+      when :keep_existing then keep_existing_style(config, style)
+      when :rename then rename_style(config, style)
+      else raise ArgumentError, "Invalid strategy: #{strategy}"
+      end
+    end
+
+    def replace_style(config, style)
+      config.add_style(style.dup, allow_overwrite: true)
+    end
+
+    def keep_existing_style(config, style)
+      config.add_style(style.dup) unless config.style_exists?(style.id)
+    end
+
+    def rename_style(config, style)
+      if config.style_exists?(style.id)
+        new_style = style.dup
+        new_style.id = "#{style.id}_styleset"
+        config.add_style(new_style)
+      else
+        config.add_style(style.dup)
       end
     end
   end

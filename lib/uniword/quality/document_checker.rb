@@ -86,16 +86,10 @@ module Uniword
       # @param config [Hash, nil] Direct configuration
       # @return [Hash] Loaded configuration
       def load_configuration(rules_file, config)
-        if config
-          # Use provided configuration
-          config
-        elsif rules_file
-          # Load from specific file
-          Configuration::ConfigurationLoader.load_file(rules_file)
-        else
-          # Load default quality_rules.yml
-          Configuration::ConfigurationLoader.load("quality_rules")
-        end
+        return config if config
+        return Configuration::ConfigurationLoader.load_file(rules_file) if rules_file
+
+        Configuration::ConfigurationLoader.load("quality_rules")
       rescue Configuration::ConfigurationError => e
         raise QualityCheckError,
               "Failed to load quality rules configuration: #{e.message}"

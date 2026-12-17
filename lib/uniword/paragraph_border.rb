@@ -72,18 +72,9 @@ module Uniword
     # @param space [Integer] Space from text
     # @return [ParagraphBorders] New instance
     def self.all_sides(style: "single", color: "auto", size: 6, space: 1)
-      border_side = ParagraphBorderSide.new(
-        style: style,
-        color: color,
-        size: size,
-        space: space,
-      )
-      new(
-        top: border_side,
-        bottom: border_side,
-        left: border_side,
-        right: border_side,
-      )
+      side = ParagraphBorderSide.new(style: style, color: color,
+                                     size: size, space: space)
+      new(top: side, bottom: side, left: side, right: side)
     end
 
     # Create box borders (all sides, no between)
@@ -101,7 +92,7 @@ module Uniword
     #
     # @return [Boolean] true if any border exists
     def any?
-      !top.nil? || !bottom.nil? || !left.nil? || !right.nil? || !between.nil?
+      [top, bottom, left, right, between].compact.any?
     end
 
     # Check if this creates a complete box

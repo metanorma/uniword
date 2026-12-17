@@ -60,21 +60,50 @@ module Uniword
         props = run.properties
         return text unless props
 
-        # Apply inline formatting.
-        #
-        # w:b and w:i are ST_OnOff toggles, so they are read through
-        # BooleanElement#on? and an explicit off ("0"/"false"/"off") stays
-        # off. The reads below are value elements, not toggles: w:u carries
-        # an ST_Underline style, the rest carry plain values.
-        text = "<strong>#{text}</strong>" if props.bold&.on?
-        text = "<em>#{text}</em>" if props.italic&.on?
-        text = "<u>#{text}</u>" if props.underline&.value
-        text = "<span style=\"color:#{props.color&.value}\">#{text}</span>" if props.color&.value
-        text = "<span style=\"font-size:#{font_size_to_html(props.size&.value)}\">#{text}</span>" if props.size&.value
-        text = "<span style=\"font-family:'#{props.font&.ascii}'\">#{text}</span>" if props.font&.ascii
-
-        text
+        apply_run_formatting(text, props)
       end
+
+      def self.apply_run_formatting(text, props)
+        text = bold_html(text, props)
+        text = italic_html(text, props)
+        text = underline_html(text, props)
+        text = color_html(text, props)
+        text = size_html(text, props)
+        font_html(text, props)
+      end
+
+      def self.bold_html(text, props)
+        props.bold&.on? ? "<strong>#{text}</strong>" : text
+      end
+
+      def self.italic_html(text, props)
+        props.italic&.on? ? "<em>#{text}</em>" : text
+      end
+
+      def self.underline_html(text, props)
+        props.underline&.value ? "<u>#{text}</u>" : text
+      end
+
+      def self.color_html(text, props)
+        color = props.color&.value
+        color ? "<span style=\"color:#{color}\">#{text}</span>" : text
+      end
+
+      def self.size_html(text, props)
+        size = props.size&.value
+        return text unless size
+
+        "<span style=\"font-size:#{font_size_to_html(size)}\">#{text}</span>"
+      end
+
+      def self.font_html(text, props)
+        ascii = props.font&.ascii
+        return text unless ascii
+
+        "<span style=\"font-family:'#{ascii}'\">#{text}</span>"
+      end
+      private_class_method :apply_run_formatting, :bold_html, :italic_html,
+                           :underline_html, :color_html, :size_html, :font_html
 
       # Convert OOXML Table to HTML
       #
