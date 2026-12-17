@@ -22,14 +22,30 @@ module Uniword
       raise ArgumentError, "Block required for lazy_attr" unless loader
 
       cache_key = name
+      define_lazy_reader(name, cache_key, loader)
+      define_lazy_helpers(name, cache_key)
+    end
 
+    def lazy_collection(name, &loader)
+      raise ArgumentError, "Block required for lazy_collection" unless loader
+
+      cache_key = name
+      normalizer = method(:normalize_collection)
+      define_collection_reader(name, cache_key, loader, normalizer)
+      define_lazy_helpers(name, cache_key)
+      define_collection_count(name, cache_key, loader, normalizer)
+    end
+
+    def define_lazy_reader(name, cache_key, loader)
       define_method(name) do
         @_lazy_cache ||= {}
         return @_lazy_cache[cache_key] if @_lazy_cache.key?(cache_key)
 
         @_lazy_cache[cache_key] = instance_exec(&loader)
       end
+    end
 
+    def define_lazy_helpers(name, cache_key)
       define_method("#{name}_loaded?") do
         @_lazy_cache ||= {}
         @_lazy_cache.key?(cache_key)
@@ -41,12 +57,7 @@ module Uniword
       end
     end
 
-    def lazy_collection(name, &loader)
-      raise ArgumentError, "Block required for lazy_collection" unless loader
-
-      cache_key = name
-      normalizer = method(:normalize_collection)
-
+    def define_collection_reader(name, cache_key, loader, normalizer)
       define_method(name) do
         @_lazy_cache ||= {}
         return @_lazy_cache[cache_key] if @_lazy_cache.key?(cache_key)
@@ -55,17 +66,9 @@ module Uniword
         @_lazy_cache[cache_key] = collection
         collection
       end
+    end
 
-      define_method("#{name}_loaded?") do
-        @_lazy_cache ||= {}
-        @_lazy_cache.key?(cache_key)
-      end
-
-      define_method("clear_#{name}") do
-        @_lazy_cache ||= {}
-        @_lazy_cache.delete(cache_key)
-      end
-
+    def define_collection_count(name, cache_key, loader, normalizer)
       define_method("#{name}_count") do
         @_lazy_cache ||= {}
         unless @_lazy_cache.key?(cache_key)
@@ -80,6 +83,7 @@ module Uniword
       value = Array(value) unless value.is_a?(Array)
       value
     end
-    private :normalize_collection
+    private :normalize_collection, :define_lazy_reader, :define_lazy_helpers,
+            :define_collection_reader, :define_collection_count
   end
 end
