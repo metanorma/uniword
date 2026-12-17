@@ -47,26 +47,20 @@ module Uniword
       # @return [Array<Hash>] Issues found
       def check_double_spaces(text)
         issues = []
-        offset = 0
-
         text.scan(/  +/) do
-          pos = Regexp.last_match
-            .offset(0)
-          start_pos = pos[0] + offset
-
-          context_start = [start_pos - 10, 0].max
-          context_end = [start_pos + 20, text.length].min
-          context = text[context_start...context_end]
-            .strip
-
-          issues << {
-            message: "Double space detected",
-            position: start_pos,
-            context: context,
-          }
+          start_pos = Regexp.last_match.offset(0)[0]
+          issues << space_issue(text, start_pos)
         end
-
         issues
+      end
+
+      def space_issue(text, start_pos)
+        {
+          message: "Double space detected",
+          position: start_pos,
+          context: context_snippet(text, start_pos, start_pos,
+                                   before: 10, after: 20),
+        }
       end
 
       # Detect repeated consecutive words (case-insensitive).
@@ -75,24 +69,18 @@ module Uniword
       # @return [Array<Hash>] Issues found
       def check_repeated_words(text)
         issues = []
-
         text.scan(/\b(\w+)\s+\1\b/i) do
-          match = Regexp.last_match
-          repeated_word = match[1]
-
-          context_start = [match.begin(0) - 15, 0].max
-          context_end = [match.end(0) + 15, text.length].min
-          context = text[context_start...context_end]
-            .strip
-
-          issues << {
-            message: "Repeated word: '#{repeated_word}'",
-            position: match.begin(0),
-            context: context,
-          }
+          issues << repeated_word_issue(text, Regexp.last_match)
         end
-
         issues
+      end
+
+      def repeated_word_issue(text, match)
+        {
+          message: "Repeated word: '#{match[1]}'",
+          position: match.begin(0),
+          context: context_snippet(text, match.begin(0), match.end(0)),
+        }
       end
 
       # Detect missing capitalization after sentence-ending periods.
@@ -104,31 +92,34 @@ module Uniword
       # @return [Array<Hash>] Issues found
       def check_capitalization_after_period(text)
         issues = []
-
         text.scan(/\.\s+([a-z])/) do
           match = Regexp.last_match
+          next if abbreviation?(text, match)
 
-          # Skip single-character "words" (likely abbreviations)
-          char_pos = match.begin(1)
-          next_char = text[char_pos + 1]
-          next if next_char&.match?(/[a-z]/) &&
-            (char_pos < 2 ||
-             text[char_pos - 2] =~ /[a-z]/)
-
-          context_start = [match.begin(0) - 15, 0].max
-          context_end = [match.end(0) + 15, text.length].min
-          context = text[context_start...context_end]
-            .strip
-
-          issues << {
-            message: "Missing capitalization " \
-                     "after period",
-            position: match.begin(0),
-            context: context,
-          }
+          issues << capitalization_issue(text, match)
         end
-
         issues
+      end
+
+      def abbreviation?(text, match)
+        char_pos = match.begin(1)
+        next_char = text[char_pos + 1]
+        next_char&.match?(/[a-z]/) &&
+          (char_pos < 2 || text[char_pos - 2] =~ /[a-z]/)
+      end
+
+      def capitalization_issue(text, match)
+        {
+          message: "Missing capitalization after period",
+          position: match.begin(0),
+          context: context_snippet(text, match.begin(0), match.end(0)),
+        }
+      end
+
+      def context_snippet(text, start_pos, end_pos, before: 15, after: 15)
+        context_start = [start_pos - before, 0].max
+        context_end = [end_pos + after, text.length].min
+        text[context_start...context_end].strip
       end
     end
   end
