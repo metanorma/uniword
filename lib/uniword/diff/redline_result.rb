@@ -15,6 +15,12 @@ module Uniword
     class RedlineResult
       attr_reader :document, :stats
 
+      SUMMARY_STAT_LABELS = {
+        added: "inserted",
+        removed: "deleted",
+        modified: "modified",
+      }.freeze
+
       # @param document [Wordprocessingml::DocumentRoot] redlined base
       # @param stats [Hash{Symbol => Integer}] change counts by kind
       #   (:kept, :modified, :added, :removed paragraphs)
@@ -41,9 +47,7 @@ module Uniword
       #
       # @return [Boolean]
       def empty?
-        insertions.zero? && deletions.zero? &&
-          stats[:added].to_i.zero? && stats[:removed].to_i.zero? &&
-          stats[:modified].to_i.zero?
+        insertions.zero? && deletions.zero? && stats_empty?
       end
 
       # Human-readable summary of the redline.
@@ -52,16 +56,7 @@ module Uniword
       def summary
         return "No differences found." if empty?
 
-        parts = []
-        if stats[:added].positive?
-          parts << "#{stats[:added]} paragraph(s) inserted"
-        end
-        if stats[:removed].positive?
-          parts << "#{stats[:removed]} paragraph(s) deleted"
-        end
-        if stats[:modified].positive?
-          parts << "#{stats[:modified]} paragraph(s) modified"
-        end
+        parts = summary_stats_parts
         parts << "#{insertions} insertion(s), #{deletions} deletion(s)"
         parts.join(", ")
       end
@@ -78,15 +73,32 @@ module Uniword
       # @return [Hash]
       def to_h
         {
-          paragraphs: {
-            kept: stats[:kept].to_i,
-            modified: stats[:modified].to_i,
-            added: stats[:added].to_i,
-            removed: stats[:removed].to_i,
-          },
+          paragraphs: paragraph_stats,
           insertions: insertions,
           deletions: deletions,
           summary: summary,
+        }
+      end
+
+      private
+
+      def stats_empty?
+        %i[added removed modified].all? { |key| stats[key].to_i.zero? }
+      end
+
+      def summary_stats_parts
+        SUMMARY_STAT_LABELS.filter_map do |key, label|
+          count = stats[key]
+          "#{count} paragraph(s) #{label}" if count.positive?
+        end
+      end
+
+      def paragraph_stats
+        {
+          kept: stats[:kept].to_i,
+          modified: stats[:modified].to_i,
+          added: stats[:added].to_i,
+          removed: stats[:removed].to_i,
         }
       end
     end
