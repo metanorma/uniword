@@ -33,26 +33,12 @@ module Uniword
       # @return [self]
       def <<(element)
         case element
-        when String
-          para = ParagraphBuilder.new(allocator: @allocator)
-          para << element
-          @model.paragraphs << para.build
-        when Wordprocessingml::Run
-          if @model.paragraphs.empty?
-            para = ParagraphBuilder.new(allocator: @allocator)
-            para << element
-            @model.paragraphs << para.build
-          else
-            @model.paragraphs.last.runs << element
-          end
-        when Wordprocessingml::Paragraph
-          @model.paragraphs << element
-        when Wordprocessingml::Table
-          @model.tables << element
-        when ParagraphBuilder
-          @model.paragraphs << element.build
-        else
-          raise ArgumentError, "Cannot add #{element.class} to #{@kind}"
+        when String then append_text(element)
+        when Wordprocessingml::Run then append_run(element)
+        when Wordprocessingml::Paragraph then @model.paragraphs << element
+        when Wordprocessingml::Table then @model.tables << element
+        when ParagraphBuilder then @model.paragraphs << element.build
+        else raise ArgumentError, "Cannot add #{element.class} to #{@kind}"
         end
         self
       end
@@ -73,6 +59,22 @@ module Uniword
       # Return the underlying Header or Footer model
       def build
         @model
+      end
+
+      private
+
+      def append_text(text)
+        para = ParagraphBuilder.new(allocator: @allocator)
+        para << text
+        @model.paragraphs << para.build
+      end
+
+      def append_run(run)
+        return @model.paragraphs.last.runs << run unless @model.paragraphs.empty?
+
+        para = ParagraphBuilder.new(allocator: @allocator)
+        para << run
+        @model.paragraphs << para.build
       end
     end
   end
