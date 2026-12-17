@@ -70,15 +70,14 @@ module Uniword
       # @return [Style] Intense Emphasis style instance
       def self.intense_emphasis
         Style.new(
-          type: "character",
-          styleId: "IntenseEmphasis",
+          type: "character", styleId: "IntenseEmphasis",
           name: StyleName.new(val: "Intense Emphasis"),
           customStyle: true,
           rPr: RunProperties.new(
             italic: Properties::Italic.new,
             bold: Properties::Bold.new,
             color: Properties::ColorValue.new(value: "2E74B5"),
-          ),
+          )
         )
       end
 
@@ -103,15 +102,14 @@ module Uniword
       # @return [Style] Intense Quote character style instance
       def self.intense_quote_char
         Style.new(
-          type: "character",
-          styleId: "IntenseQuoteChar",
+          type: "character", styleId: "IntenseQuoteChar",
           name: StyleName.new(val: "Intense Quote Char"),
           basedOn: BasedOn.new(val: "DefaultParagraphFont"),
           customStyle: true,
           rPr: RunProperties.new(
             italic: Properties::Italic.new,
             bold: Properties::Bold.new,
-          ),
+          )
         )
       end
 
@@ -152,15 +150,14 @@ module Uniword
       # @return [Style] Book Title style instance
       def self.book_title
         Style.new(
-          type: "character",
-          styleId: "BookTitle",
+          type: "character", styleId: "BookTitle",
           name: StyleName.new(val: "Book Title"),
           customStyle: true,
           rPr: RunProperties.new(
             italic: Properties::Italic.new,
             fonts: Properties::RunFonts.new(ascii: "Constantia",
                                             h_ansi: "Constantia"),
-          ),
+          )
         )
       end
 
