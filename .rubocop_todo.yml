@@ -87,7 +87,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 127
+# Offense count: 123
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -96,15 +96,11 @@ Metrics/AbcSize:
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
     - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/assembly/toc_entry.rb'
     - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/batch/stages/update_metadata_stage.rb'
     - 'lib/uniword/builder/has_borders.rb'
     - 'lib/uniword/builder/header_footer_builder.rb'
     - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/builder/table_cell_builder.rb'
-    - 'lib/uniword/builder/toc_builder.rb'
-    - 'lib/uniword/cli/generate_cli.rb'
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
@@ -232,7 +228,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 173
+# Offense count: 167
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -243,17 +239,12 @@ Metrics/MethodLength:
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
     - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/assembly/component_registry.rb'
-    - 'lib/uniword/assembly/toc_entry.rb'
     - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/batch/stages/update_metadata_stage.rb'
     - 'lib/uniword/builder/has_borders.rb'
     - 'lib/uniword/builder/header_footer_builder.rb'
     - 'lib/uniword/builder/table_builder.rb'
-    - 'lib/uniword/builder/table_cell_builder.rb'
-    - 'lib/uniword/builder/toc_builder.rb'
     - 'lib/uniword/builder/watermark_builder.rb'
-    - 'lib/uniword/cli/generate_cli.rb'
     - 'lib/uniword/cli/protect_cli.rb'
     - 'lib/uniword/cli/resources_cli.rb'
     - 'lib/uniword/cli/watermark_cli.rb'
