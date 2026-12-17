@@ -191,7 +191,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 78
+# Offense count: 77
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -209,7 +209,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/docx/part_loader/raw_part_loader.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
-    - 'lib/uniword/mhtml/image_part.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/ooxml/schema/child_definition.rb'
@@ -239,7 +238,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 208
+# Offense count: 204
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -283,15 +282,11 @@ Metrics/MethodLength:
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/hyperlink.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
-    - 'lib/uniword/mhtml/html_part.rb'
     - 'lib/uniword/mhtml/math_converter.rb'
-    - 'lib/uniword/omml_integration.rb'
     - 'lib/uniword/ooxml/package_file.rb'
-    - 'lib/uniword/ooxml/part_registry.rb'
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/ooxml/schema/child_definition.rb'
     - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
-    - 'lib/uniword/ooxml/theme_package.rb'
     - 'lib/uniword/ooxml/thmx_package.rb'
     - 'lib/uniword/ooxml/types.rb'
     - 'lib/uniword/paragraph_border.rb'
