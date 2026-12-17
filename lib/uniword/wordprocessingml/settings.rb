@@ -127,29 +127,40 @@ module Uniword
         map_element "listSeparator", to: :list_separator, render_nil: false
       end
 
+      W15_NAMESPACE = "http://schemas.microsoft.com/office/word/2012/wordml"
+
       # Override from_xml to manually deserialize w15:docId which has the same
       # element name as w14:docId and can't be distinguished by map_element alone.
       # Note: Both docId elements have their values captured via map_element (w14)
       # and from_xml (w15). The w15:docId's GUID is preserved in the model.
       def self.from_xml(xml_content)
         settings = super
-
-        doc = Moxml.parse(xml_content)
-        doc_ids = doc.xpath('//*[local-name()="docId"]')
-        doc_ids.each do |elem|
-          ns_uri = elem.namespace&.uri
-          val = elem.attribute("val")&.value
-          next unless val
-
-          if (ns_uri == "http://schemas.microsoft.com/office/word/2012/wordml") && !settings.w15_doc_id&.val
-            # w15:docId - manually deserialize since map_element captures w14:docId
-            settings.w15_doc_id = W15DocId.new(val: val)
-          end
-          # w14:docId is captured by map_element 'docId', no action needed
-        end
-
+        apply_w15_doc_id(settings, xml_content)
         settings
       end
+
+      def self.apply_w15_doc_id(settings, xml_content)
+        parse_doc_id_elements(xml_content).each do |elem|
+          val = elem.attribute("val")&.value
+          next unless w15_doc_id_value?(elem, val, settings)
+
+          settings.w15_doc_id = W15DocId.new(val: val)
+        end
+      end
+
+      def self.w15_doc_id_value?(elem, val, settings)
+        val && w15_doc_id_element?(elem) && !settings.w15_doc_id&.val
+      end
+
+      def self.parse_doc_id_elements(xml_content)
+        Moxml.parse(xml_content).xpath('//*[local-name()="docId"]')
+      end
+
+      def self.w15_doc_id_element?(elem)
+        elem.namespace&.uri == W15_NAMESPACE
+      end
+      private_class_method :apply_w15_doc_id, :w15_doc_id_value?,
+                           :parse_doc_id_elements, :w15_doc_id_element?
     end
   end
 end
