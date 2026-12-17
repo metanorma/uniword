@@ -22,31 +22,32 @@ module Uniword
 
         def check(context)
           issues = []
-
           content_types = context.content_types
-          override_parts, default_extensions = content_types.keys.partition do |k|
-            k.start_with?("/")
-          end
-
+          override_parts, default_extensions = content_types.keys.partition { |k| k.start_with?("/") }
           context.zip_entries.each do |entry|
-            next if entry.end_with?("/")
-            next if entry.end_with?(".rels")
-            next if entry == "[Content_Types].xml"
+            next if skip_entry?(entry)
             next if covered?(entry, default_extensions, override_parts)
 
-            issues << issue(
-              "ZIP entry '#{entry}' has no content type coverage " \
-              "in [Content_Types].xml",
-              part: "[Content_Types].xml",
-              suggestion: "Add a <Default Extension=\"#{File.extname(entry).delete_prefix('.')}" \
-                          "\" .../> or <Override PartName=\"/#{entry}\" .../> entry.",
-            )
+            issues << missing_coverage_issue(entry)
           end
-
           issues
         end
 
         private
+
+        def skip_entry?(entry)
+          entry.end_with?("/", ".rels") || entry == "[Content_Types].xml"
+        end
+
+        def missing_coverage_issue(entry)
+          issue(
+            "ZIP entry '#{entry}' has no content type coverage " \
+            "in [Content_Types].xml",
+            part: "[Content_Types].xml",
+            suggestion: "Add a <Default Extension=\"#{File.extname(entry).delete_prefix('.')}" \
+                        "\" .../> or <Override PartName=\"/#{entry}\" .../> entry.",
+          )
+        end
 
         def covered?(entry, default_extensions, override_parts)
           # Check override (exact match with leading /)
