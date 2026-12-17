@@ -39,20 +39,8 @@ module Uniword
     def generate(input_path, output_path)
       validate_style_source
       validate_input(input_path)
-
-      say("Parsing #{input_path}...", :green) if options[:verbose]
-
-      content = Generation::StructuredTextParser.parse(input_path)
-
-      say("  Parsed #{content.count} elements", :cyan) if options[:verbose]
-
-      generator = Generation::DocumentGenerator.new(
-        style_source: options["style-source"],
-        style_mapping: options["style-mapping"],
-      )
-
-      generator.generate(content, output_path)
-
+      content = parse_content(input_path)
+      build_generator.generate(content, output_path)
       say("Generated: #{output_path}", :green)
     rescue Uniword::Error => e
       handle_error(e)
@@ -61,6 +49,20 @@ module Uniword
     end
 
     private
+
+    def parse_content(input_path)
+      say("Parsing #{input_path}...", :green) if options[:verbose]
+      content = Generation::StructuredTextParser.parse(input_path)
+      say("  Parsed #{content.count} elements", :cyan) if options[:verbose]
+      content
+    end
+
+    def build_generator
+      Generation::DocumentGenerator.new(
+        style_source: options["style-source"],
+        style_mapping: options["style-mapping"],
+      )
+    end
 
     def validate_style_source
       source = options["style-source"]
