@@ -25,41 +25,40 @@ module Uniword
         end
 
         def check(context)
-          issues = []
           doc = context.document_xml
-          return issues unless doc
+          return [] unless doc
 
           paras = doc.root.xpath("//w:body/w:p", "w" => W_NS)
-          return issues if paras.empty?
+          return [] if paras.empty?
 
-          missing_rsid_r = 0
-          missing_rsid_r_default = 0
+          missing_rsid_issues(paras)
+        end
 
-          paras.each do |para|
-            missing_rsid_r += 1 unless para["w:rsidR"]
-            missing_rsid_r_default += 1 unless para["w:rsidRDefault"]
-          end
+        private
 
+        def missing_rsid_issues(paras)
           total = paras.size
-          if missing_rsid_r == total
-            issues << issue(
-              "No paragraphs have w:rsidR attribute (#{total} paragraphs)",
-              part: "word/document.xml",
-              severity: "warning",
-              suggestion: "Add rsidR attributes to paragraphs for change tracking.",
-            )
-          end
+          {
+            "w:rsidR" => "Add rsidR attributes to paragraphs for change tracking.",
+            "w:rsidRDefault" => "Add rsidRDefault attributes to paragraphs.",
+          }.filter_map do |attribute, suggestion|
+            next unless missing_count(paras, attribute) == total
 
-          if missing_rsid_r_default == total
-            issues << issue(
-              "No paragraphs have w:rsidRDefault attribute (#{total} paragraphs)",
-              part: "word/document.xml",
-              severity: "warning",
-              suggestion: "Add rsidRDefault attributes to paragraphs.",
-            )
+            rsid_issue(attribute, total, suggestion)
           end
+        end
 
-          issues
+        def missing_count(paras, attribute)
+          paras.count { |para| !para[attribute] }
+        end
+
+        def rsid_issue(attribute, total, suggestion)
+          issue(
+            "No paragraphs have #{attribute} attribute (#{total} paragraphs)",
+            part: "word/document.xml",
+            severity: "warning",
+            suggestion: suggestion,
+          )
         end
       end
     end
