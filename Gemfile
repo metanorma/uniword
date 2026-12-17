@@ -30,9 +30,8 @@ gem "moxml", "~> 0.6.0"
 # between math formats (OMML <-> LaTeX/MathML/AsciiMath).
 gem "plurimath", "~> 0.11"
 
-
-# leptris 1.9.386-1.9.390 reject r:embed on a:blip; fixed in 1.9.391 (leptris-ruby#569).
-gem "leptris", "~> 1.10.1"
+# Keep the XML engine compatible with downstream Metanorma renderers.
+gem "leptris", "~> 1.10"
 
 # Ceradoc bridge (issue #80): plain-text editing round trip. DEV-only --
 # optional at runtime (lazy requires), never in the gemspec, so no
