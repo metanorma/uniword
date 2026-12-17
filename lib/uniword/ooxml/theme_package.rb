@@ -160,20 +160,18 @@ module Uniword
       #
       # @return [Hash] filename => MediaFile objects
       def load_media_files
-        media = {}
-
-        media_files.each do |file_path|
+        media_files.each_with_object({}) do |file_path, media|
           filename = File.basename(file_path)
-          content = read_media(filename)
-
-          media[filename] = Themes::MediaFile.new(
-            filename: filename,
-            content: content,
-            source_path: file_path,
-          )
+          media[filename] = build_media_file(filename, file_path)
         end
+      end
 
-        media
+      def build_media_file(filename, file_path)
+        Themes::MediaFile.new(
+          filename: filename,
+          content: read_media(filename),
+          source_path: file_path,
+        )
       end
 
       # Save media files to package
