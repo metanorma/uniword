@@ -87,7 +87,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 144
+# Offense count: 138
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -96,12 +96,8 @@ Metrics/AbcSize:
     - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
     - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/image_alt_text_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/assembly/document_assembler.rb'
-    - 'lib/uniword/assembly/toc.rb'
     - 'lib/uniword/assembly/toc_entry.rb'
-    - 'lib/uniword/assembly/toc_instruction.rb'
     - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/batch/stages/update_metadata_stage.rb'
     - 'lib/uniword/builder/has_borders.rb'
@@ -135,7 +131,6 @@ Metrics/AbcSize:
     - 'lib/uniword/review/interactive_review.rb'
     - 'lib/uniword/schema/model_generator.rb'
     - 'lib/uniword/section.rb'
-    - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/template/template_validator.rb'
@@ -201,17 +196,14 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 89
+# Offense count: 85
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
     - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
     - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/image_alt_text_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/assembly/toc.rb'
-    - 'lib/uniword/assembly/toc_instruction.rb'
     - 'lib/uniword/batch/stages/update_metadata_stage.rb'
     - 'lib/uniword/builder/has_borders.rb'
     - 'lib/uniword/builder/header_footer_builder.rb'
@@ -231,7 +223,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/review/interactive_review.rb'
     - 'lib/uniword/section.rb'
-    - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/template/template_validator.rb'
@@ -259,7 +250,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 243
+# Offense count: 231
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -270,15 +261,11 @@ Metrics/MethodLength:
     - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
     - 'lib/uniword/accessibility/rules/heading_structure_rule.rb'
-    - 'lib/uniword/accessibility/rules/image_alt_text_rule.rb'
     - 'lib/uniword/accessibility/rules/language_specification_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
     - 'lib/uniword/assembly/assembly_manifest.rb'
     - 'lib/uniword/assembly/component_registry.rb'
-    - 'lib/uniword/assembly/document_assembler.rb'
-    - 'lib/uniword/assembly/toc.rb'
     - 'lib/uniword/assembly/toc_entry.rb'
-    - 'lib/uniword/assembly/toc_instruction.rb'
     - 'lib/uniword/batch/batch_result.rb'
     - 'lib/uniword/batch/stages/convert_format_stage.rb'
     - 'lib/uniword/batch/stages/update_metadata_stage.rb'
@@ -352,7 +339,6 @@ Metrics/MethodLength:
     - 'lib/uniword/schema/model_generator.rb'
     - 'lib/uniword/section_properties.rb'
     - 'lib/uniword/spellcheck/hunspell_adapter.rb'
-    - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/stylesets/package.rb'
     - 'lib/uniword/stylesets/styleset_importer.rb'
@@ -408,20 +394,17 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 53
+# Offense count: 50
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
     - 'lib/uniword/accessibility/rules/descriptive_headings_rule.rb'
     - 'lib/uniword/accessibility/rules/document_title_rule.rb'
-    - 'lib/uniword/accessibility/rules/image_alt_text_rule.rb'
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
-    - 'lib/uniword/assembly/toc_instruction.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/resource/document_element_converter.rb'
     - 'lib/uniword/section.rb'
-    - 'lib/uniword/spellcheck/spell_checker.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/themes/theme.rb'
