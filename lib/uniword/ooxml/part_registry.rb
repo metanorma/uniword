@@ -348,11 +348,7 @@ module Uniword
         # @return [PartDefinition] the registered definition
         # @raise [ArgumentError] when not given a PartDefinition
         def register(definition)
-          unless definition.is_a?(PartDefinition)
-            raise ArgumentError,
-                  "expected PartDefinition, got #{definition.class}"
-          end
-
+          validate_definition!(definition)
           index = definitions.index { |d| d.key == definition.key }
           if index
             definitions[index] = definition
@@ -488,6 +484,13 @@ module Uniword
         end
 
         private
+
+        def validate_definition!(definition)
+          return if definition.is_a?(PartDefinition)
+
+          raise ArgumentError,
+                "expected PartDefinition, got #{definition.class}"
+        end
 
         def definitions
           @definitions ||= []
