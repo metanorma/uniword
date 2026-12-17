@@ -46,17 +46,11 @@ module Uniword
         #   config = ConfigurationLoader.load_file('/custom/rules.yml')
         def load_file(path)
           validate_file_exists(path)
-
-          content = File.read(path)
-          parsed = YAML.safe_load(content, permitted_classes: [Symbol])
-
+          parsed = parse_yaml(path)
           validate_configuration(parsed, path)
-
-          # Convert string keys to symbols for easier access
           deep_symbolize_keys(parsed)
         rescue Psych::SyntaxError => e
-          raise ConfigurationError,
-                "Invalid YAML in #{path}: #{e.message}"
+          raise ConfigurationError, "Invalid YAML in #{path}: #{e.message}"
         rescue StandardError => e
           raise ConfigurationError,
                 "Failed to load configuration from #{path}: #{e.message}"
@@ -96,6 +90,11 @@ module Uniword
         end
 
         private
+
+        def parse_yaml(path)
+          content = File.read(path)
+          YAML.safe_load(content, permitted_classes: [Symbol])
+        end
 
         # Validate file exists
         #
