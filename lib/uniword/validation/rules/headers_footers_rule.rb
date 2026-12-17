@@ -26,52 +26,61 @@ module Uniword
           doc = context.document_xml
           return issues unless doc
 
-          rels = context.relationships
-          rels_by_id = rels.to_h { |r| [r[:id], r] }
-
-          # Check header references
-          doc.root.xpath(".//w:headerReference", "w" => W_NS).each do |ref|
-            check_reference(ref, "header", rels_by_id, context, issues)
-          end
-
-          # Check footer references
-          doc.root.xpath(".//w:footerReference", "w" => W_NS).each do |ref|
-            check_reference(ref, "footer", rels_by_id, context, issues)
-          end
-
+          rels_by_id = context.relationships.to_h { |r| [r[:id], r] }
+          check_references(doc, "header", rels_by_id, context, issues)
+          check_references(doc, "footer", rels_by_id, context, issues)
           issues
+        end
+
+        def check_references(doc, kind, rels_by_id, context, issues)
+          doc.root.xpath(".//w:#{kind}Reference", "w" => W_NS).each do |ref|
+            check_reference(ref, kind, rels_by_id, context, issues)
+          end
         end
 
         private
 
         def check_reference(ref, kind, rels_by_id, context, issues)
-          rid = ref["#{R_NS[%r{/([^/]+)$}]}:id"] ||
-            ref.attributes.find { |a| a.name == "id" }&.value
+          rid = reference_id(ref)
           return unless rid
 
           rel = rels_by_id[rid]
           unless rel
-            issues << issue(
-              "#{kind} reference r:id='#{rid}' not found in relationships",
-              part: "word/document.xml",
-              suggestion: "Add a relationship for r:id='#{rid}' in " \
-                          "word/_rels/document.xml.rels.",
-            )
+            issues << missing_relationship_issue(kind, rid)
             return
           end
 
+          check_target(kind, rel, context, issues)
+          check_type(ref, kind, issues)
+        end
+
+        def reference_id(ref)
+          ref["#{R_NS[%r{/([^/]+)$}]}:id"] ||
+            ref.attributes.find { |a| a.name == "id" }&.value
+        end
+
+        def missing_relationship_issue(kind, rid)
+          issue(
+            "#{kind} reference r:id='#{rid}' not found in relationships",
+            part: "word/document.xml",
+            suggestion: "Add a relationship for r:id='#{rid}' in " \
+                        "word/_rels/document.xml.rels.",
+          )
+        end
+
+        def check_target(kind, rel, context, issues)
           target = rel[:target]
           target_path = target.start_with?("/") ? target[1..] : "word/#{target}"
+          return if context.part_exists?(target_path)
 
-          unless context.part_exists?(target_path)
-            issues << issue(
-              "#{kind.capitalize} target '#{target_path}' not found in package",
-              part: "word/document.xml",
-              suggestion: "Create '#{target_path}' or fix the relationship target.",
-            )
-          end
+          issues << issue(
+            "#{kind.capitalize} target '#{target_path}' not found in package",
+            part: "word/document.xml",
+            suggestion: "Create '#{target_path}' or fix the relationship target.",
+          )
+        end
 
-          # DOC-031: Check type
+        def check_type(ref, kind, issues)
           type_attr = ref.attributes.find { |a| a.name == "type" }
           return unless type_attr && !VALID_TYPES.include?(type_attr.value)
 
