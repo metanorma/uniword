@@ -37,16 +37,20 @@ module Uniword
         register_handle = Lutaml::Model::GlobalRegister.lookup(:uniword)
         return unless register_handle
 
-        SUBSTITUTIONS.each do |omml_class_name, uniword_class_name|
-          omml_class = constantize(omml_class_name)
-          uniword_class = constantize(uniword_class_name)
-          next unless omml_class && uniword_class
-
-          register_handle.register_global_type_substitution(
-            from_type: omml_class,
-            to_type: uniword_class,
-          )
+        SUBSTITUTIONS.each do |omml_name, uniword_name|
+          register_substitution(register_handle, omml_name, uniword_name)
         end
+      end
+
+      def register_substitution(register_handle, omml_name, uniword_name)
+        omml_class = constantize(omml_name)
+        uniword_class = constantize(uniword_name)
+        return unless omml_class && uniword_class
+
+        register_handle.register_global_type_substitution(
+          from_type: omml_class,
+          to_type: uniword_class,
+        )
       end
 
       def constantize(class_name)
