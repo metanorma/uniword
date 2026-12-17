@@ -14,6 +14,11 @@ module Uniword
     #   rule = RunTransformationRule.new(source_format: :docx, target_format: :mhtml)
     #   mhtml_run = rule.transform(docx_run)
     class RunTransformationRule < TransformationRule
+      RUN_PROPERTY_NAMES = %i[
+        bold italic underline strike double_strike size font color highlight
+        vertical_align small_caps all_caps style
+      ].freeze
+
       # Check if this rule matches the transformation request
       #
       # @param element_type [Class] The element class
@@ -53,23 +58,10 @@ module Uniword
       # @param target [Run] Target run
       def transform_properties(source, target)
         source_props = source.properties
-
-        # Create new properties object
-        target.properties = Wordprocessingml::RunProperties.new(
-          bold: source_props.bold,
-          italic: source_props.italic,
-          underline: source_props.underline,
-          strike: source_props.strike,
-          double_strike: source_props.double_strike,
-          size: source_props.size,
-          font: source_props.font,
-          color: source_props.color,
-          highlight: source_props.highlight,
-          vertical_align: source_props.vertical_align,
-          small_caps: source_props.small_caps,
-          all_caps: source_props.all_caps,
-          style: source_props.style,
-        )
+        attrs = RUN_PROPERTY_NAMES.to_h do |name|
+          [name, source_props.method(name).call]
+        end
+        target.properties = Wordprocessingml::RunProperties.new(**attrs)
       end
     end
   end
