@@ -81,7 +81,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 105
+# Offense count: 100
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -102,16 +102,11 @@ Metrics/AbcSize:
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/theme/theme_applicator.rb'
-    - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/document_context.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
     - 'lib/uniword/validation/rules/numbering_rule.rb'
@@ -159,7 +154,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 66
+# Offense count: 62
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -172,15 +167,11 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/core_properties_namespace_rule.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
     - 'lib/uniword/validation/rules/rsid_rule.rb'
@@ -195,7 +186,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 109
+# Offense count: 105
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -217,15 +208,12 @@ Metrics/MethodLength:
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
-    - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/review/review_manager.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/theme/theme_applicator.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
-    - 'lib/uniword/validation/rules/content_types_coverage_rule.rb'
     - 'lib/uniword/validation/rules/core_properties_namespace_rule.rb'
     - 'lib/uniword/validation/rules/document_context.rb'
     - 'lib/uniword/validation/rules/fonts_rule.rb'
@@ -246,7 +234,7 @@ Metrics/MethodLength:
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 47
+# Offense count: 45
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
@@ -255,10 +243,8 @@ Metrics/PerceivedComplexity:
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
     - 'lib/uniword/transformation/table_transformation_rule.rb'
