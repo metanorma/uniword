@@ -15,25 +15,38 @@ module Uniword
       # @raise [ArgumentError] if font scheme not found
       def self.load(name)
         path = File.join(DATA_DIR, "#{name}.yml")
-        unless File.exist?(path)
-          raise ArgumentError,
-                "Font scheme '#{name}' not found. Available: #{available_schemes.join(', ')}"
-        end
+        raise_scheme_not_found(name) unless File.exist?(path)
 
         raw = YAML.load_file(path)
-        Themes::FontScheme.new(
+        Themes::FontScheme.new(**scheme_attributes(raw))
+      end
+
+      def self.scheme_attributes(raw)
+        {
           name: raw["name"],
+          per_script: raw["per_script"],
+          major_per_script: raw["major_per_script"],
+          minor_per_script: raw["minor_per_script"],
+        }.merge(font_attributes(raw))
+      end
+
+      def self.font_attributes(raw)
+        {
           major_font: raw.dig("major", "latin"),
           minor_font: raw.dig("minor", "latin"),
           major_east_asian: raw.dig("major", "east_asian"),
           minor_east_asian: raw.dig("minor", "east_asian"),
           major_complex_script: raw.dig("major", "complex_script"),
           minor_complex_script: raw.dig("minor", "complex_script"),
-          per_script: raw["per_script"],
-          major_per_script: raw["major_per_script"],
-          minor_per_script: raw["minor_per_script"],
-        )
+        }
       end
+
+      def self.raise_scheme_not_found(name)
+        raise ArgumentError,
+              "Font scheme '#{name}' not found. Available: #{available_schemes.join(', ')}"
+      end
+      private_class_method :scheme_attributes, :font_attributes,
+                           :raise_scheme_not_found
 
       # List all available bundled font schemes
       #
