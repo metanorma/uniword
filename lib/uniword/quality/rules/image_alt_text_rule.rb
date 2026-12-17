@@ -29,37 +29,42 @@ module Uniword
       # @param document [Document] The document to check
       # @return [Array<QualityViolation>] List of violations found
       def check(document)
-        violations = []
+        return [] unless @require_alt_text
 
-        return violations unless @require_alt_text
-
-        # Same drawings the accessibility rule and the renderer see, table
-        # cells included, read through the same Drawing#alt_text.
-        document.images.each_with_index do |drawing, index|
-          image_count = index + 1
-          alt_text = drawing.alt_text
-
-          if alt_text.nil?
-            violations << create_violation(
-              severity: :error,
-              message: "Image #{image_count} is missing alt text. " \
-                       "Alt text is required for accessibility.",
-              location: "Image #{image_count}",
-              element: drawing,
-            )
-          elsif alt_text.length < @min_length
-            violations << create_violation(
-              severity: :warning,
-              message: "Image #{image_count} has alt text that is too short " \
-                       "(#{alt_text.length} characters, minimum: #{@min_length}). " \
-                       "Provide more descriptive alt text.",
-              location: "Image #{image_count}",
-              element: drawing,
-            )
-          end
+        document.images.each_with_index.filter_map do |drawing, index|
+          image_violation(drawing, index + 1)
         end
+      end
 
-        violations
+      private
+
+      def image_violation(drawing, image_count)
+        alt_text = drawing.alt_text
+        return missing_alt_text_violation(drawing, image_count) if alt_text.nil?
+        return short_alt_text_violation(drawing, image_count, alt_text) if alt_text.length < @min_length
+
+        nil
+      end
+
+      def missing_alt_text_violation(drawing, image_count)
+        create_violation(
+          severity: :error,
+          message: "Image #{image_count} is missing alt text. " \
+                   "Alt text is required for accessibility.",
+          location: "Image #{image_count}",
+          element: drawing,
+        )
+      end
+
+      def short_alt_text_violation(drawing, image_count, alt_text)
+        create_violation(
+          severity: :warning,
+          message: "Image #{image_count} has alt text that is too short " \
+                   "(#{alt_text.length} characters, minimum: #{@min_length}). " \
+                   "Provide more descriptive alt text.",
+          location: "Image #{image_count}",
+          element: drawing,
+        )
       end
     end
   end
