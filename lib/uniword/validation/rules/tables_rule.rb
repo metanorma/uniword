@@ -34,32 +34,39 @@ module Uniword
         private
 
         def check_table(table, idx, issues)
-          # Get grid columns
-          grid = table.at_xpath(".//w:tblGrid", "w" => W_NS)
-          grid_cols = grid&.xpath(".//w:gridCol", "w" => W_NS)&.count || 0
-
+          grid_cols = grid_column_count(table)
           return if grid_cols.zero?
 
-          # Check each row
           table.xpath(".//w:tr", "w" => W_NS).each_with_index do |row, row_idx|
-            cells = row.xpath(".//w:tc", "w" => W_NS)
-            cell_span = cells.sum do |tc|
-              span = tc.at_xpath(".//w:gridSpan/@w:val", "w" => W_NS)
-              span ? span.value.to_i : 1
-            end
-
+            cell_span = row_cell_span(row)
             next if cell_span == grid_cols
 
-            issues << issue(
-              "Table #{idx + 1} row #{row_idx + 1}: expected #{grid_cols} " \
-              "columns, found #{cell_span}",
-              code: "DOC-060",
-              severity: "warning",
-              part: "word/document.xml",
-              suggestion: "Adjust gridSpan values or add/remove cells " \
-                          "to match the grid.",
-            )
+            issues << span_mismatch_issue(idx, row_idx, grid_cols, cell_span)
           end
+        end
+
+        def grid_column_count(table)
+          grid = table.at_xpath(".//w:tblGrid", "w" => W_NS)
+          grid&.xpath(".//w:gridCol", "w" => W_NS)&.count || 0
+        end
+
+        def row_cell_span(row)
+          row.xpath(".//w:tc", "w" => W_NS).sum do |tc|
+            span = tc.at_xpath(".//w:gridSpan/@w:val", "w" => W_NS)
+            span ? span.value.to_i : 1
+          end
+        end
+
+        def span_mismatch_issue(idx, row_idx, grid_cols, cell_span)
+          issue(
+            "Table #{idx + 1} row #{row_idx + 1}: expected #{grid_cols} " \
+            "columns, found #{cell_span}",
+            code: "DOC-060",
+            severity: "warning",
+            part: "word/document.xml",
+            suggestion: "Adjust gridSpan values or add/remove cells " \
+                        "to match the grid.",
+          )
         end
       end
     end
