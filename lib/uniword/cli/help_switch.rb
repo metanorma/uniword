@@ -20,22 +20,26 @@ module Uniword
 
       def start(given_args = ARGV, config = {})
         args = given_args.map(&:to_s)
-
-        if (help_idx = args.index { |a| HELP_FLAGS.include?(a) })
-          chain = args[0...help_idx]
-          if option_free_task_path?(chain)
-            return super(chain.unshift("help"), config)
-          end
-        end
-
-        if args.size == 1 && VERSION_FLAGS.include?(args[0])
-          return super(["version"], config)
-        end
+        chain = help_chain(args)
+        return super(["help"] + chain, config) if chain
+        return super(["version"], config) if version_switch?(args)
 
         super
       end
 
       private
+
+      def help_chain(args)
+        index = args.index { |a| HELP_FLAGS.include?(a) }
+        return nil unless index
+
+        chain = args[0...index]
+        chain if option_free_task_path?(chain)
+      end
+
+      def version_switch?(args)
+        args.size == 1 && VERSION_FLAGS.include?(args[0])
+      end
 
       def option_free_task_path?(chain)
         chain.all? { |a| !a.start_with?("-") }
