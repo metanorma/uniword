@@ -27,17 +27,19 @@ module Uniword
       # @return [Text, nil] The properly typed Text object
       def self.cast(value)
         case value
-        when Text
-          value
-        when nil
-          nil
-        else
-          content_str = value.to_s
-          text_obj = new(content: content_str)
-          text_obj.xml_space = "preserve" if preserve_whitespace?(content_str)
-          text_obj
+        when Text then value
+        when nil then nil
+        else cast_string(value)
         end
       end
+
+      def self.cast_string(value)
+        content_str = value.to_s
+        text_obj = new(content: content_str)
+        text_obj.xml_space = "preserve" if preserve_whitespace?(content_str)
+        text_obj
+      end
+      private_class_method :cast_string
 
       # Whether the content requires xml:space="preserve" per OOXML spec.
       # Leading/trailing spaces, tabs, and newlines all need preservation.
