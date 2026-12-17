@@ -120,16 +120,7 @@ module Uniword
               "Unknown page size: #{name}. Available: #{PAGE_SIZES.keys.join(', ')}"
       end
 
-      width, height = PAGE_SIZES[name]
-      if orientation == :landscape
-        self.page_width = height
-        self.page_height = width
-        self.orientation = "landscape"
-      else
-        self.page_width = width
-        self.page_height = height
-        self.orientation = "portrait"
-      end
+      apply_orientation(*PAGE_SIZES[name], orientation)
     end
 
     # Set multi-column layout
@@ -164,6 +155,13 @@ distance: 360)
     attr_accessor :page_size
 
     private
+
+    def apply_orientation(width, height, orientation)
+      landscape = orientation == :landscape
+      self.page_width = landscape ? height : width
+      self.page_height = landscape ? width : height
+      self.orientation = landscape ? "landscape" : "portrait"
+    end
 
     def validate_orientation
       return unless orientation && !ORIENTATIONS.include?(orientation)
