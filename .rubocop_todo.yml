@@ -87,7 +87,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 118
+# Offense count: 116
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -114,9 +114,7 @@ Metrics/AbcSize:
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/paragraph_border.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/resource/font_scheme_loader.rb'
     - 'lib/uniword/schema/model_generator.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
@@ -177,7 +175,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 75
+# Offense count: 74
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -195,7 +193,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
-    - 'lib/uniword/ooxml/schema/child_definition.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
@@ -222,7 +219,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 164
+# Offense count: 157
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -253,14 +250,9 @@ Metrics/MethodLength:
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/mhtml/math_converter.rb'
-    - 'lib/uniword/ooxml/package_file.rb'
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
-    - 'lib/uniword/ooxml/schema/child_definition.rb'
     - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
-    - 'lib/uniword/paragraph_border.rb'
-    - 'lib/uniword/quality/quality_report.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/resource/font_scheme_loader.rb'
     - 'lib/uniword/resource/theme_processor.rb'
     - 'lib/uniword/resource/theme_transition.rb'
     - 'lib/uniword/review/accept_reject.rb'
