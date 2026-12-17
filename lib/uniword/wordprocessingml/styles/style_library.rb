@@ -59,11 +59,7 @@ module Uniword
         @version = config[:version]
         @description = config[:description]
 
-        @paragraph_styles = load_paragraph_styles(config[:paragraph_styles] || {})
-        @character_styles = load_character_styles(config[:character_styles] || {})
-        @list_styles = load_list_styles(config[:list_styles] || {})
-        @table_styles = load_table_styles(config[:table_styles] || {})
-        @semantic_styles = load_semantic_styles(config[:semantic_styles] || {})
+        load_style_sets(config)
       end
 
       # Get paragraph style definition
@@ -168,6 +164,14 @@ module Uniword
       end
 
       private
+
+      def load_style_sets(config)
+        @paragraph_styles = load_paragraph_styles(config[:paragraph_styles] || {})
+        @character_styles = load_character_styles(config[:character_styles] || {})
+        @list_styles = load_list_styles(config[:list_styles] || {})
+        @table_styles = load_table_styles(config[:table_styles] || {})
+        @semantic_styles = load_semantic_styles(config[:semantic_styles] || {})
+      end
 
       # Load paragraph styles from configuration
       #
