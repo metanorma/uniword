@@ -33,9 +33,7 @@ initials: nil)
       def <<(element)
         case element
         when String
-          para = Wordprocessingml::Paragraph.new
-          para.runs << Wordprocessingml::Run.new(text: element)
-          @model.paragraphs << para
+          append_string(element)
         when Wordprocessingml::Paragraph
           @model.paragraphs << element
         else
@@ -47,6 +45,14 @@ initials: nil)
       # Return the underlying Comment model
       def build
         @model
+      end
+
+      private
+
+      def append_string(text)
+        para = Wordprocessingml::Paragraph.new
+        para.runs << Wordprocessingml::Run.new(text: text)
+        @model.paragraphs << para
       end
     end
   end
