@@ -173,7 +173,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 74
+# Offense count: 73
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -195,7 +195,6 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/theme/media_file.rb'
     - 'lib/uniword/themes/theme.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
@@ -217,7 +216,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 148
+# Offense count: 139
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -253,13 +252,8 @@ Metrics/MethodLength:
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/review/review_manager.rb'
     - 'lib/uniword/styleset.rb'
-    - 'lib/uniword/template/filler.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
-    - 'lib/uniword/template/helpers/loop_helper.rb'
-    - 'lib/uniword/template_manager.rb'
-    - 'lib/uniword/theme/media_file.rb'
     - 'lib/uniword/theme/theme_applicator.rb'
-    - 'lib/uniword/theme/theme_loader.rb'
     - 'lib/uniword/theme/theme_package_reader.rb'
     - 'lib/uniword/transformation/html_to_ooxml_converter.rb'
     - 'lib/uniword/transformation/ooxml_to_html_converter.rb'
