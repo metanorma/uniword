@@ -21,6 +21,15 @@ module Uniword
     # @example Save theme
     #   ThmxPackage.to_file(theme, 'output.thmx')
     class ThmxPackage < Lutaml::Model::Serializable
+      REQUIRED_FILES = {
+        "[Content_Types].xml" =>
+          -> { ContentTypes.generate_for_theme },
+        "_rels/.rels" =>
+          -> { Relationships::Relationships.generate_theme_package_rels },
+        "theme/_rels/theme1.xml.rels" =>
+          -> { Relationships::Relationships.generate_theme_rels },
+      }.freeze
+
       # Theme (the only content in a .thmx file)
       attribute :theme, Drawingml::Theme
 
@@ -103,23 +112,9 @@ module Uniword
       # @param zip_content [Hash] The ZIP content hash
       # @return [void]
       def self.add_required_files(zip_content)
-        # Add [Content_Types].xml if not present
-        unless zip_content["[Content_Types].xml"]
-          zip_content["[Content_Types].xml"] =
-            ContentTypes.generate_for_theme.to_xml(declaration: true)
+        REQUIRED_FILES.each do |path, generator|
+          zip_content[path] ||= generator.call.to_xml(declaration: true)
         end
-
-        # Add _rels/.rels if not present
-        unless zip_content["_rels/.rels"]
-          zip_content["_rels/.rels"] =
-            Relationships::Relationships.generate_theme_package_rels.to_xml(declaration: true)
-        end
-
-        # Add theme/_rels/theme1.xml.rels if not present (optional but recommended)
-        return if zip_content["theme/_rels/theme1.xml.rels"]
-
-        zip_content["theme/_rels/theme1.xml.rels"] =
-          Relationships::Relationships.generate_theme_rels.to_xml(declaration: true)
       end
 
       private_class_method :add_required_files
