@@ -24,9 +24,7 @@ module Uniword
         validate_path(docx_path)
 
         doc = DocumentFactory.from_file(docx_path)
-        config = doc.styles_configuration
-
-        styles_data = config.styles.map do |style|
+        styles_data = doc.styles_configuration.styles.map do |style|
           style_to_hash(style)
         end
 
