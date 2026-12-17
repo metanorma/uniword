@@ -37,17 +37,9 @@ module Uniword
                      default: false
     def setup(input_path, output_path)
       opts = setup_options
-      unless opts
-        say "Error: specify at least one of --size, --orientation, " \
-            "--margins, --margin-top/right/bottom/left", :red
-        exit 1
-      end
-
+      exit_with_usage_error unless opts
       say "Loading document #{input_path}...", :green if options[:verbose]
-
-      sections = apply_setup(input_path, output_path, opts)
-      say "Page setup applied to #{sections} section(s) in #{output_path}",
-          :green
+      report_setup(apply_setup(input_path, output_path, opts), output_path)
     rescue Uniword::Error => e
       handle_error(e)
     rescue StandardError => e
@@ -55,6 +47,17 @@ module Uniword
     end
 
     private
+
+    def report_setup(sections, output_path)
+      say "Page setup applied to #{sections} section(s) in #{output_path}",
+          :green
+    end
+
+    def exit_with_usage_error
+      say "Error: specify at least one of --size, --orientation, " \
+          "--margins, --margin-top/right/bottom/left", :red
+      exit 1
+    end
 
     def setup_options
       map = base_setup_options.merge(margin_setup_options)
