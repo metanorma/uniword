@@ -27,11 +27,6 @@ Lint/EmptyBlock:
     - 'spec/uniword/infrastructure/zip_extractor_spec.rb'
 
 # Offense count: 3
-Lint/IneffectiveAccessModifier:
-  Exclude:
-    - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
-
-# Offense count: 3
 # Configuration parameters: AllowedParentClasses.
 Lint/MissingSuper:
   Exclude:
@@ -86,7 +81,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 108
+# Offense count: 105
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -102,9 +97,7 @@ Metrics/AbcSize:
     - 'lib/uniword/diff/formatter.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/diff/redline_result.rb'
-    - 'lib/uniword/docx/part_loader/raw_part_loader.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/docx/reconciler.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
@@ -166,7 +159,7 @@ Metrics/BlockLength:
 Metrics/BlockNesting:
   Max: 4
 
-# Offense count: 68
+# Offense count: 66
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -176,11 +169,9 @@ Metrics/CyclomaticComplexity:
     - 'lib/uniword/accessibility/rules/table_headers_rule.rb'
     - 'lib/uniword/builder/table_builder.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
-    - 'lib/uniword/docx/part_loader/raw_part_loader.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
-    - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
@@ -204,7 +195,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 119
+# Offense count: 109
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -222,15 +213,10 @@ Metrics/MethodLength:
     - 'lib/uniword/diff/formatter.rb'
     - 'lib/uniword/diff/package_diff_result.rb'
     - 'lib/uniword/diff/redline_result.rb'
-    - 'lib/uniword/docx/part_loader/raw_part_loader.rb'
     - 'lib/uniword/docx/profile.rb'
-    - 'lib/uniword/docx/reconciler.rb'
     - 'lib/uniword/drawingml/theme.rb'
     - 'lib/uniword/generation/structured_text_parser.rb'
     - 'lib/uniword/math/plurimath_adapter.rb'
-    - 'lib/uniword/mhtml/math_converter.rb'
-    - 'lib/uniword/ooxml/schema/attribute_definition.rb'
-    - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
     - 'lib/uniword/review/review_manager.rb'
     - 'lib/uniword/styleset.rb'
