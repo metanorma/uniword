@@ -10,47 +10,57 @@ module Uniword
       #
       # WCAG 2.4.6 Level AA: Headings and labels describe topic or purpose
       class DescriptiveHeadingsRule < AccessibilityRule
+        GENERIC_HEADINGS = %w[heading section part introduction conclusion].freeze
+
         # Check document headings for descriptiveness
         #
         # @param document [Document] Document to check
         # @return [Array<AccessibilityViolation>] Found violations
         def check(document)
-          violations = []
+          return [] unless @config[:check_descriptiveness]
 
-          return violations unless @config[:check_descriptiveness]
-
-          headings = extract_headings(document)
-
-          headings.each_with_index do |heading, index|
-            text = extract_heading_text(heading[:paragraph])
-
-            # Check minimum length
-            if text && @config[:min_heading_length] && (text.length < @config[:min_heading_length])
-              violations << create_violation(
-                message: "Heading #{index + 1} is too short to be descriptive: '#{text}'",
-                element: heading[:paragraph],
-                severity: @config[:severity] || :warning,
-                suggestion: @config[:suggestion] ||
-                  "Use descriptive headings that clearly describe content",
-              )
-            end
-
-            # Check for generic headings
-            generic_headings = %w[heading section part introduction conclusion]
-            next unless text && generic_headings.any?(text.downcase)
-
-            violations << create_violation(
-              message: "Heading #{index + 1} is too generic: '#{text}'",
-              element: heading[:paragraph],
-              severity: :warning,
-              suggestion: "Make headings specific to the content they describe",
-            )
+          extract_headings(document).each_with_index.flat_map do |heading, index|
+            heading_violations(heading, index)
           end
-
-          violations
         end
 
         private
+
+        def heading_violations(heading, index)
+          text = extract_heading_text(heading[:paragraph])
+          violations = []
+          violations << short_heading_violation(heading, index, text) if short_heading?(text)
+          violations << generic_heading_violation(heading, index, text) if generic_heading?(text)
+          violations
+        end
+
+        def short_heading?(text)
+          text && @config[:min_heading_length] &&
+            text.length < @config[:min_heading_length]
+        end
+
+        def generic_heading?(text)
+          text && GENERIC_HEADINGS.any?(text.downcase)
+        end
+
+        def short_heading_violation(heading, index, text)
+          create_violation(
+            message: "Heading #{index + 1} is too short to be descriptive: '#{text}'",
+            element: heading[:paragraph],
+            severity: @config[:severity] || :warning,
+            suggestion: @config[:suggestion] ||
+              "Use descriptive headings that clearly describe content",
+          )
+        end
+
+        def generic_heading_violation(heading, index, text)
+          create_violation(
+            message: "Heading #{index + 1} is too generic: '#{text}'",
+            element: heading[:paragraph],
+            severity: :warning,
+            suggestion: "Make headings specific to the content they describe",
+          )
+        end
 
         # Extract headings from document
         #
