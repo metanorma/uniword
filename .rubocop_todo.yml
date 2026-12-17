@@ -87,7 +87,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 131
+# Offense count: 129
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -148,8 +148,6 @@ Metrics/AbcSize:
     - 'lib/uniword/validation/rules/theme_completeness_rule.rb'
     - 'lib/uniword/validation/validation_result.rb'
     - 'lib/uniword/wordprocessingml/document_styling.rb'
-    - 'lib/uniword/wordprocessingml/endnotes.rb'
-    - 'lib/uniword/wordprocessingml/footnotes.rb'
     - 'lib/uniword/wordprocessingml/paragraph_borders.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/run_properties/merging.rb'
@@ -236,7 +234,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 181
+# Offense count: 178
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -318,11 +316,8 @@ Metrics/MethodLength:
     - 'lib/uniword/validation/rules/theme_completeness_rule.rb'
     - 'lib/uniword/validation/schema_registry.rb'
     - 'lib/uniword/validation/validation_result.rb'
-    - 'lib/uniword/validation/validators/document_semantics_validator.rb'
     - 'lib/uniword/wordprocessingml/character_style.rb'
     - 'lib/uniword/wordprocessingml/document_styling.rb'
-    - 'lib/uniword/wordprocessingml/instr_text.rb'
-    - 'lib/uniword/wordprocessingml/page_setup.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'lib/uniword/wordprocessingml/run_properties/merging.rb'
     - 'lib/uniword/wordprocessingml/settings.rb'
