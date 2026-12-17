@@ -89,7 +89,13 @@ module Uniword
       WML_NS = Uniword::Ooxml::Namespaces::WordProcessingML
 
       def self.define(element_name, class_name)
-        klass = Class.new(Lutaml::Model::Serializable) do
+        klass = build_class(element_name)
+        Properties.const_set(class_name, klass)
+        klass
+      end
+
+      def self.build_class(element_name)
+        Class.new(Lutaml::Model::Serializable) do
           include BooleanElement
 
           attribute :val, Ooxml::Types::WmlVal, default: nil
@@ -98,14 +104,11 @@ module Uniword
           xml do
             element element_name
             namespace WML_NS
-            map_attribute "val", to: :val, render_nil: false,
-                                 render_default: false
+            map_attribute "val", to: :val, render_nil: false, render_default: false
           end
         end
-
-        Properties.const_set(class_name, klass)
-        klass
       end
+      private_class_method :build_class
     end
   end
 end
