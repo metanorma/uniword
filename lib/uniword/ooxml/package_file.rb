@@ -54,21 +54,10 @@ module Uniword
       # @return [String] Path to temporary extraction directory
       # @raise [ArgumentError] if file doesn't exist or is invalid
       def extract
-        unless File.exist?(@path)
-          raise ArgumentError,
-                "File not found: #{@path}"
-        end
+        raise ArgumentError, "File not found: #{@path}" unless File.exist?(@path)
 
         @extracted_dir = Dir.mktmpdir("uniword-package-")
-
-        Zip::File.open(@path) do |zip_file|
-          zip_file.each do |entry|
-            target_path = File.join(@extracted_dir, entry.name)
-            FileUtils.mkdir_p(File.dirname(target_path))
-            entry.extract(target_path)
-          end
-        end
-
+        Zip::File.open(@path) { |zip_file| extract_entries(zip_file) }
         @extracted_dir
       end
 
@@ -83,23 +72,10 @@ module Uniword
       def package(output_path)
         raise "Must extract before packaging" unless @extracted_dir
 
-        # Ensure output directory exists
         FileUtils.mkdir_p(File.dirname(output_path))
-
         Zip::File.open(output_path, create: true) do |zipfile|
-          Dir.glob(File.join(@extracted_dir, "**", "*")).each do |file_path|
-            next if File.directory?(file_path)
-
-            # Calculate relative path within package
-            relative_path = file_path.sub("#{@extracted_dir}/", "")
-
-            # Skip if entry already exists (prevents duplicates)
-            next if zipfile.find_entry(relative_path)
-
-            zipfile.add(relative_path, file_path)
-          end
+          add_package_entries(zipfile)
         end
-
         output_path
       end
 
@@ -224,6 +200,27 @@ module Uniword
       def self.create_empty_package_path
         raise NotImplementedError,
               "#{name} must implement create_empty_package_path or provide template_path"
+      end
+
+      private
+
+      def extract_entries(zip_file)
+        zip_file.each do |entry|
+          target_path = File.join(@extracted_dir, entry.name)
+          FileUtils.mkdir_p(File.dirname(target_path))
+          entry.extract(target_path)
+        end
+      end
+
+      def add_package_entries(zipfile)
+        Dir.glob(File.join(@extracted_dir, "**", "*")).each do |file_path|
+          next if File.directory?(file_path)
+
+          relative_path = file_path.sub("#{@extracted_dir}/", "")
+          next if zipfile.find_entry(relative_path)
+
+          zipfile.add(relative_path, file_path)
+        end
       end
     end
   end
