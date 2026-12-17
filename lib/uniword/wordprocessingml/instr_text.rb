@@ -22,16 +22,7 @@ module Uniword
       end
 
       def initialize(attrs = {})
-        if attrs.is_a?(Hash)
-          text_val = attrs.delete(:text) || attrs[:content]
-          if text_val.is_a?(String)
-            if Text.preserve_whitespace?(text_val)
-              attrs[:xml_space] =
-                "preserve"
-            end
-            attrs[:content] = [text_val] unless attrs.key?(:content)
-          end
-        end
+        normalize_attrs(attrs) if attrs.is_a?(Hash)
         super
       end
 
@@ -45,6 +36,16 @@ module Uniword
 
       def to_s
         text.to_s
+      end
+
+      private
+
+      def normalize_attrs(attrs)
+        text_val = attrs.delete(:text) || attrs[:content]
+        return unless text_val.is_a?(String)
+
+        attrs[:xml_space] = "preserve" if Text.preserve_whitespace?(text_val)
+        attrs[:content] = [text_val] unless attrs.key?(:content)
       end
     end
   end
