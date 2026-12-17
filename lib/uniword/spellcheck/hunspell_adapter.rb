@@ -81,19 +81,16 @@ module Uniword
       # @param output [String] Raw hunspell output
       # @return [Array<String>] Parsed suggestions
       def parse_suggestions(output)
-        suggestions = []
-        output.each_line do |line|
-          next unless line.start_with?("&")
+        output.each_line.flat_map { |line| line_suggestions(line) }
+      end
 
-          # Format: & original count offset: suggest1, suggest2, ...
-          _prefix, rest = line.split(": ", 2)
-          next unless rest
+      def line_suggestions(line)
+        return [] unless line.start_with?("&")
 
-          suggestions.concat(
-            rest.strip.split(", ").map(&:strip),
-          )
-        end
-        suggestions
+        _prefix, rest = line.split(": ", 2)
+        return [] unless rest
+
+        rest.strip.split(", ").map(&:strip)
       end
     end
   end
