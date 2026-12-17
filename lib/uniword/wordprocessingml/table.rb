@@ -55,10 +55,7 @@ module Uniword
       def columns
         return [] if rows.empty?
 
-        max_cols = rows.map { |r| r.cells&.count || 0 }.max || 0
-        (0...max_cols).map do |col_idx|
-          rows.filter_map { |r| r.cells&.[](col_idx) }
-        end
+        (0...column_count).map { |col_idx| column_cells(col_idx) }
       end
 
       # Accept a visitor (Visitor pattern)
@@ -67,6 +64,12 @@ module Uniword
       # @return [void]
       def accept(visitor)
         visitor.visit_table(self)
+      end
+
+      private
+
+      def column_cells(col_idx)
+        rows.filter_map { |row| row.cells&.[](col_idx) }
       end
     end
   end
