@@ -24,33 +24,35 @@ module Uniword
           doc = context.document_xml
           return issues unless doc
 
-          # Check if theme attributes are used
-          uses_theme = doc.root.xpath(".//@w:val",
-                                      "w" => W_NS).any? do |attr|
+          report_missing_theme_relationship(context, issues) if uses_theme?(doc)
+          check_theme_well_formed(context, issues) if theme_part_present?(context)
+          issues
+        end
+
+        def uses_theme?(doc)
+          doc.root.xpath(".//@w:val", "w" => W_NS).any? do |attr|
             attr.value&.start_with?("theme")
           end
+        end
 
-          has_theme_rels = context.relationships.any? do |r|
-            r[:type]&.include?("theme")
-          end
+        def has_theme_relationship?(context)
+          context.relationships.any? { |rel| rel[:type]&.include?("theme") }
+        end
 
-          # DOC-080: Theme referenced but not available
-          if uses_theme && !has_theme_rels && !context.part_exists?("word/theme/theme1.xml")
-            issues << issue(
-              "Document uses theme colors/fonts but no theme relationship exists",
-              part: "word/document.xml",
-              suggestion: "Add a theme relationship in document.xml.rels " \
-                          "pointing to word/theme/theme1.xml.",
-            )
-          end
+        def theme_part_present?(context)
+          context.part_exists?("word/theme/theme1.xml")
+        end
 
-          # DOC-081: Theme part well-formed
-          if context.part_exists?("word/theme/theme1.xml")
-            check_theme_well_formed(context,
-                                    issues)
-          end
+        # DOC-080: Theme referenced but not available
+        def report_missing_theme_relationship(context, issues)
+          return if has_theme_relationship?(context) || theme_part_present?(context)
 
-          issues
+          issues << issue(
+            "Document uses theme colors/fonts but no theme relationship exists",
+            part: "word/document.xml",
+            suggestion: "Add a theme relationship in document.xml.rels " \
+                        "pointing to word/theme/theme1.xml.",
+          )
         end
 
         private
@@ -59,11 +61,16 @@ module Uniword
           raw = context.part_raw("word/theme/theme1.xml")
           return unless raw
 
-          doc = Moxml.parse(raw)
-          root = doc.root
+          root = Moxml.parse(raw).root
           return if root&.name == "theme"
 
-          issues << issue(
+          issues << invalid_root_issue
+        rescue Moxml::ParseError => e
+          issues << malformed_theme_issue(e)
+        end
+
+        def invalid_root_issue
+          issue(
             "Theme part root element is not <a:theme>",
             code: "DOC-081",
             severity: "error",
@@ -71,9 +78,11 @@ module Uniword
             suggestion: "The theme part should have <a:theme> as its " \
                         "root element per DrawingML specification.",
           )
-        rescue Moxml::ParseError => e
-          issues << issue(
-            "Theme part is malformed: #{e.message}",
+        end
+
+        def malformed_theme_issue(error)
+          issue(
+            "Theme part is malformed: #{error.message}",
             code: "DOC-081",
             severity: "error",
             part: "word/theme/theme1.xml",
