@@ -83,9 +83,6 @@ module Uniword
       # Pattern for theme parts
       THEME_PATTERN = %r{\Aword/theme/theme\d+\.xml\z}
 
-      # Pattern for relationship parts
-      RELS_PATTERN = %r{_rels/.*\.rels\z}
-
       attr_reader :schemas_dir
 
       def initialize(schemas_dir: nil)
@@ -134,7 +131,7 @@ module Uniword
       # @return [String, nil] XSD path relative to schemas_dir
       def primary_schema_for_part(part_name)
         return SCHEMA_PART_PATHS[part_name] if SCHEMA_PART_PATHS.key?(part_name)
-        return "ecma/opc-relationships.xsd" if part_name.match?(RELS_PATTERN)
+        return "ecma/opc-relationships.xsd" if rels_part?(part_name)
         return "microsoft/wml-2010.xsd" if wordml_part?(part_name)
         return "iso/dml-main.xsd" if part_name.match?(THEME_PATTERN)
 
@@ -185,6 +182,10 @@ module Uniword
       end
 
       private
+
+      def rels_part?(part_name)
+        part_name.include?("_rels/") && part_name.end_with?(".rels")
+      end
 
       def wordml_part?(part_name)
         WORDML_PARTS.include?(part_name) ||
