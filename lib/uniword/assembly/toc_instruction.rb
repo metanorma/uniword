@@ -46,16 +46,32 @@ module Uniword
       #   instr.to_s # => "TOC \\o \"1-3\" \\h \\z \\u"
       def to_s
         parts = ["TOC"]
-
-        parts << "\\o \"#{outline_levels}\"" if outline_levels
-        parts << '\\h' if hyperlinks
-        parts << '\\z' if hidden_formats
-        parts << '\\u' if use_paragraph_outline
-        parts << '\\w' if preserve_tabs
-        parts << "\\s \"#{separator}\"" if separator
-        parts << "\\l \"#{leader}\"" if leader
-
+        parts << outline_switch if outline_levels
+        parts.concat(boolean_switches)
+        parts << separator_switch if separator
+        parts << leader_switch if leader
         parts.join(" ")
+      end
+
+      def outline_switch
+        "\\o \"#{outline_levels}\""
+      end
+
+      def boolean_switches
+        switches = []
+        switches << '\\h' if hyperlinks
+        switches << '\\z' if hidden_formats
+        switches << '\\u' if use_paragraph_outline
+        switches << '\\w' if preserve_tabs
+        switches
+      end
+
+      def separator_switch
+        "\\s \"#{separator}\""
+      end
+
+      def leader_switch
+        "\\l \"#{leader}\""
       end
 
       # Parse a TOC field instruction string.
@@ -69,23 +85,23 @@ module Uniword
         return nil if str.nil? || str.strip.empty?
 
         instr = new
+        instr.outline_levels = extract_quoted(str, /\\o\s+"([^"]+)"/)
+        assign_switches(instr, str)
+        instr.separator = extract_quoted(str, /\\s\s+"([^"]+)"/)
+        instr.leader = extract_quoted(str, /\\l\s+"([^"]+)"/)
+        instr
+      end
 
-        # Parse outline levels: \o "1-3"
-        instr.outline_levels = ::Regexp.last_match(1) if str =~ /\\o\s+"([^"]+)"/
-
-        # Parse switches
+      def self.assign_switches(instr, str)
         instr.hyperlinks = str.include?('\\h')
         instr.hidden_formats = str.include?('\\z')
         instr.use_paragraph_outline = str.include?('\\u')
         instr.preserve_tabs = str.include?('\\w')
+      end
 
-        # Parse separator: \s "separator"
-        instr.separator = ::Regexp.last_match(1) if str =~ /\\s\s+"([^"]+)"/
-
-        # Parse leader: \l "leader"
-        instr.leader = ::Regexp.last_match(1) if str =~ /\\l\s+"([^"]+)"/
-
-        instr
+      def self.extract_quoted(str, pattern)
+        match = str.match(pattern)
+        match && match[1]
       end
     end
   end
