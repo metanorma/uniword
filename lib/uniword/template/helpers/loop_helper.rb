@@ -57,18 +57,11 @@ module Uniword
         def extract_loop_elements(start_marker, end_marker, document)
           elements = []
           in_loop = false
-
           document.paragraphs.each do |para|
-            # Check if this is the start marker's element
             in_loop = true if para == start_marker.element
-
-            # Collect elements in loop
             elements << para if in_loop && para != start_marker.element
-
-            # Check if this is the end marker's element
             break if para == end_marker.element
           end
-
           elements
         end
 
@@ -99,18 +92,11 @@ module Uniword
         # @return [void]
         def fill_variables(element)
           resolver = @context.create_resolver
-
-          # Find and replace variables in element
-          # This is simplified - full implementation would
-          # recursively process all text nodes
           return unless element.is_a?(Uniword::Wordprocessingml::Run)
 
-          text = element.text_string
-          # Simple variable replacement ({{var}})
-          text.scan(/\{\{([^@].+?)\}\}/).each do |match|
+          element.text_string.scan(/\{\{([^@].+?)\}\}/).each do |match|
             var_name = match[0]
-            value = resolver.resolve(var_name)
-            element.substitute("{{#{var_name}}}", value.to_s)
+            element.substitute("{{#{var_name}}}", resolver.resolve(var_name).to_s)
           end
         end
       end
