@@ -73,16 +73,8 @@ module Uniword
       #
       # @return [String]
       def summary
-        parts = SOURCES.filter_map do |kind|
-          count = @filled[kind]
-          "#{count} #{kind} placeholder(s)" if count.positive?
-        end
-
-        summary = if parts.empty?
-                    "No placeholders filled."
-                  else
-                    filled_summary(parts)
-                  end
+        parts = filled_parts
+        summary = parts.empty? ? "No placeholders filled." : filled_summary(parts)
         summary += missing_summary if missing.any?
         summary
       end
@@ -108,6 +100,13 @@ module Uniword
       end
 
       private
+
+      def filled_parts
+        SOURCES.filter_map do |kind|
+          count = @filled[kind]
+          "#{count} #{kind} placeholder(s)" if count.positive?
+        end
+      end
 
       def filled_summary(parts)
         "Filled #{total_filled} placeholder(s) (#{parts.join(', ')})."
