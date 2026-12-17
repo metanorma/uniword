@@ -26,11 +26,10 @@ Lint/EmptyBlock:
     - 'spec/performance/benchmark_suite_spec.rb'
     - 'spec/uniword/infrastructure/zip_extractor_spec.rb'
 
-# Offense count: 4
+# Offense count: 3
 Lint/IneffectiveAccessModifier:
   Exclude:
     - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
-    - 'lib/uniword/stylesets/package.rb'
 
 # Offense count: 3
 # Configuration parameters: AllowedParentClasses.
@@ -87,7 +86,7 @@ Lint/UselessConstantScoping:
   Exclude:
     - 'lib/uniword/cli/main.rb'
 
-# Offense count: 116
+# Offense count: 115
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -115,7 +114,6 @@ Metrics/AbcSize:
     - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/ooxml/custom_properties.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/schema/model_generator.rb'
     - 'lib/uniword/section.rb'
     - 'lib/uniword/styleset.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
@@ -219,7 +217,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 157
+# Offense count: 148
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -253,13 +251,8 @@ Metrics/MethodLength:
     - 'lib/uniword/ooxml/schema/attribute_definition.rb'
     - 'lib/uniword/ooxml/schema/ooxml_schema.rb'
     - 'lib/uniword/quality/rules/heading_hierarchy_rule.rb'
-    - 'lib/uniword/resource/theme_processor.rb'
-    - 'lib/uniword/resource/theme_transition.rb'
-    - 'lib/uniword/review/accept_reject.rb'
     - 'lib/uniword/review/review_manager.rb'
-    - 'lib/uniword/schema/model_generator.rb'
     - 'lib/uniword/styleset.rb'
-    - 'lib/uniword/stylesets/package.rb'
     - 'lib/uniword/template/filler.rb'
     - 'lib/uniword/template/helpers/filter_helper.rb'
     - 'lib/uniword/template/helpers/loop_helper.rb'
