@@ -97,18 +97,22 @@ module Uniword
       end
 
       # Get the value from whichever variant type is set
+      VARIANT_VALUE_ATTRIBUTES = %i[
+        lpwstr lpstr bstr i4 i8 i2 i1 int ui4 ui8 ui2 ui1 uint r4 r8
+        decimal bool date filetime cy error clsid
+      ].freeze
+
       def value
-        lpwstr&.value || lpstr&.value || bstr&.value ||
-          i4&.value || i8&.value || i2&.value || i1&.value || int&.value ||
-          ui4&.value || ui8&.value || ui2&.value || ui1&.value || uint&.value ||
-          r4&.value || r8&.value || decimal&.value ||
-          bool&.value || date&.value || filetime&.value ||
-          cy&.value || error&.value || clsid&.value
+        VARIANT_VALUE_ATTRIBUTES.each do |attribute|
+          variant = method(attribute).call
+          return variant.value if variant&.value
+        end
+        nil
       end
 
       # Check if any variant type value is set
       def has_value?
-        !!value || !!empty || !!null || !!vector || !!array
+        !!value || %i[empty null vector array].any? { |attr| !!method(attr).call }
       end
     end
 
