@@ -23,29 +23,33 @@ module Uniword
         end
 
         def check(context)
-          issues = []
           doc = context.font_table_xml
-          return issues unless doc
+          return [] unless doc
 
-          doc.root.xpath(".//w:font", "w" => W_NS).each do |font|
-            name = font["w:name"]
-            sig = font.at_xpath("w:sig", "w" => W_NS)
-
-            next unless sig
-
-            missing = SIG_ATTRS.reject { |attr| sig["w:#{attr}"] }
-
-            next if missing.empty?
-
-            issues << issue(
-              "Font '#{name}' sig element missing attributes: #{missing.join(', ')}",
-              part: "word/fontTable.xml",
-              severity: "warning",
-              suggestion: "Add complete sig data for font '#{name}'.",
-            )
+          doc.root.xpath(".//w:font", "w" => W_NS).filter_map do |font|
+            font_issue(font)
           end
+        end
 
-          issues
+        private
+
+        def font_issue(font)
+          sig = font.at_xpath("w:sig", "w" => W_NS)
+          return nil unless sig
+
+          missing = SIG_ATTRS.reject { |attr| sig["w:#{attr}"] }
+          return nil if missing.empty?
+
+          build_issue(font["w:name"], missing)
+        end
+
+        def build_issue(name, missing)
+          issue(
+            "Font '#{name}' sig element missing attributes: #{missing.join(', ')}",
+            part: "word/fontTable.xml",
+            severity: "warning",
+            suggestion: "Add complete sig data for font '#{name}'.",
+          )
         end
       end
     end
