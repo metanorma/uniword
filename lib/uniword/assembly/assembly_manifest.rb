@@ -113,18 +113,15 @@ module Uniword
       #
       # @raise [ArgumentError] If manifest structure is invalid
       def validate_structure!
-        unless @raw_data.is_a?(Hash)
-          raise ArgumentError,
-                "Manifest must be a Hash"
-        end
-
-        unless @raw_data["document"].is_a?(Hash)
-          raise ArgumentError,
-                "Manifest must have 'document' key"
-        end
+        raise ArgumentError, "Manifest must be a Hash" unless @raw_data.is_a?(Hash)
 
         doc = @raw_data["document"]
+        raise ArgumentError, "Manifest must have 'document' key" unless doc.is_a?(Hash)
 
+        validate_document(doc)
+      end
+
+      def validate_document(doc)
         unless doc["output"]
           raise ArgumentError,
                 "Manifest must specify 'output' path"
@@ -165,22 +162,29 @@ module Uniword
       # @return [Array<Hash>] Normalized section configurations
       def parse_sections(sections)
         sections.map.with_index do |section, index|
-          unless section.is_a?(Hash)
-            raise ArgumentError,
-                  "Section at index #{index} must be a Hash"
-          end
-
-          unless section["component"]
-            raise ArgumentError,
-                  "Section at index #{index} must have 'component' key"
-          end
-
-          {
-            "component" => section["component"],
-            "options" => section["options"] || {},
-            "order" => section["order"],
-          }
+          parse_section(section, index)
         end
+      end
+
+      def parse_section(section, index)
+        validate_section!(section, index)
+        {
+          "component" => section["component"],
+          "options" => section["options"] || {},
+          "order" => section["order"],
+        }
+      end
+
+      def validate_section!(section, index)
+        unless section.is_a?(Hash)
+          raise ArgumentError,
+                "Section at index #{index} must be a Hash"
+        end
+
+        return if section["component"]
+
+        raise ArgumentError,
+              "Section at index #{index} must have 'component' key"
       end
 
       # Apply variable overrides.
