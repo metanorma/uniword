@@ -23,6 +23,14 @@ module Uniword
       #   result = helper.apply("hello", "upcase") # => "HELLO"
       #   result = helper.apply(date, "format", "%Y-%m-%d")
       class FilterHelper
+        SIMPLE_FILTERS = {
+          "upcase" => :upcase,
+          "downcase" => :downcase,
+          "capitalize" => :capitalize,
+          "strip" => :strip,
+          "reverse" => :reverse,
+        }.freeze
+
         # Apply filter to value
         #
         # @param value [Object] Value to filter
@@ -30,34 +38,37 @@ module Uniword
         # @param args [Array] Filter arguments
         # @return [Object] Filtered value
         def apply(value, filter_name, *args)
-          case filter_name.to_s
-          when "format"
-            apply_format(value, args.first || "%Y-%m-%d")
-          when "upcase"
-            value.to_s.upcase
-          when "downcase"
-            value.to_s.downcase
-          when "titleize"
-            titleize(value.to_s)
-          when "capitalize"
-            value.to_s.capitalize
-          when "currency"
-            apply_currency(value, args.first || "USD")
-          when "number"
-            apply_number_format(value, args.first)
-          when "truncate"
-            truncate(value.to_s, args.first&.to_i || 30)
-          when "strip"
-            value.to_s.strip
-          when "reverse"
-            value.to_s.reverse
-          else
-            # Unknown filter - return value unchanged
-            value
+          name = filter_name.to_s
+          case name
+          when "format" then apply_format(value, format_argument(args))
+          when "titleize" then titleize(value.to_s)
+          when "currency" then apply_currency(value, currency_argument(args))
+          when "number" then apply_number_format(value, args.first)
+          when "truncate" then truncate(value.to_s, truncate_length(args))
+          else apply_simple_filter(value, name)
           end
         end
 
         private
+
+        def format_argument(args)
+          args.first || "%Y-%m-%d"
+        end
+
+        def currency_argument(args)
+          args.first || "USD"
+        end
+
+        def truncate_length(args)
+          args.first&.to_i || 30
+        end
+
+        def apply_simple_filter(value, name)
+          method_name = SIMPLE_FILTERS[name]
+          return value unless method_name
+
+          value.to_s.method(method_name).call
+        end
 
         # Apply date/time formatting
         #
