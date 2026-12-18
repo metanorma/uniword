@@ -271,7 +271,7 @@ module Uniword
 
       # @return [Array] field values in declaration order, used for
       #   value equality
-      # rubocop:disable Metrics/AbcSize
+      # rubocop:disable-next Metrics/AbcSize
       def fields
         [key, kind, path, path_pattern, target, target_pattern,
          content_type, rel_type, extension, required, rels_scope,
@@ -279,7 +279,6 @@ module Uniword
          load_priority, document_attribute, package_attribute,
          copy_to_document, to_package_guard, to_package_type]
       end
-      # rubocop:enable Metrics/AbcSize
 
       private
 

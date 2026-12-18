@@ -2,17 +2,18 @@
 
 require "spec_helper"
 
+class TestRule < Uniword::Quality::QualityRule
+  def check(_document)
+    [create_violation(
+      severity: :error,
+      message: "Test violation",
+      location: "Test location",
+    )]
+  end
+end
+
 RSpec.describe Uniword::Quality::QualityRule do
   # Create a test rule class for testing
-  class TestRule < Uniword::Quality::QualityRule
-    def check(_document)
-      [create_violation(
-        severity: :error,
-        message: "Test violation",
-        location: "Test location",
-      )]
-    end
-  end
 
   describe "#initialize" do
     it "accepts configuration hash" do

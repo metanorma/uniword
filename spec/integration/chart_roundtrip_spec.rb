@@ -3,7 +3,7 @@
 require "spec_helper"
 require "securerandom"
 
-RSpec.describe "Chart Round-trip Integration" do
+RSpec.describe "Chart Round-trip Integration", type: :feature do
   describe "chart preservation" do
     it "preserves charts through round-trip" do
       temp_path = File.join(Dir.tmpdir,

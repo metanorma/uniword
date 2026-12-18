@@ -304,9 +304,8 @@ module Lint
     def eager_load_lib(report)
       # Sort is load-bearing, not redundant: Dir[] order is not sorted on
       # all platforms, and some files depend on load order.
-      # rubocop:disable Lint/RedundantDirGlobSort
+      # rubocop:disable-next Lint/RedundantDirGlobSort
       files = Dir[File.join(LIB_ROOT, "**", "*.rb")].sort
-      # rubocop:enable Lint/RedundantDirGlobSort
       files.each do |file|
         require file
       rescue StandardError, ScriptError => e

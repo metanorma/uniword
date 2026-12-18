@@ -4,7 +4,7 @@ require "spec_helper"
 
 # Referential integrity: allocator (builder) and legacy (template) paths
 # repair dangling references identically — repair-by-stripping on both.
-RSpec.describe "Reconciler referential integrity" do
+RSpec.describe "Reconciler referential integrity", type: :feature do
   let(:reconciler_class) { Uniword::Docx::Reconciler }
 
   let(:document_xml) do

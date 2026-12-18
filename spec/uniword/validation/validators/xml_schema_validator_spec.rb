@@ -6,6 +6,23 @@ require "zip"
 # MCE-aware preprocessing (TODO.refactor/06): extension attributes
 # declared ignorable are stripped before XSD validation; genuine
 # errors still surface.
+DOCUMENT_CONTENT_TYPES_XML =
+  '<?xml version="1.0"?>' \
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' \
+  '<Default Extension="rels" ' \
+  'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' \
+  '<Default Extension="xml" ContentType="application/xml"/>' \
+  '<Override PartName="/word/document.xml" ' \
+  'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' \
+  "</Types>"
+SETTINGS_CONTENT_TYPES_XML =
+  '<?xml version="1.0"?>' \
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' \
+  '<Default Extension="xml" ContentType="application/xml"/>' \
+  '<Override PartName="/word/settings.xml" ' \
+  'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' \
+  "</Types>"
+
 RSpec.describe Uniword::Validation::Validators::XmlSchemaValidator do
   let(:output_dir) { "tmp/xsd_validator_spec" }
   let(:validator) do
@@ -29,7 +46,7 @@ RSpec.describe Uniword::Validation::Validators::XmlSchemaValidator do
   def write_zip(path, document_xml)
     Zip::File.open(path, create: true) do |zip|
       zip.get_output_stream("[Content_Types].xml") do |f|
-        f.write(%(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>))
+        f.write(DOCUMENT_CONTENT_TYPES_XML)
       end
       zip.get_output_stream("word/document.xml") do |f|
         f.write(document_xml)
@@ -67,7 +84,7 @@ RSpec.describe Uniword::Validation::Validators::XmlSchemaValidator do
       settings_path = File.join(output_dir, "settings2.docx")
       Zip::File.open(settings_path, create: true) do |zip|
         zip.get_output_stream("[Content_Types].xml") do |f|
-          f.write(%(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>))
+          f.write(SETTINGS_CONTENT_TYPES_XML)
         end
         zip.get_output_stream("word/settings.xml") { |f| f.write(settings_xml) }
       end

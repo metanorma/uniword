@@ -48,7 +48,7 @@ module Uniword
       #   override (verbatim value from a loaded package)
       # @param content_type [String, nil] explicit content type
       #   override (verbatim value from a loaded package)
-      # rubocop:disable Metrics/ParameterLists
+      # rubocop:disable-next Metrics/ParameterLists
       def initialize(definition: nil, r_id: nil, target: nil, content: nil,
                      rel_type: nil, content_type: nil)
         @definition = definition
@@ -58,7 +58,6 @@ module Uniword
         @rel_type = rel_type
         @content_type = content_type
       end
-      # rubocop:enable Metrics/ParameterLists
 
       # Wrap a legacy raw-hash entry ({ content:/xml:, target: }) into
       # a Part. Subclasses override for family-specific keys (e.g.

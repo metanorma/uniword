@@ -12,6 +12,7 @@ module Uniword
       # @param ignore_case [Boolean] force case-insensitive (only
       #   applies when pattern is a String; Regexp keeps its own flags)
       def initialize(pattern:, replacement:, ignore_case: false)
+        super()
         @pattern = compile_pattern(pattern, ignore_case)
         @replacement = replacement
       end

@@ -10,7 +10,7 @@ RSpec.describe Uniword::Wordprocessingml::TrackChanges do
   end
 end
 
-RSpec.describe "DocumentRoot track-changes API" do
+RSpec.describe "DocumentRoot track-changes API", type: :feature do
   let(:doc) { Uniword::Wordprocessingml::DocumentRoot.new }
 
   it "starts with tracking off" do

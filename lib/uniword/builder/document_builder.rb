@@ -97,13 +97,17 @@ module Uniword
       def self.reset_template_body(root)
         return unless root.body
 
-        root.body.paragraphs.clear
-        root.body.tables.clear
-        root.body.structured_document_tags.clear
-        root.body.bookmark_starts.clear
-        root.body.bookmark_ends.clear
-        root.body.element_order = [] if root.body.element_order
+        clear_body_content(root.body)
         root.body.section_properties = nil
+      end
+
+      def self.clear_body_content(body)
+        body.paragraphs.clear
+        body.tables.clear
+        body.structured_document_tags.clear
+        body.bookmark_starts.clear
+        body.bookmark_ends.clear
+        body.element_order = [] if body.element_order
       end
       private_class_method :reset_template_body
 
@@ -149,22 +153,9 @@ module Uniword
       # @param element [Paragraph, Table, ParagraphBuilder, TableBuilder]
       # @return [self]
       def <<(element)
-        case element
-        when Wordprocessingml::Paragraph
-          @model.body.paragraphs << element
-          @model.body.append_to_element_order("p")
-        when Wordprocessingml::Table
-          @model.body.tables << element
-          @model.body.append_to_element_order("tbl")
-        when ParagraphBuilder
-          @model.body.paragraphs << element.build
-          @model.body.append_to_element_order("p")
-        when TableBuilder
-          @model.body.tables << element.build
-          @model.body.append_to_element_order("tbl")
-        else
-          raise ArgumentError, "Cannot add #{element.class} to document"
-        end
+        target, order = body_target_for(element)
+        target << prepare_body_element(element)
+        @model.body.append_to_element_order(order)
         self
       end
 
@@ -173,10 +164,10 @@ module Uniword
       # @param text [String, nil] Optional text content
       # @yield [ParagraphBuilder] Builder for configuration
       # @return [ParagraphBuilder] The paragraph builder
-      def paragraph(text = nil, &block)
+      def paragraph(text = nil)
         para = ParagraphBuilder.new(allocator: @allocator)
         para << text if text
-        block.call(para) if block_given?
+        yield(para) if block_given?
         self << para
         para
       end
@@ -200,7 +191,7 @@ module Uniword
       # @return [self]
       def page_break
         self << Wordprocessingml::Paragraph.new(
-          runs: [Builder.page_break]
+          runs: [Builder.page_break],
         )
         self
       end
@@ -209,9 +200,9 @@ module Uniword
       #
       # @yield [TableBuilder] Builder for table configuration
       # @return [TableBuilder] The table builder
-      def table(&block)
+      def table
         tbl = TableBuilder.new
-        block.call(tbl) if block_given?
+        yield(tbl) if block_given?
         self << tbl
         tbl
       end
@@ -222,19 +213,10 @@ module Uniword
       # @yield [SectionBuilder] Builder for section configuration
       # @return [SectionBuilder] The section builder
       def section(type: "nextPage")
-        body = @model.body
-        existing = body.section_properties
-        sec = SectionBuilder.new(document: existing ? nil : @model,
-                                 final: true)
-        sec.type = type
+        existing = @model.body.section_properties
+        sec = new_section_builder(existing, type)
         yield sec if block_given?
-        if existing
-          # Repeated calls keep the first section properties.
-          sec.header_models.each { |t, hf| store_final_section_part(:header, t, hf) }
-          sec.footer_models.each { |t, hf| store_final_section_part(:footer, t, hf) }
-        else
-          body.section_properties = sec.build
-        end
+        apply_section(sec, existing)
         sec
       end
 
@@ -261,9 +243,9 @@ module Uniword
       # @param type [String] Header type ('default', 'first', 'even')
       # @yield [HeaderFooterBuilder] Builder for header content
       # @return [HeaderFooterBuilder] The header/footer builder
-      def header(type: "default", &block)
+      def header(type: "default")
         hf = HeaderFooterBuilder.new(:header, type: type, allocator: @allocator)
-        block.call(hf) if block_given?
+        yield(hf) if block_given?
         store_final_section_part(:header, type, hf.build)
         hf
       end
@@ -273,9 +255,9 @@ module Uniword
       # @param type [String] Footer type ('default', 'first', 'even')
       # @yield [HeaderFooterBuilder] Builder for footer content
       # @return [HeaderFooterBuilder] The header/footer builder
-      def footer(type: "default", &block)
+      def footer(type: "default")
         hf = HeaderFooterBuilder.new(:footer, type: type, allocator: @allocator)
-        block.call(hf) if block_given?
+        yield(hf) if block_given?
         store_final_section_part(:footer, type, hf.build)
         hf
       end
@@ -297,9 +279,9 @@ module Uniword
       # @param type [Symbol] List type (:bullet, :decimal, :roman, :letter)
       # @yield [ListBuilder] Builder for list items
       # @return [ListBuilder] The list builder
-      def list(type: :bullet, &block)
+      def list(type: :bullet)
         lb = ListBuilder.new(self, type: type)
-        block.call(lb) if block_given?
+        yield(lb) if block_given?
         lb
       end
 
@@ -307,16 +289,16 @@ module Uniword
       #
       # @yield [ListBuilder] Builder for list items
       # @return [ListBuilder] The list builder
-      def numbered_list(&)
-        list(type: :decimal, &)
+      def numbered_list(&block)
+        list(type: :decimal, &block)
       end
 
       # Shorthand: create a bullet list
       #
       # @yield [ListBuilder] Builder for list items
       # @return [ListBuilder] The list builder
-      def bullet_list(&)
-        list(type: :bullet, &)
+      def bullet_list(&block)
+        list(type: :bullet, &block)
       end
 
       # Create a bookmark wrapping the next content
@@ -324,16 +306,11 @@ module Uniword
       # @param name [String] Bookmark name
       # @yield [ParagraphBuilder] Builder for bookmark content
       # @return [ParagraphBuilder] The paragraph builder
-      def bookmark(name, &block)
-        id = @allocator ? @allocator.alloc_bookmark_id : begin
-          @bookmark_counter ||= 0
-          @bookmark_counter += 1
-          @bookmark_counter.to_s
-        end
-
+      def bookmark(name)
+        id = bookmark_id
         para = ParagraphBuilder.new(allocator: @allocator)
         para << Wordprocessingml::BookmarkStart.new(id: id, name: name)
-        block.call(para) if block_given?
+        yield(para) if block_given?
         para << Wordprocessingml::BookmarkEnd.new(id: id)
         self << para
         para
@@ -344,8 +321,8 @@ module Uniword
       # @param text [String] Footnote text
       # @yield [ParagraphBuilder] Builder for rich footnote content
       # @return [Wordprocessingml::Run] Run with footnote reference
-      def footnote(text = nil, &)
-        @footnote_builder.footnote(text, &)
+      def footnote(text = nil, &block)
+        @footnote_builder.footnote(text, &block)
       end
 
       # Create an endnote and return a Run with an endnoteReference.
@@ -353,8 +330,8 @@ module Uniword
       # @param text [String] Endnote text
       # @yield [ParagraphBuilder] Builder for rich endnote content
       # @return [Wordprocessingml::Run] Run with endnote reference
-      def endnote(text = nil, &)
-        @footnote_builder.endnote(text, &)
+      def endnote(text = nil, &block)
+        @footnote_builder.endnote(text, &block)
       end
 
       # Apply or configure a document theme
@@ -362,10 +339,10 @@ module Uniword
       # @param name [String, nil] Theme name to apply
       # @yield [ThemeBuilder] Builder for theme customization
       # @return [ThemeBuilder] The theme builder
-      def theme(name = nil, &block)
+      def theme(name = nil)
         tb = ThemeBuilder.new(self)
         tb.apply(name) if name
-        block.call(tb) if block_given?
+        yield(tb) if block_given?
         tb
       end
 
@@ -375,9 +352,9 @@ module Uniword
       # @param base_on [String] Base style (default 'Normal')
       # @yield [StyleBuilder] Builder for style configuration
       # @return [StyleBuilder] The style builder
-      def define_style(name, base_on: "Normal", &block)
+      def define_style(name, base_on: "Normal")
         style = StyleBuilder.new(name, base_on: base_on)
-        block.call(style) if block_given?
+        yield(style) if block_given?
         @model.styles_configuration.add_style(style.build)
         style
       end
@@ -436,7 +413,7 @@ module Uniword
       def horizontal_rule(style: "single", color: "auto", size: 6)
         para = ParagraphBuilder.new(allocator: @allocator)
         para.borders(
-          bottom: { style: style, color: color, size: size }
+          bottom: { style: style, color: color, size: size },
         )
         para.spacing(after: 0)
         self << para
@@ -476,7 +453,8 @@ module Uniword
         para = Wordprocessingml::Paragraph.new
         para.runs << ImageBuilder.create_floating_run(
           self, path, width: width, height: height, alt_text: alt_text,
-                      align: align, wrap: wrap, behind_text: behind_text
+                      align: align, vertical_align: vertical_align, wrap: wrap,
+                      behind_text: behind_text
         )
         self << para
         self
@@ -493,19 +471,12 @@ module Uniword
       # @return [self]
       def watermark(text, font: "Calibri", size: 60, color: nil,
                     opacity: "0.3", angle: -45)
-        if text.nil?
-          (@model.headers ||= {}).delete("default")
-          return self
-        end
+        headers = (@model.headers ||= {})
+        return clear_watermark(headers) if text.nil?
 
-        para = WatermarkBuilder.build_paragraph(
-          text, font: font, size: size, color: color,
-                opacity: opacity, angle: angle
-        )
-
-        header = Wordprocessingml::Header.new
-        header.paragraphs << para
-        (@model.headers ||= {})["default"] = header
+        headers["default"] = watermark_header(text, font: font, size: size,
+                                                    color: color, opacity: opacity,
+                                                    angle: angle)
         self
       end
 
@@ -537,24 +508,14 @@ module Uniword
       # @return [Comment] The created Comment model
       # @raise [ArgumentError] when `on` is neither a Paragraph nor an
       #   index of an existing body paragraph
-      def comment(author:, text: nil, initials: nil, on: nil, &block)
-        comment_id = @allocator ? @allocator.alloc_comment_id : begin
-          @comment_counter ||= 0
-          @comment_counter += 1
-          @comment_counter.to_s
-        end
-        cb = CommentBuilder.new(
-          author: author,
-          comment_id: comment_id,
-          initials: initials
-        )
+      def comment(author:, text: nil, initials: nil, on: nil)
+        cb = CommentBuilder.new(author: author, comment_id: comment_id,
+                                initials: initials)
         cb << text if text
-        block.call(cb) if block_given?
+        yield(cb) if block_given?
         comment_obj = cb.build
         comments_part.add_comment(comment_obj)
-        CommentAnchorer.anchor(comment_anchor_target(on),
-                               comment_obj.comment_id)
-        ensure_comment_reference_style
+        anchor_comment(comment_obj, on)
         comment_obj
       end
 
@@ -578,9 +539,9 @@ module Uniword
       # @param style [String] Citation style (default 'APA')
       # @yield [BibliographyBuilder] Builder for source configuration
       # @return [BibliographyBuilder] The bibliography builder
-      def bibliography(style: "APA", &block)
+      def bibliography(style: "APA")
         bib = BibliographyBuilder.new(style: style)
-        block.call(bib) if block_given?
+        yield(bib) if block_given?
         bib.attach(self)
         bib
       end
@@ -603,17 +564,11 @@ module Uniword
       # @param height [Integer] Height in EMU (default 3200400 ≈ 3.5 inches)
       # @yield [ChartBuilder] Builder for chart configuration
       # @return [ChartBuilder] The chart builder
-      def chart(type: :bar, width: nil, height: nil, &block)
+      def chart(type: :bar, width: nil, height: nil)
         cb = ChartBuilder.new(chart_type: type)
         cb.dimensions(width: width, height: height) if width || height
-        block.call(cb) if block_given?
-
-        drawing = cb.build_drawing(self)
-        run = Wordprocessingml::Run.new
-        run.drawings << drawing
-        para = Wordprocessingml::Paragraph.new
-        para.runs << run
-        self << para
+        yield(cb) if block_given?
+        append_chart_paragraph(cb)
         cb
       end
 
@@ -660,38 +615,153 @@ module Uniword
 
       private
 
+      def body_target_for(element)
+        case element
+        when Wordprocessingml::Paragraph, ParagraphBuilder
+          [@model.body.paragraphs, "p"]
+        when Wordprocessingml::Table, TableBuilder
+          [@model.body.tables, "tbl"]
+        else
+          raise ArgumentError, "Cannot add #{element.class} to document"
+        end
+      end
+
+      def prepare_body_element(element)
+        if element.is_a?(ParagraphBuilder) || element.is_a?(TableBuilder)
+          return element.build
+        end
+
+        element
+      end
+
+      def new_section_builder(existing, type)
+        sec = SectionBuilder.new(document: existing ? nil : @model,
+                                 final: true)
+        sec.type = type
+        sec
+      end
+
+      def apply_section(sec, existing)
+        if existing
+          # Repeated calls keep the first section properties.
+          store_section_parts(sec)
+        else
+          @model.body.section_properties = sec.build
+        end
+      end
+
+      def clear_watermark(headers)
+        headers.delete("default")
+        self
+      end
+
+      def watermark_header(text, font:, size:, color:, opacity:, angle:)
+        para = WatermarkBuilder.build_paragraph(
+          text, font: font, size: size, color: color,
+                opacity: opacity, angle: angle
+        )
+        header = Wordprocessingml::Header.new
+        header.paragraphs << para
+        header
+      end
+
+      def anchor_comment(comment_obj, on)
+        CommentAnchorer.anchor(comment_anchor_target(on),
+                               comment_obj.comment_id)
+        ensure_comment_reference_style
+      end
+
+      def store_section_parts(sec)
+        sec.header_models.each do |type, hf|
+          store_final_section_part(:header, type, hf)
+        end
+        sec.footer_models.each do |type, hf|
+          store_final_section_part(:footer, type, hf)
+        end
+      end
+
+      def bookmark_id
+        return @allocator.alloc_bookmark_id if @allocator
+
+        @bookmark_counter ||= 0
+        @bookmark_counter += 1
+        @bookmark_counter.to_s
+      end
+
+      def comment_id
+        return @allocator.alloc_comment_id if @allocator
+
+        @comment_counter ||= 0
+        @comment_counter += 1
+        @comment_counter.to_s
+      end
+
+      def append_chart_paragraph(chart_builder)
+        run = Wordprocessingml::Run.new
+        run.drawings << chart_builder.build_drawing(self)
+        para = Wordprocessingml::Paragraph.new
+        para.runs << run
+        self << para
+      end
+
       # The document-level API targets the final section. Parts used
       # by earlier sections must keep their content, even if shared.
       def store_final_section_part(kind, type, content)
         type = type.to_s
-        parts = @model.header_footer_parts
-        candidates, final_id = final_section_part_candidates(kind, type)
-        part = candidates.find { |item| final_id && item.r_id == final_id }
-        part ||= candidates.find { |item| item.type == type }
-        if part
+        if (part = find_section_part(kind, type))
           part.content = content
           part.loaded = false
         else
-          parts << Docx::HeaderFooterPart.new(
-            kind: kind, type: type, content: content,
-            target: parts.next_target(kind),
-          )
+          append_section_part(kind, type, content)
         end
+      end
+
+      def find_section_part(kind, type)
+        candidates, final_id = final_section_part_candidates(kind, type)
+        part = candidates.find { |item| final_id && item.r_id == final_id }
+        part || candidates.find { |item| item.type == type }
+      end
+
+      def append_section_part(kind, type, content)
+        parts = @model.header_footer_parts
+        parts << Docx::HeaderFooterPart.new(
+          kind: kind, type: type, content: content,
+          target: parts.next_target(kind)
+        )
       end
 
       def final_section_part_candidates(kind, type)
         body = @model.body
         refs_method = "#{kind}_references"
-        earlier_ids = body.paragraphs.each_with_object(Set.new) do |para, ids|
-          section = para.properties&.section_properties
-          section&.public_send(refs_method)&.each { |ref| ids.add(ref.r_id) if ref.r_id }
+        earlier_ids = earlier_section_part_ids(body, refs_method)
+        final_ref = final_section_reference(body, refs_method, type)
+        [section_part_candidates(kind, earlier_ids), final_ref&.r_id]
+      end
+
+      def earlier_section_part_ids(body, refs_method)
+        body.paragraphs.each_with_object(Set.new) do |para, ids|
+          collect_section_part_ids(para, refs_method, ids)
         end
-        final_refs = body.section_properties&.public_send(refs_method)
-        final_ref = final_refs&.find { |ref| ref.type == type }
-        candidates = @model.header_footer_parts.of_kind(kind).reject do |part|
+      end
+
+      def collect_section_part_ids(para, refs_method, ids)
+        section = para.properties&.section_properties
+        return unless section
+
+        section.public_send(refs_method)&.each do |ref|
+          ids.add(ref.r_id) if ref.r_id
+        end
+      end
+
+      def final_section_reference(body, refs_method, type)
+        refs = body.section_properties&.public_send(refs_method)
+        refs&.find { |ref| ref.type == type }
+      end
+
+      def section_part_candidates(kind, earlier_ids)
+        @model.header_footer_parts.of_kind(kind).reject do |part|
           earlier_ids.include?(part.r_id)
         end
-        [candidates, final_ref&.r_id]
       end
 
       # The document's comments collection, migrating legacy Array
@@ -714,17 +784,18 @@ module Uniword
       # Resolve the paragraph a comment anchors to: the explicit `on`
       # target when given, else the document's last body paragraph.
       def comment_anchor_target(on)
-        case on
-        when nil then @model.body&.paragraphs&.last
-        when Wordprocessingml::Paragraph then on
-        when Integer
-          @model.body&.paragraphs&.[](on) ||
-            raise(ArgumentError, "no body paragraph at index #{on}")
-        else
-          raise ArgumentError,
-                "comment target must be a Paragraph or paragraph index, " \
-                "got #{on.class}"
-        end
+        return @model.body&.paragraphs&.last if on.nil?
+        return on if on.is_a?(Wordprocessingml::Paragraph)
+        return body_paragraph_at(on) if on.is_a?(Integer)
+
+        raise ArgumentError,
+              "comment target must be a Paragraph or paragraph index, " \
+              "got #{on.class}"
+      end
+
+      def body_paragraph_at(index)
+        @model.body&.paragraphs&.[](index) ||
+          raise(ArgumentError, "no body paragraph at index #{index}")
       end
 
       # Register Word's built-in CommentReference character style when
@@ -736,15 +807,17 @@ module Uniword
         styles = @model.styles_configuration
         return if styles.style_by_id(CommentAnchorer::REFERENCE_STYLE)
 
-        styles.add_style(
-          Wordprocessingml::Style.new(
-            type: "character",
-            styleId: CommentAnchorer::REFERENCE_STYLE,
-            name: Wordprocessingml::StyleName.new(val: "annotation reference"),
-            uiPriority: Wordprocessingml::UiPriority.new(val: 99),
-            semiHidden: Wordprocessingml::SemiHidden.new,
-            unhideWhenUsed: Wordprocessingml::UnhideWhenUsed.new,
-          )
+        styles.add_style(comment_reference_style)
+      end
+
+      def comment_reference_style
+        Wordprocessingml::Style.new(
+          type: "character",
+          styleId: CommentAnchorer::REFERENCE_STYLE,
+          name: Wordprocessingml::StyleName.new(val: "annotation reference"),
+          uiPriority: Wordprocessingml::UiPriority.new(val: 99),
+          semiHidden: Wordprocessingml::SemiHidden.new,
+          unhideWhenUsed: Wordprocessingml::UnhideWhenUsed.new,
         )
       end
     end

@@ -3,26 +3,28 @@
 require "spec_helper"
 require "canon/rspec_matchers"
 
-RSpec.describe "Complete DOCX Round-Trip Fidelity" do
-  COMPLETE_TEST_DOC = "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
-  COMPLETE_OUTPUT = "test_output/complete_roundtrip.docx"
+COMPLETE_TEST_DOC = "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
 
+COMPLETE_OUTPUT = "test_output/complete_roundtrip.docx"
+
+XML_FILES = [
+  "[Content_Types].xml",
+  "_rels/.rels",
+  "docProps/core.xml",
+  "docProps/app.xml",
+  "word/document.xml",
+  "word/styles.xml",
+  "word/fontTable.xml",
+  "word/settings.xml",
+  "word/webSettings.xml",
+  "word/numbering.xml",
+  "word/_rels/document.xml.rels",
+  "word/theme/theme1.xml",
+  "word/theme/_rels/theme1.xml.rels",
+].freeze
+
+RSpec.describe "Complete DOCX Round-Trip Fidelity", type: :feature do
   # List of all XML files to test (13 files total for Week 1 goal)
-  XML_FILES = [
-    "[Content_Types].xml",
-    "_rels/.rels",
-    "docProps/core.xml",
-    "docProps/app.xml",
-    "word/document.xml",
-    "word/styles.xml",
-    "word/fontTable.xml",
-    "word/settings.xml",
-    "word/webSettings.xml",
-    "word/numbering.xml",
-    "word/_rels/document.xml.rels",
-    "word/theme/theme1.xml",
-    "word/theme/_rels/theme1.xml.rels",
-  ].freeze
 
   before(:all) do
     # Load and save document once for all tests

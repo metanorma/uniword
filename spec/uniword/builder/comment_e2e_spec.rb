@@ -7,7 +7,7 @@ require "zip"
 # document's CommentsPart and anchors them in the body, so saving emits
 # a valid word/comments.xml (with content-type override and document
 # relationship) and comments survive a load -> save round-trip.
-RSpec.describe "Builder comment authoring (end-to-end)" do
+RSpec.describe "Builder comment authoring (end-to-end)", type: :feature do
   let(:output_dir) { "test_output" }
   let(:path) { File.join(output_dir, "builder_comments.docx") }
 

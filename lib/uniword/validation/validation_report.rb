@@ -178,7 +178,7 @@ module Uniword
           failures: failure_count,
           warnings: warning_count,
           unknowns: unknown_count,
-          valid: valid?
+          valid: valid?,
         }
       end
 
@@ -221,8 +221,8 @@ module Uniword
       #
       # @example
       #   json = report.to_json
-      def to_json(*)
-        JSON.pretty_generate(to_h, *)
+      def to_json(*args)
+        JSON.pretty_generate(to_h, *args)
       end
 
       # Convert to YAML string.
@@ -282,7 +282,7 @@ module Uniword
           results: @results.map(&:to_h),
           by_type: group_by_type.transform_values do |results|
             results.map(&:to_h)
-          end
+          end,
         }
       end
 
@@ -293,56 +293,70 @@ module Uniword
       # @example
       #   puts report.to_s
       def to_s
-        lines = [
-          "Link Validation Report",
-          "=" * 50,
-          "Total: #{total_count}",
-          "Successes: #{success_count}",
-          "Failures: #{failure_count}",
-          "Warnings: #{warning_count}",
-          "Unknowns: #{unknown_count}",
-          "Valid: #{valid?}",
-          ""
-        ]
-
-        if failures.any?
-          lines << "Failed Links:"
-          failures.each do |result|
-            lines << "  - #{result}"
-          end
-        end
-
-        if warnings.any?
-          lines << ""
-          lines << "Warnings:"
-          warnings.each do |result|
-            lines << "  - #{result}"
-          end
-        end
-
-        lines.join("\n")
+        (header_lines + failure_lines + warning_lines).join("\n")
       end
 
       private
+
+      def header_lines
+        [
+          "Link Validation Report", "=" * 50,
+          "Total: #{total_count}", "Successes: #{success_count}",
+          "Failures: #{failure_count}", "Warnings: #{warning_count}",
+          "Unknowns: #{unknown_count}", "Valid: #{valid?}", ""
+        ]
+      end
+
+      def failure_lines
+        return [] if failures.empty?
+
+        ["Failed Links:"] + failures.map { |result| "  - #{result}" }
+      end
+
+      def warning_lines
+        return [] if warnings.empty?
+
+        ["", "Warnings:"] + warnings.map { |result| "  - #{result}" }
+      end
 
       # Classify link type based on link object.
       #
       # @param link [Object] The link object
       # @return [Symbol] Link type
       def classify_link_type(link)
-        if link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:url) && link.url
-          :external
-        elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:anchor) && link.anchor
-          :internal
-        elsif link.is_a?(Uniword::Wordprocessingml::Hyperlink) && link.id
-          :external
-        elsif link.is_a?(Lutaml::Model::Serializable) && link.class.attributes.key?(:id)
-          :footnote
-        elsif link.is_a?(String) && File.exist?(link)
-          :file
-        else
-          :unknown
-        end
+        return :external if external_link?(link)
+        return :internal if anchor_link?(link)
+        return :footnote if id_link?(link)
+        return :file if file_link?(link)
+
+        :unknown
+      end
+
+      def external_link?(link)
+        url_link?(link) || (!anchor_link?(link) && hyperlink_id_link?(link))
+      end
+
+      def url_link?(link)
+        link.is_a?(Lutaml::Model::Serializable) &&
+          link.class.attributes.key?(:url) && link.url
+      end
+
+      def anchor_link?(link)
+        link.is_a?(Lutaml::Model::Serializable) &&
+          link.class.attributes.key?(:anchor) && link.anchor
+      end
+
+      def hyperlink_id_link?(link)
+        link.is_a?(Uniword::Wordprocessingml::Hyperlink) && link.id
+      end
+
+      def id_link?(link)
+        link.is_a?(Lutaml::Model::Serializable) &&
+          link.class.attributes.key?(:id)
+      end
+
+      def file_link?(link)
+        link.is_a?(String) && File.exist?(link)
       end
 
       # Generate HTML summary section.
@@ -356,7 +370,7 @@ module Uniword
             <div class="summary-item"><strong>Successes:</strong> <span class="success">#{success_count}</span></div>
             <div class="summary-item"><strong>Failures:</strong> <span class="failure">#{failure_count}</span></div>
             <div class="summary-item"><strong>Warnings:</strong> <span class="warning">#{warning_count}</span></div>
-            <div class="summary-item"><strong>Status:</strong> <span class="#{status_class}">#{valid? ? "VALID" : "INVALID"}</span></div>
+            <div class="summary-item"><strong>Status:</strong> <span class="#{status_class}">#{valid? ? 'VALID' : 'INVALID'}</span></div>
           </div>
         HTML
       end
@@ -373,7 +387,7 @@ module Uniword
             <tr>
               <td class="#{status_class}">#{result.status.to_s.upcase}</td>
               <td>#{escape_html(result.link_identifier)}</td>
-              <td>#{escape_html(result.message || "-")}</td>
+              <td>#{escape_html(result.message || '-')}</td>
             </tr>
           HTML
         end
@@ -400,11 +414,11 @@ module Uniword
       # @return [String] Escaped text
       def escape_html(text)
         text.to_s
-            .gsub("&", "&amp;")
-            .gsub("<", "&lt;")
-            .gsub(">", "&gt;")
-            .gsub('"', "&quot;")
-            .gsub("'", "&#39;")
+          .gsub("&", "&amp;")
+          .gsub("<", "&lt;")
+          .gsub(">", "&gt;")
+          .gsub('"', "&quot;")
+          .gsub("'", "&#39;")
       end
     end
   end

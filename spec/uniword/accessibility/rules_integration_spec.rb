@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Accessibility Rules Integration" do
+RSpec.describe "Accessibility Rules Integration", type: :feature do
   let(:document) { Uniword::Wordprocessingml::DocumentRoot.new }
 
   def document_from_body(body)
@@ -13,8 +13,7 @@ RSpec.describe "Accessibility Rules Integration" do
   end
 
   def heading(style)
-    %(<w:p><w:pPr><w:pStyle w:val="#{style}"/></w:pPr>) +
-      "<w:r><w:t>H</w:t></w:r></w:p>"
+    "<w:p><w:pPr><w:pStyle w:val=\"#{style}\"/></w:pPr><w:r><w:t>H</w:t></w:r></w:p>"
   end
 
   def table_xml

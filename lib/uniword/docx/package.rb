@@ -51,7 +51,7 @@ module Uniword
       # Assign custom XML items; accepts CustomXmlItem objects and
       # legacy hashes ({ index:, xml_content:, props_xml:, rels_xml: }).
       def custom_xml_items=(items)
-        @custom_xml_items = items && items.map { |i| CustomXmlItem.wrap(i) }
+        @custom_xml_items = items&.map { |i| CustomXmlItem.wrap(i) }
       end
 
       # === Document Parts (word/) ===
@@ -205,18 +205,38 @@ module Uniword
       #   writing; nil falls back to Uniword.configuration.validate_on_save
       # @return [void]
       def self.to_file(document, path, profile: nil, validate: nil)
+        build_package(document, profile).to_file(path, validate: validate)
+      end
+
+      def self.build_package(document, profile)
         package = new
         package.document = document
         package.profile = profile || Profile.defaults
         copy_document_parts_to_package(document, package)
+        ensure_default_parts(package)
+        package
+      end
+      private_class_method :build_package
+
+      def self.ensure_default_parts(package)
+        ensure_default_types(package)
+        ensure_default_metadata(package)
+      end
+      private_class_method :ensure_default_parts
+
+      def self.ensure_default_types(package)
         package.content_types ||= minimal_content_types
         package.package_rels ||= minimal_package_rels
         package.document_rels ||= minimal_document_rels
+      end
+      private_class_method :ensure_default_types
+
+      def self.ensure_default_metadata(package)
         package.settings ||= Uniword::Wordprocessingml::Settings.new
         package.font_table ||= Uniword::Wordprocessingml::FontTable.new
         package.web_settings ||= Uniword::Wordprocessingml::WebSettings.new
-        package.to_file(path, validate: validate)
       end
+      private_class_method :ensure_default_metadata
 
       # Populate the allocator from all existing template data.
       # Must be called BEFORE any builder runs (populate-first principle).
@@ -263,24 +283,39 @@ module Uniword
       # @return [Hash] File paths => content
       # @raise [Uniword::ValidationError] when the gate is enabled and the
       #   generated package content is invalid
+      # An allocator carried into the save (builder-managed document
+      # or loaded package) selects light-touch repairs; documents
+      # without one get the full normalization repertoire. rIds flow
+      # through the allocator either way.
       def to_zip_content(validate: nil)
         content = {}
+        ensure_default_parts
+        builder_managed = !allocator.nil?
+        prepare_allocator
+        reconcile_package(builder_managed)
+        populate_content(content)
+        enforce_package_integrity(content, validate)
+        content
+      end
 
+      def ensure_default_parts
+        ensure_default_types
+        ensure_default_metadata
+      end
+
+      def ensure_default_types
         self.content_types ||= self.class.minimal_content_types
         self.package_rels ||= self.class.minimal_package_rels
         self.document_rels ||= self.class.minimal_document_rels
+      end
 
+      def ensure_default_metadata
         self.settings ||= Uniword::Wordprocessingml::Settings.new
         self.font_table ||= Uniword::Wordprocessingml::FontTable.new
         self.web_settings ||= Uniword::Wordprocessingml::WebSettings.new
+      end
 
-        # An allocator carried into the save (builder-managed document
-        # or loaded package) selects light-touch repairs; documents
-        # without one get the full normalization repertoire. rIds flow
-        # through the allocator either way.
-        builder_managed = !allocator.nil?
-        prepare_allocator
-
+      def reconcile_package(builder_managed)
         reconciler = Reconciler.new(self,
                                     profile: profile || Profile.defaults,
                                     allocator: allocator,
@@ -288,15 +323,15 @@ module Uniword
         reconciler.reconcile
         @applied_fixes = reconciler.applied_fixes
         log_applied_fixes
+      end
 
-        inject_part_relationships(content, content_types, package_rels, document_rels)
-        serialize_package_parts(content, content_types, package_rels, document_rels)
-
+      def populate_content(content)
+        inject_part_relationships(content, content_types, package_rels,
+                                  document_rels)
+        serialize_package_parts(content, content_types, package_rels,
+                                document_rels)
         # OOXML requires [Content_Types].xml as the first ZIP entry.
         reorder_content_hash(content)
-
-        enforce_package_integrity(content, validate)
-        content
       end
 
       # Ensure [Content_Types].xml is first, _rels/.rels is second.
@@ -325,8 +360,8 @@ module Uniword
         document&.text || ""
       end
 
-      def each_paragraph(&)
-        paragraphs.each(&)
+      def each_paragraph(&block)
+        paragraphs.each(&block)
       end
 
       alias save to_file

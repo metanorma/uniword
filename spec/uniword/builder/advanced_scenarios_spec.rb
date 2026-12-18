@@ -3,7 +3,7 @@
 require "spec_helper"
 require "zip"
 
-RSpec.describe "Advanced Builder Scenarios" do
+RSpec.describe "Advanced Builder Scenarios", type: :feature do
   let(:b) { Uniword::Builder }
   let(:output_dir) do
     File.expand_path("../tmp/advanced_generated", __dir__)

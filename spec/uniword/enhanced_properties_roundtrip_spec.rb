@@ -4,7 +4,7 @@ require "spec_helper"
 require "fileutils"
 require "uniword/builder"
 
-RSpec.describe "Enhanced Properties Round-Trip" do
+RSpec.describe "Enhanced Properties Round-Trip", type: :feature do
   let(:test_dir) { File.join(__dir__, "..", "..", "tmp", "roundtrip_test") }
   let(:test_file) { File.join(test_dir, "enhanced_props_test.docx") }
 

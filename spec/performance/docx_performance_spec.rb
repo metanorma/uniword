@@ -7,13 +7,13 @@ rescue LoadError
   # benchmark gem not available (Ruby 4.0+)
 end
 
-RSpec.describe "DOCX Performance", if: defined?(Benchmark) do
-  before(:all) do
+RSpec.describe "DOCX Performance", if: defined?(Benchmark), type: :feature do
+  before do
     # Create temporary directory for performance test files
     FileUtils.mkdir_p("tmp")
   end
 
-  after(:all) do
+  after do
     # Clean up performance test files
     FileUtils.rm_rf(Dir.glob("tmp/perf_*.docx"))
   end

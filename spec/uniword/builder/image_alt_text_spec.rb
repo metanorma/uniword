@@ -4,7 +4,7 @@ require "spec_helper"
 
 # The writing side of alt text. ImageBuilder took an alt_text: argument and
 # threw it away, so every picture the builder produced was undescribed.
-RSpec.describe "building an image with alt text" do
+RSpec.describe "building an image with alt text", type: :feature do
   let(:png) { File.join(__dir__, "../../fixtures/sample.png") }
   let(:builder) { Uniword::Builder::DocumentBuilder.new }
 

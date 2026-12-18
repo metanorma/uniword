@@ -8,7 +8,7 @@ require "spec_helper"
 # - Uniword::Chart::Chart (chart container)
 # - Uniword::Chart::BarChart, LineChart, etc. (chart types)
 
-RSpec.describe "Uniword::Chart module" do
+RSpec.describe "Uniword::Chart module", type: :feature do
   describe "Uniword::Chart" do
     it "is a module, not a class" do
       expect(Uniword::Chart).to be_a(Module)

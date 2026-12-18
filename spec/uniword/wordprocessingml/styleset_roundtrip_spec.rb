@@ -3,7 +3,7 @@
 require "spec_helper"
 require "canon"
 
-RSpec.describe "StyleSet Round-Trip Fidelity (Open-Source YAML)" do
+RSpec.describe "StyleSet Round-Trip Fidelity (Open-Source YAML)", type: :feature do
   Uniword::Stylesets::YamlStyleSetLoader.available_stylesets.each do |name|
     describe name do
       let(:styleset) { Uniword::Stylesets::YamlStyleSetLoader.load_bundled(name) }
@@ -71,9 +71,12 @@ RSpec.describe "StyleSet Round-Trip Fidelity (Open-Source YAML)" do
   end
 end
 
-RSpec.describe "StyleSet Round-Trip Fidelity (Binary .dotx)" do
-  before(:all) do
-    skip "Submodule spec/fixtures/uniword-private not available" unless Dir.glob("spec/fixtures/uniword-private/word-resources/quick-styles/*.dotx").any?
+RSpec.describe "StyleSet Round-Trip Fidelity (Binary .dotx)", type: :feature do
+  before do
+    unless Dir.glob("spec/fixtures/uniword-private/word-resources/" \
+                    "quick-styles/*.dotx").any?
+      skip "Submodule spec/fixtures/uniword-private not available"
+    end
   end
 
   %w[quick-styles].each do |dir_name|
@@ -170,7 +173,7 @@ RSpec.describe "StyleSet Round-Trip Fidelity (Binary .dotx)" do
     end
   end
 
-  after(:all) do
+  after do
     Dir.glob("spec/fixtures/uniword-private/word-resources/quick-styles/*.dotx").count
   end
 

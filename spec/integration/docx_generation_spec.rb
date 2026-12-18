@@ -4,7 +4,7 @@ require "spec_helper"
 require "securerandom"
 require "zip"
 
-RSpec.describe "DOCX Generation Integration" do
+RSpec.describe "DOCX Generation Integration", type: :feature do
   describe "generating a minimal DOCX file" do
     it "creates a valid DOCX file structure" do
       output_path = File.join(Dir.tmpdir,
@@ -208,7 +208,9 @@ RSpec.describe "DOCX Generation Integration" do
         serializer = Uniword::Serialization::OoxmlSerializer.new
         xml = serializer.serialize(doc)
 
-        expect(xml).to match(/<w:spacing w:before="240" w:after="120"\s*\/>|<w:spacing w:before="240" w:after="120"><\/w:spacing>/)
+        expect(xml).to match(
+          /<w:spacing w:before="240" w:after="120"\s*\/>|<w:spacing w:before="240" w:after="120"><\/w:spacing>/,
+        )
       end
     end
 
@@ -335,7 +337,9 @@ RSpec.describe "DOCX Generation Integration" do
         row = Uniword::Wordprocessingml::TableRow.new
 
         cell = Uniword::Wordprocessingml::TableCell.new
-        cell.properties = Uniword::Wordprocessingml::TableCellProperties.new(shading: Uniword::Properties::Shading.new(fill: "FFFF00"))
+        cell.properties = Uniword::Wordprocessingml::TableCellProperties.new(
+          shading: Uniword::Properties::Shading.new(fill: "FFFF00"),
+        )
         cell_para = Uniword::Wordprocessingml::Paragraph.new
         cell_run = Uniword::Wordprocessingml::Run.new(text: "Highlighted")
         cell_para.runs << cell_run

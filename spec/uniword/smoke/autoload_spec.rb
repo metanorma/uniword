@@ -4,7 +4,7 @@
 # can be loaded without errors. These don't test behavior —
 # they catch broken require paths, missing dependencies, and
 # syntax errors across the entire codebase.
-RSpec.describe "Autoload smoke tests" do
+RSpec.describe "Autoload smoke tests", type: :feature do
   # Resolve a dotted constant path like "Uniword::Ooxml" to the module/class
   def resolve(path)
     path.split("::").reduce(Object) { |mod, name| mod.const_get(name) }

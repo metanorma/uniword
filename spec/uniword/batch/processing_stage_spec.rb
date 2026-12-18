@@ -2,16 +2,29 @@
 
 require "spec_helper"
 
+class TestStage < Uniword::Batch::ProcessingStage
+  attr_reader :process_called
+
+  def process(document, _context = {})
+    @process_called = true
+    document
+  end
+end
+
+class MultiWordTestStage < Uniword::Batch::ProcessingStage
+  def process(document, _context = {})
+    document
+  end
+end
+
+class CustomProcessingStage < Uniword::Batch::ProcessingStage
+  def process(document, _context = {})
+    document
+  end
+end
+
 RSpec.describe Uniword::Batch::ProcessingStage do
   # Create a test stage implementation
-  class TestStage < Uniword::Batch::ProcessingStage
-    attr_reader :process_called
-
-    def process(document, _context = {})
-      @process_called = true
-      document
-    end
-  end
 
   describe "#initialize" do
     it "initializes with default options" do
@@ -67,23 +80,11 @@ RSpec.describe Uniword::Batch::ProcessingStage do
     end
 
     it "handles multi-word class names" do
-      class MultiWordTestStage < Uniword::Batch::ProcessingStage
-        def process(document, _context = {})
-          document
-        end
-      end
-
       stage = MultiWordTestStage.new
       expect(stage.name).to eq("multi_word_test")
     end
 
     it "removes Stage suffix" do
-      class CustomProcessingStage < Uniword::Batch::ProcessingStage
-        def process(document, _context = {})
-          document
-        end
-      end
-
       stage = CustomProcessingStage.new
       expect(stage.name).to eq("custom_processing")
     end

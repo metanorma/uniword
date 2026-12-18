@@ -23,8 +23,8 @@ RSpec.describe Uniword::Docx::Reconciler do
     let(:table_look_class) { Uniword::Properties::TableLook }
 
     def build_table_with_cells(col_count, row_count)
-      rows = row_count.times.map do
-        cells = col_count.times.map { cell_class.new }
+      rows = Array.new(row_count) do
+        cells = Array.new(col_count) { cell_class.new }
         row_class.new(cells: cells)
       end
       table_class.new(rows: rows)

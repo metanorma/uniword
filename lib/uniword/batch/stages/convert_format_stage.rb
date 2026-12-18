@@ -84,14 +84,7 @@ module Uniword
         return :docx unless file_path
 
         ext = File.extname(file_path).downcase
-        case ext
-        when ".docx"
-          :docx
-        when ".doc", ".mht", ".mhtml"
-          :mhtml
-        else
-          :docx # Default
-        end
+        %w[.doc .mht .mhtml].include?(ext) ? :mhtml : :docx
       end
 
       # Update output file extension
@@ -100,15 +93,7 @@ module Uniword
       # @param format [Symbol] Target format
       # @return [String] Updated output path
       def update_output_extension(output_path, format)
-        ext = case format
-              when :docx
-                ".docx"
-              when :mhtml
-                ".doc"
-              else
-                ".docx"
-              end
-
+        ext = format == :mhtml ? ".doc" : ".docx"
         output_path.sub(/\.[^.]+$/, ext)
       end
     end

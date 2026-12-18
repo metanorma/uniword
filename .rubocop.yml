@@ -24,3 +24,43 @@ AllCops:
 Layout/LineLength:
   Enabled: true
   Max: 120
+
+# Phase 2 (uniword#115): x/y are conventional coordinate keywords
+# (TextFrame.absolute); keep the stock allowed names and add them.
+Naming/MethodParameterName:
+  AllowedNames:
+    - as
+    - at
+    - by
+    - cc
+    - db
+    - id
+    - if
+    - in
+    - io
+    - ip
+    - of
+    - "on"
+    - os
+    - pp
+    - to
+    - x
+    - y
+
+# Phase 2 (uniword#115): behavior/integration specs describe scenarios by
+# feature group; the metadata type list adds :integration to the stock
+# ignored types (feature/request/... already in rubocop-rspec defaults).
+RSpec/DescribeClass:
+  IgnoredMetadata:
+    type:
+      - channel
+      - controller
+      - helper
+      - job
+      - mailer
+      - model
+      - request
+      - routing
+      - view
+      - feature
+      - integration

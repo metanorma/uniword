@@ -10,7 +10,7 @@ require "tmpdir"
 # metanorma pins :nokogiri for its collection Config serialization, and
 # the clobber turned that lane onto the leptris adapter, reformatted its
 # inline XML, and red metanorma's collection.doc Word suite.
-RSpec.describe "Uniword.with_boot_adapter" do
+RSpec.describe "Uniword.with_boot_adapter", type: :feature do
   let(:fixture_path) do
     path = File.join(Dir.mktmpdir, "adapter_scope_input.docx")
     Uniword::Builder::DocumentBuilder.new.tap do |builder|

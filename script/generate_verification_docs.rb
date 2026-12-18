@@ -32,7 +32,9 @@ def build_simple_doc(filename, paragraph_texts)
   stats = Uniword::Docx::DocumentStatistics.new(package).calculate
   puts "=== #{filename} ==="
   puts "  Content: #{paragraph_texts.inspect}"
-  puts "  Our stats: W=#{stats[:words]} C=#{stats[:characters]} CWS=#{stats[:characters_with_spaces]} P=#{stats[:paragraphs]} L=#{stats[:lines]}"
+  puts "  Our stats: W=#{stats[:words]} C=#{stats[:characters]} " \
+       "CWS=#{stats[:characters_with_spaces]} " \
+       "P=#{stats[:paragraphs]} L=#{stats[:lines]}"
   puts "  Saved to: #{path}"
   puts
 end

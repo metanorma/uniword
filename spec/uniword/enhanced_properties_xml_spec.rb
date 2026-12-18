@@ -4,9 +4,10 @@ require "spec_helper"
 require "nokogiri"
 require "uniword/builder"
 
-RSpec.describe "Enhanced Properties XML Serialization" do
+WORDML_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+RSpec.describe "Enhanced Properties XML Serialization", type: :feature do
   # Namespace URI for WordProcessingML
-  WORDML_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
   describe "Paragraph borders" do
     it "serializes borders to correct XML" do

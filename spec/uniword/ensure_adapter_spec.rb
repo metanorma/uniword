@@ -7,7 +7,7 @@ require "tmpdir"
 # global XML adapter at its own first-parse time (plurimath#588: the mml
 # chain writes :ox). Uniword's public entry points re-assert the adapter
 # boot resolved, so a mid-process flip cannot corrupt round trips.
-RSpec.describe "Uniword.ensure_adapter!" do
+RSpec.describe "Uniword.ensure_adapter!", type: :feature do
   let(:fixture_path) do
     path = File.join(Dir.mktmpdir, "adapter_guard_input.docx")
     Uniword::Builder::DocumentBuilder.new.tap do |builder|

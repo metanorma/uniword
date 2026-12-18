@@ -3,10 +3,10 @@
 require "spec_helper"
 require "fileutils"
 
-RSpec.describe "DOCX Edge Case Handling" do
+RSpec.describe "DOCX Edge Case Handling", type: :feature do
   let(:tmp_dir) { "tmp/edge_cases" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/edge_cases")
   end
 

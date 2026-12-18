@@ -5,13 +5,13 @@ require "fileutils"
 require "set"
 require "uniword/validation/rules"
 
-RSpec.describe "DOCX repair verification" do
+RSpec.describe "DOCX repair verification", type: :feature do
   let(:tmp_dir) { "tmp/repair_validation" }
   let(:html2doc_examples) do
     File.expand_path("../../../html2doc/spec/examples", __dir__)
   end
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/repair_validation")
   end
 

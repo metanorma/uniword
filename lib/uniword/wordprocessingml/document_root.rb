@@ -87,8 +87,8 @@ module Uniword
       # sync here at the DocumentRoot level.
       def to_xml(options = {})
         body&.sync_element_order_for_serialization
-        footnotes&.sync_element_order if footnotes
-        endnotes&.sync_element_order if endnotes
+        footnotes&.sync_element_order
+        endnotes&.sync_element_order
         super
       end
 

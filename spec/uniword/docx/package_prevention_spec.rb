@@ -5,7 +5,7 @@ require "uniword/docx"
 require "uniword/validation/verify_orchestrator"
 require "zip"
 
-RSpec.describe "DOCX prevention layer" do
+RSpec.describe "DOCX prevention layer", type: :feature do
   let(:valid_docx) { "spec/fixtures/blank/blank.docx" }
 
   describe "footnote_pr without footnotes" do

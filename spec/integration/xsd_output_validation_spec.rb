@@ -28,123 +28,208 @@ require "fileutils"
 #   false errors; full validity after preprocessing is asserted for the
 #   whole corpus. Fixtures whose OWN content is schema-invalid
 #   independent of MCE remain `pending` with root causes below.
-RSpec.describe "XSD validation of generated output" do
-  OUTPUT_DIR = File.join("test_output", "xsd_corpus").freeze
+OUTPUT_DIR = File.join("test_output", "xsd_corpus").freeze
 
+OPC_PART_PATTERN = %r{\A(?:\[Content_Types\]\.xml|.+\.rels|docProps/(?:core|app)\.xml)\z}
+
+MCE_NAMESPACE_PREFIXES = [
+  "http://schemas.microsoft.com/",
+  "http://schemas.openxmlformats.org/markup-compatibility/2006",
+].freeze
+
+BUILDER_DOCS = {
+  "paragraphs_runs" => lambda do |doc|
+    doc.heading("Heading One", level: 1)
+    doc.heading("Heading Two", level: 2)
+    doc.paragraph do |p|
+      p << "Plain "
+      p << Uniword::Builder.text("bold", bold: true)
+      p << " "
+      p << Uniword::Builder.text("italic", italic: true)
+      p << " "
+      p << Uniword::Builder.text("underlined", underline: true)
+      p << " "
+      p << Uniword::Builder.text("colored", color: "FF0000")
+      p << " "
+      p << Uniword::Builder.text("sized", size: 14)
+      p << " "
+      p << Uniword::Builder.text("highlighted", highlight: "yellow")
+      p << " "
+      p << Uniword::Builder.text("struck", strike: true)
+    end
+    doc.paragraph { |p| p << "Second paragraph" }
+  end,
+  "tables" => lambda do |doc|
+    doc.paragraph { |p| p << "Table below" }
+    doc.table do |t|
+      t.row do |r|
+        r.cell { |c| c << "H1" }
+        r.cell { |c| c << "H2" }
+      end
+      t.row do |r|
+        r.cell { |c| c << "A1" }
+        r.cell { |c| c << "A2" }
+      end
+    end
+    doc.paragraph { |p| p << "After table" }
+  end,
+  "styles" => lambda do |doc|
+    doc.define_style("Emphasis Plus", base_on: "Normal") do |s|
+      s.italic(true)
+      s.color("0000FF")
+    end
+    doc.heading("Styled", level: 1)
+    doc.paragraph { |p| p << "Body text" }
+  end,
+  "numbering" => lambda do |doc|
+    doc.bullet_list do |l|
+      l.item("Bullet one")
+      l.item("Bullet two")
+    end
+    doc.numbered_list do |l|
+      l.item("Step one")
+      l.item("Step two")
+    end
+  end,
+  "headers_footers" => lambda do |doc|
+    doc.header { |h| h << Uniword::Builder.text("Header text", bold: true) }
+    doc.footer do |f|
+      f << "Page "
+      f << Uniword::Builder.page_number_field
+    end
+    doc.paragraph { |p| p << "Body with header and footer" }
+  end,
+  "images" => lambda do |doc|
+    doc.paragraph { |p| p << "Image below" }
+    doc.image(File.join(FIXTURES_DIR, "sample.png"),
+              width: 200_000, height: 200_000, alt_text: "sample image")
+  end,
+  "footnotes" => lambda do |doc|
+    doc.paragraph do |p|
+      p << "Text with a footnote"
+      p << doc.footnote("Footnote content")
+    end
+  end,
+  "bookmarks_hyperlinks" => lambda do |doc|
+    doc.bookmark("target1") { |p| p << "Bookmarked paragraph" }
+    doc.paragraph do |p|
+      p << "See "
+      p << Uniword::Builder.hyperlink("https://example.com", "Example Site")
+    end
+  end,
+}.freeze
+
+CLEAN_ROUNDTRIP_FIXTURES = {
+  "01_single_word-repaired" => "01_single_word-repaired.docx",
+  "02_two_words-repaired" => "02_two_words-repaired.docx",
+  "03_two_paragraphs-repaired" => "03_two_paragraphs-repaired.docx",
+  "04_with_empty_para-repaired" => "04_with_empty_para-repaired.docx",
+  "05_longer_text-repaired" => "05_longer_text-repaired.docx",
+  "06_cjk_text-repaired" => "06_cjk_text-repaired.docx",
+  "docx_gem_basic" => "docx_gem/basic.docx",
+  "docx_gem_formatting" => "docx_gem/formatting.docx",
+  "docx_gem_saving" => "docx_gem/saving.docx",
+  "docx_gem_test_with_style" => "docx_gem/test_with_style.docx",
+  "docx_gem_weird" => "docx_gem/weird_docx.docx",
+  "docx_gem_editing" => "docx_gem/editing.docx",
+  "docx_gem_office365" => "docx_gem/office365.docx",
+  "docx_gem_internal_links" => "docx_gem/internal-links.docx",
+}.freeze
+
+INHERITED_ERROR_FIXTURES = {
+  "01_single_word" => {
+    file: "01_single_word.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "02_two_words" => {
+    file: "02_two_words.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "03_two_paragraphs" => {
+    file: "03_two_paragraphs.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "04_with_empty_para" => {
+    file: "04_with_empty_para.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "05_longer_text" => {
+    file: "05_longer_text.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "06_cjk_text" => {
+    file: "06_cjk_text.docx",
+    reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
+            "required w:val and w:tblInd out of order, settings.xml has " \
+            "w:proofState out of order, fontTable.xml has w:sig without " \
+            "required usb/csb attributes — all pre-existing in the " \
+            "fixture and preserved by round-trip fidelity",
+  },
+  "docx_gem_tables" => {
+    file: "docx_gem/tables.docx",
+    reason: "fixture w:tblBorders declares w:right after w:insideH " \
+            "(CT_TblBorders requires right before insideH/insideV) — " \
+            "pre-existing in the fixture, preserved by round-trip fidelity",
+  },
+  "docx_gem_no_styles" => {
+    file: "docx_gem/no_styles.docx",
+    reason: "fixture w:pgMar lacks the required w:header/w:footer/" \
+            "w:gutter attributes (docx gem writes minimal pgMar) — " \
+            "pre-existing in the fixture, preserved by round-trip fidelity",
+  },
+  "docx_gem_substitution" => {
+    file: "docx_gem/substitution.docx",
+    reason: "fixture w:pgMar lacks the required w:gutter attribute " \
+            "(docx gem writes minimal pgMar) — pre-existing in the " \
+            "fixture, preserved by round-trip fidelity",
+  },
+}.freeze
+
+module ReportCache
+  @reports = {}
+
+  class << self
+    def fetch(path)
+      @reports[path] ||=
+        Uniword::Validation::VerifyOrchestrator.new(xsd_validation: true)
+          .verify(path)
+    end
+  end
+end
+
+RSpec.describe "XSD validation of generated output", type: :feature do
   # Package parts that carry OPC-level structure. Errors here always fail.
-  OPC_PART_PATTERN = %r{\A(?:\[Content_Types\]\.xml|.+\.rels|docProps/(?:core|app)\.xml)\z}
 
   # Namespace URIs treated as MCE extension content (see header comment).
-  MCE_NAMESPACE_PREFIXES = [
-    "http://schemas.microsoft.com/",
-    "http://schemas.openxmlformats.org/markup-compatibility/2006",
-  ].freeze
 
   # -------------------------------------------------------------------
   # Corpus definition
   # -------------------------------------------------------------------
 
   # Builder-generated documents, one per exercised feature area.
-  BUILDER_DOCS = {
-    "paragraphs_runs" => lambda do |doc|
-      doc.heading("Heading One", level: 1)
-      doc.heading("Heading Two", level: 2)
-      doc.paragraph do |p|
-        p << "Plain "
-        p << Uniword::Builder.text("bold", bold: true)
-        p << " "
-        p << Uniword::Builder.text("italic", italic: true)
-        p << " "
-        p << Uniword::Builder.text("underlined", underline: true)
-        p << " "
-        p << Uniword::Builder.text("colored", color: "FF0000")
-        p << " "
-        p << Uniword::Builder.text("sized", size: 14)
-        p << " "
-        p << Uniword::Builder.text("highlighted", highlight: "yellow")
-        p << " "
-        p << Uniword::Builder.text("struck", strike: true)
-      end
-      doc.paragraph { |p| p << "Second paragraph" }
-    end,
-    "tables" => lambda do |doc|
-      doc.paragraph { |p| p << "Table below" }
-      doc.table do |t|
-        t.row do |r|
-          r.cell { |c| c << "H1" }
-          r.cell { |c| c << "H2" }
-        end
-        t.row do |r|
-          r.cell { |c| c << "A1" }
-          r.cell { |c| c << "A2" }
-        end
-      end
-      doc.paragraph { |p| p << "After table" }
-    end,
-    "styles" => lambda do |doc|
-      doc.define_style("Emphasis Plus", base_on: "Normal") do |s|
-        s.italic(true)
-        s.color("0000FF")
-      end
-      doc.heading("Styled", level: 1)
-      doc.paragraph { |p| p << "Body text" }
-    end,
-    "numbering" => lambda do |doc|
-      doc.bullet_list do |l|
-        l.item("Bullet one")
-        l.item("Bullet two")
-      end
-      doc.numbered_list do |l|
-        l.item("Step one")
-        l.item("Step two")
-      end
-    end,
-    "headers_footers" => lambda do |doc|
-      doc.header { |h| h << Uniword::Builder.text("Header text", bold: true) }
-      doc.footer do |f|
-        f << "Page "
-        f << Uniword::Builder.page_number_field
-      end
-      doc.paragraph { |p| p << "Body with header and footer" }
-    end,
-    "images" => lambda do |doc|
-      doc.paragraph { |p| p << "Image below" }
-      doc.image(File.join(FIXTURES_DIR, "sample.png"),
-                width: 200_000, height: 200_000, alt_text: "sample image")
-    end,
-    "footnotes" => lambda do |doc|
-      doc.paragraph do |p|
-        p << "Text with a footnote"
-        p << doc.footnote("Footnote content")
-      end
-    end,
-    "bookmarks_hyperlinks" => lambda do |doc|
-      doc.bookmark("target1") { |p| p << "Bookmarked paragraph" }
-      doc.paragraph do |p|
-        p << "See "
-        p << Uniword::Builder.hyperlink("https://example.com", "Example Site")
-      end
-    end,
-  }.freeze
 
   # Round-trip fixtures whose own content is schema-valid (modulo MCE):
   # hard assertions apply to their WordprocessingML parts too.
-  CLEAN_ROUNDTRIP_FIXTURES = {
-    "01_single_word-repaired" => "01_single_word-repaired.docx",
-    "02_two_words-repaired" => "02_two_words-repaired.docx",
-    "03_two_paragraphs-repaired" => "03_two_paragraphs-repaired.docx",
-    "04_with_empty_para-repaired" => "04_with_empty_para-repaired.docx",
-    "05_longer_text-repaired" => "05_longer_text-repaired.docx",
-    "06_cjk_text-repaired" => "06_cjk_text-repaired.docx",
-    "docx_gem_basic" => "docx_gem/basic.docx",
-    "docx_gem_formatting" => "docx_gem/formatting.docx",
-    "docx_gem_saving" => "docx_gem/saving.docx",
-    "docx_gem_test_with_style" => "docx_gem/test_with_style.docx",
-    "docx_gem_weird" => "docx_gem/weird_docx.docx",
-    "docx_gem_editing" => "docx_gem/editing.docx",
-    "docx_gem_office365" => "docx_gem/office365.docx",
-    "docx_gem_internal_links" => "docx_gem/internal-links.docx",
-  }.freeze
 
   # Round-trip fixtures whose OWN content is schema-invalid independent of
   # MCE (verified: the errors are present in the fixture before round-trip).
@@ -153,74 +238,6 @@ RSpec.describe "XSD validation of generated output" do
   # assertion for these is `pending` with the fixture-specific root cause.
   # Save-time content normalization is validation-engine scope:
   # TODO.validate/11 (validation engine consolidation).
-  INHERITED_ERROR_FIXTURES = {
-    "01_single_word" => {
-      file: "01_single_word.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "02_two_words" => {
-      file: "02_two_words.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "03_two_paragraphs" => {
-      file: "03_two_paragraphs.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "04_with_empty_para" => {
-      file: "04_with_empty_para.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "05_longer_text" => {
-      file: "05_longer_text.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "06_cjk_text" => {
-      file: "06_cjk_text.docx",
-      reason: "fixture styles.xml has w:sz/w:szCs/w:kern without the " \
-              "required w:val and w:tblInd out of order, settings.xml has " \
-              "w:proofState out of order, fontTable.xml has w:sig without " \
-              "required usb/csb attributes — all pre-existing in the " \
-              "fixture and preserved by round-trip fidelity",
-    },
-    "docx_gem_tables" => {
-      file: "docx_gem/tables.docx",
-      reason: "fixture w:tblBorders declares w:right after w:insideH " \
-              "(CT_TblBorders requires right before insideH/insideV) — " \
-              "pre-existing in the fixture, preserved by round-trip fidelity",
-    },
-    "docx_gem_no_styles" => {
-      file: "docx_gem/no_styles.docx",
-      reason: "fixture w:pgMar lacks the required w:header/w:footer/" \
-              "w:gutter attributes (docx gem writes minimal pgMar) — " \
-              "pre-existing in the fixture, preserved by round-trip fidelity",
-    },
-    "docx_gem_substitution" => {
-      file: "docx_gem/substitution.docx",
-      reason: "fixture w:pgMar lacks the required w:gutter attribute " \
-              "(docx gem writes minimal pgMar) — pre-existing in the " \
-              "fixture, preserved by round-trip fidelity",
-    },
-  }.freeze
 
   # -------------------------------------------------------------------
   # Corpus generation + verification (once per document, cached)
@@ -250,17 +267,6 @@ RSpec.describe "XSD validation of generated output" do
   # Verify once per file; reports are plain data and safe to memoize.
   # Kept in a module — an example-group constant is frozen by RSpec (and
   # a frozen Hash cannot be mutated anyway).
-  module ReportCache
-    @reports = {}
-
-    class << self
-      def fetch(path)
-        @reports[path] ||=
-          Uniword::Validation::VerifyOrchestrator.new(xsd_validation: true)
-            .verify(path)
-      end
-    end
-  end
 
   def verify_once(path)
     ReportCache.fetch(path)

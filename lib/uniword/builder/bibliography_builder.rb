@@ -21,6 +21,8 @@ module Uniword
     class BibliographyBuilder
       CHART_REL_TYPE =
         Ooxml::PartRegistry.find_by_key(:bibliography).rel_type
+      SOURCE_FIELDS = %i[title year publisher city volume issue pages
+                         edition url].freeze
 
       attr_reader :sources
 
@@ -124,9 +126,9 @@ module Uniword
       # @param kwargs [Hash] Additional fields (publisher, url, pages, etc.)
       # @return [self]
       def source(tag:, source_type:, title:, author: nil,
-                 year: nil, **)
+                 year: nil, **kwargs)
         src = build_source(source_type, tag: tag, author: author,
-                                        title: title, year: year, **)
+                                        title: title, year: year, **kwargs)
         @sources.source << src
         self
       end
@@ -150,38 +152,41 @@ module Uniword
       private
 
       # Build a Bibliography::Source from common parameters
-      def build_source(type, tag:, author: nil, title: nil, year: nil,
-                       publisher: nil, city: nil, volume: nil,
-                       issue: nil, pages: nil, edition: nil, url: nil)
+      def build_source(type, tag:, author: nil, **fields)
         @ref_order_counter += 1
 
         src = Bibliography::Source.new
         src.source_type = type
         src.tag = tag
         src.ref_order = @ref_order_counter
-        src.title = title if title
-        src.year = year if year
-        src.publisher = publisher if publisher
-        src.city = city if city
-        src.volume = volume if volume
-        src.issue = issue if issue
-        src.pages = pages if pages
-        src.edition = edition if edition
-        src.url = url if url
-
-        if author && !author.empty?
-          src.author = Bibliography::Author.new
-          src.author.name_list = Bibliography::NameList.new
-          author.each do |name|
-            parts = name.to_s.split(" ", 2)
-            person = Bibliography::Person.new
-            person.first = parts[0] if parts[0]
-            person.last = parts[1] if parts[1]
-            src.author.name_list.person << person
-          end
-        end
-
+        assign_source_fields(src, fields)
+        assign_source_author(src, author)
         src
+      end
+
+      def assign_source_fields(src, fields)
+        SOURCE_FIELDS.each do |field|
+          value = fields[field]
+          src.public_send(:"#{field}=", value) if value
+        end
+      end
+
+      def assign_source_author(src, author)
+        return unless author && !author.empty?
+
+        src.author = Bibliography::Author.new
+        src.author.name_list = Bibliography::NameList.new
+        author.each do |name|
+          src.author.name_list.person << build_person(name)
+        end
+      end
+
+      def build_person(name)
+        parts = name.to_s.split(" ", 2)
+        person = Bibliography::Person.new
+        person.first = parts[0] if parts[0]
+        person.last = parts[1] if parts[1]
+        person
       end
     end
   end

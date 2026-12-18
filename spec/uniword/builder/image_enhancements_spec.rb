@@ -6,7 +6,7 @@ require "spec_helper"
 
 # --- OOXML Model Fixes ---
 
-RSpec.describe "Fix: Anchor model child elements" do
+RSpec.describe "Fix: Anchor model child elements", type: :feature do
   it "supports position_h and position_v" do
     anchor = Uniword::WpDrawing::Anchor.new
     anchor.position_h = Uniword::WpDrawing::PositionH.new(
@@ -75,7 +75,7 @@ RSpec.describe "Fix: Anchor model child elements" do
   end
 end
 
-RSpec.describe "Fix: Picture model types" do
+RSpec.describe "Fix: Picture model types", type: :feature do
   it "PictureShapeProperties uses object types for xfrm and ln" do
     sp = Uniword::Picture::PictureShapeProperties.new
     sp.xfrm = Uniword::Drawingml::Transform2D.new
@@ -107,7 +107,7 @@ RSpec.describe "Fix: Picture model types" do
   end
 end
 
-RSpec.describe "VML TextPath model" do
+RSpec.describe "VML TextPath model", type: :feature do
   it "creates a textpath element" do
     tp = Uniword::Vml::TextPath.new(string: "CONFIDENTIAL")
 
@@ -126,7 +126,7 @@ RSpec.describe "VML TextPath model" do
   end
 end
 
-RSpec.describe "VML Shape with textpath" do
+RSpec.describe "VML Shape with textpath", type: :feature do
   it "supports textpath child element" do
     shape = Uniword::Vml::Shape.new(
       id: "test", type: "#_x0000_t136",
@@ -605,7 +605,7 @@ end
 
 # --- Scenario Specs ---
 
-RSpec.describe "Scenario: Document with watermark" do
+RSpec.describe "Scenario: Document with watermark", type: :feature do
   it "creates a document with a DRAFT watermark" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Draft Document")
@@ -619,7 +619,7 @@ RSpec.describe "Scenario: Document with watermark" do
   end
 end
 
-RSpec.describe "Scenario: Document with content controls" do
+RSpec.describe "Scenario: Document with content controls", type: :feature do
   it "creates a form with text and date controls" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.paragraph do |p|
@@ -642,7 +642,7 @@ RSpec.describe "Scenario: Document with content controls" do
   end
 end
 
-RSpec.describe "Scenario: Document with bibliography placeholder" do
+RSpec.describe "Scenario: Document with bibliography placeholder", type: :feature do
   it "creates a document with a bibliography content control" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("References", level: 1)
@@ -652,7 +652,7 @@ RSpec.describe "Scenario: Document with bibliography placeholder" do
   end
 end
 
-RSpec.describe "Scenario: Document with inline and floating images" do
+RSpec.describe "Scenario: Document with inline and floating images", type: :feature do
   it "creates a document with both image types" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("Report with Images", level: 1)
@@ -672,7 +672,7 @@ RSpec.describe "Scenario: Document with inline and floating images" do
   end
 end
 
-RSpec.describe "Scenario: Complete document with images, watermarks, and content controls" do
+RSpec.describe "Scenario: Complete document with images, watermarks, and content controls", type: :feature do
   it "combines watermark, content controls, and images" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Advanced Document")

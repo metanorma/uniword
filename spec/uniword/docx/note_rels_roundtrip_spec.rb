@@ -8,7 +8,7 @@ require "zip"
 # round-trip through BOTH save paths — package-level (Package#to_file)
 # and document-level (DocumentRoot#save) — otherwise r:id references in
 # those parts dangle in the saved package (OPC-009).
-RSpec.describe "Note and settings .rels round-trip preservation" do
+RSpec.describe "Note and settings .rels round-trip preservation", type: :feature do
   let(:tmp_dir) { "tmp/rels_roundtrip" }
 
   let(:document_xml) do

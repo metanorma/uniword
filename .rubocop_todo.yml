@@ -4,40 +4,9 @@
 # Tranche B (uniword#115): the Metrics family is enforced at default
 # thresholds (MethodLength Max 10) with explicit per-file Excludes -
 # remove a file from the list as it is refactored.
-
-# Offense count: 39
-# Configuration parameters: AllowedMethods.
-# AllowedMethods: enums
-Lint/ConstantDefinitionInBlock:
-  Enabled: false
-
-# Offense count: 57
-# Configuration parameters: IgnoreLiteralBranches, IgnoreConstantBranches, IgnoreDuplicateElseBranch.
-Lint/DuplicateBranch:
-  Enabled: false
-
-# Offense count: 8
-# Configuration parameters: AllowComments, AllowEmptyLambdas.
-Lint/EmptyBlock:
-  Exclude:
-    - 'spec/integration/compatibility_spec.rb'
-    - 'spec/integration/iso_documents_spec.rb'
-    - 'spec/integration/libreoffice_spec.rb'
-    - 'spec/performance/benchmark_suite_spec.rb'
-    - 'spec/uniword/infrastructure/zip_extractor_spec.rb'
-
-# Offense count: 3
-# Configuration parameters: AllowedParentClasses.
-Lint/MissingSuper:
-  Exclude:
-    - 'lib/uniword/batch/operation/repair_task.rb'
-    - 'lib/uniword/find_replace/regex_matcher.rb'
-    - 'lib/uniword/find_replace/string_matcher.rb'
-
-# Offense count: 1
-Lint/NoReturnInBeginEndBlocks:
-  Exclude:
-    - 'lib/uniword/docx/reconciler/helpers.rb'
+# Phase 2 (uniword#115, 2026-12-18): no Enabled: false entries remain;
+# every cop is enabled. Entries below are documented per-file exclusions
+# or Max raises kept by auto-gen-config.
 
 # Offense count: 3
 # This cop supports unsafe autocorrection (--autocorrect-all).
@@ -47,41 +16,7 @@ Lint/PercentStringArray:
     - 'spec/uniword/drawingml/theme_roundtrip_spec.rb'
     - 'spec/uniword/resource/open_source_resources_spec.rb'
 
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Lint/RedundantDirGlobSort:
-  Exclude:
-    - 'Rakefile'
-
-# Offense count: 4
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: AllowedMethods, InferNonNilReceiver, AdditionalNilMethods.
-# AllowedMethods: instance_of?, kind_of?, is_a?, eql?, respond_to?, equal?
-# AdditionalNilMethods: present?, blank?, try, try!
-Lint/RedundantSafeNavigation:
-  Exclude:
-    - 'lib/uniword/docx/id_allocator.rb'
-    - 'spec/integration/mhtml_compatibility_spec.rb'
-
-# Offense count: 10
-# This cop supports safe autocorrection (--autocorrect).
-# Configuration parameters: AllowUnusedKeywordArguments, IgnoreEmptyMethods, IgnoreNotImplementedMethods, NotImplementedExceptions.
-# NotImplementedExceptions: NotImplementedError
-Lint/UnusedMethodArgument:
-  Exclude:
-    - 'lib/uniword/builder/header_footer_builder.rb'
-    - 'lib/uniword/builder/toc_builder.rb'
-    - 'lib/uniword/ooxml/dotx_package.rb'
-    - 'lib/uniword/transformation/transformation_rule.rb'
-    - 'spec/uniword/toc/toc_generator_spec.rb'
-    - 'spec/uniword/transformation/transformer_spec.rb'
-
-# Offense count: 1
-Lint/UselessConstantScoping:
-  Exclude:
-    - 'lib/uniword/cli/main.rb'
-
-# Offense count: 60
+# Offense count: 34
 # Configuration parameters: AllowedMethods, AllowedPatterns, CountRepeatedAttributes, Max.
 Metrics/AbcSize:
   Exclude:
@@ -108,18 +43,13 @@ Metrics/AbcSize:
     - 'spec/uniword/docx/reconciler/referential_integrity_spec.rb'
     - 'spec/uniword/transformation/ooxml_to_html_converter_spec.rb'
 
-# Offense count: 23
+# Offense count: 19
 # Configuration parameters: CountComments, CountAsOne, AllowedMethods, AllowedPatterns, inherit_mode.
 # AllowedMethods: refine
 Metrics/BlockLength:
   Max: 79
 
-# Offense count: 1
-# Configuration parameters: CountBlocks, CountModifierForms.
-Metrics/BlockNesting:
-  Max: 4
-
-# Offense count: 38
+# Offense count: 15
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -128,7 +58,7 @@ Metrics/CyclomaticComplexity:
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
 
-# Offense count: 45
+# Offense count: 7
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
@@ -136,12 +66,12 @@ Metrics/MethodLength:
     - 'benchmark/verb_loop.rb'
     - 'lib/uniword/wordprocessingml/run_properties/conversion.rb'
     - 'script/generate_verification_docs.rb'
-# Offense count: -48
+# Offense count: 27
 # Configuration parameters: CountKeywordArgs, MaxOptionalParameters.
 Metrics/ParameterLists:
   Max: 11
 
-# Offense count: 28
+# Offense count: 9
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
@@ -149,15 +79,6 @@ Metrics/PerceivedComplexity:
     - 'spec/integration/round_trip_spec.rb'
     - 'spec/support/xml_normalizers.rb'
     - 'spec/transformation/mhtml_element_renderer_spec.rb'
-# Offense count: -12
-# Configuration parameters: MinNameLength, AllowNamesEndingInNumbers, AllowedNames, ForbiddenNames.
-# AllowedNames: as, at, by, cc, db, id, if, in, io, ip, of, on, os, pp, to
-Naming/MethodParameterName:
-  Exclude:
-    - 'lib/uniword/diff/document_differ.rb'
-    - 'lib/uniword/docx/reconciler/helpers.rb'
-    - 'spec/uniword/element_spec.rb'
-
 # Offense count: 18
 # Configuration parameters: Mode, AllowedMethods, AllowedPatterns, AllowBangMethods, WaywardPredicates.
 # AllowedMethods: call
@@ -194,7 +115,7 @@ Naming/VariableNumber:
     - 'spec/uniword/styles/style_definition_spec.rb'
     - 'spec/uniword/styles/style_library_spec.rb'
 
-# Offense count: 10
+# Offense count: 9
 # Configuration parameters: MinSize.
 Performance/CollectionLiteralInLoop:
   Exclude:
@@ -205,33 +126,23 @@ Performance/CollectionLiteralInLoop:
     - 'spec/uniword/properties/boolean_element_spec.rb'
     - 'spec/uniword/resource/open_source_resources_spec.rb'
 
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Performance/MapCompact:
-  Exclude:
-    - 'spec/uniword/builder/document_builder_spec.rb'
-
 # Offense count: 2
 Performance/MapMethodChain:
   Exclude:
     - 'spec/uniword/lint/engine_spec.rb'
     - 'spec/uniword/validation/link_validator_spec.rb'
 
-# Offense count: 2
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Performance/TimesMap:
-  Exclude:
-    - 'spec/uniword/docx/reconciler/tables_spec.rb'
-
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Performance/UnfreezeString:
-  Exclude:
-    - 'spec/uniword/docx/package_integrity_checker_spec.rb'
-
-# Offense count: 34
+# RSpec/BeforeAfterAll is enabled; these files are deliberately excluded.
+# Group-level fixture setup/teardown is deliberate for expensive
+# fixture extraction/generation; examples read the shared fixtures only.
 RSpec/BeforeAfterAll:
-  Enabled: false
+  Exclude:
+    - 'spec/integration/roundtrip_demo_spec.rb'
+    - 'spec/integration/xsd_output_validation_spec.rb'
+    - 'spec/performance/benchmark_suite_spec.rb'
+    - 'spec/uniword/docx/package_roundtrip_spec.rb'
+    - 'spec/uniword/ooxml/complete_roundtrip_spec.rb'
+    - 'spec/uniword/ooxml/docprops_roundtrip_spec.rb'
 
 # Offense count: 19
 # Configuration parameters: Prefixes, AllowedPatterns.
@@ -245,11 +156,6 @@ RSpec/ContextWording:
     - 'spec/uniword/infrastructure/mime_parser_spec.rb'
     - 'spec/uniword/resource/resource_roundtrip_spec.rb'
     - 'spec/uniword/wordprocessingml/styleset_roundtrip_spec.rb'
-
-# Offense count: 127
-# Configuration parameters: IgnoredMetadata.
-RSpec/DescribeClass:
-  Enabled: false
 
 # Offense count: 12
 RSpec/DescribeMethod:
@@ -265,7 +171,7 @@ RSpec/DescribeMethod:
     - 'spec/uniword/wordprocessingml/run_enhanced_properties_spec.rb'
     - 'spec/uniword/wordprocessingml/text_spec.rb'
 
-# Offense count: 1436
+# Offense count: 1457
 # Configuration parameters: CountAsOne.
 RSpec/ExampleLength:
   Max: 261
@@ -296,7 +202,7 @@ RSpec/IndexedLet:
     - 'spec/uniword/wordprocessingml/table_row_spec.rb'
     - 'spec/uniword/wordprocessingml/table_spec.rb'
 
-# Offense count: 19
+# Offense count: 17
 # Configuration parameters: AssignmentOnly.
 RSpec/InstanceVariable:
   Exclude:
@@ -311,10 +217,6 @@ RSpec/InstanceVariable:
 RSpec/IteratedExpectation:
   Exclude:
     - 'spec/uniword/validation/verify_orchestrator_spec.rb'
-
-# Offense count: 39
-RSpec/LeakyConstantDeclaration:
-  Enabled: false
 
 # Offense count: 12
 RSpec/LeakyLocalVariable:
@@ -334,11 +236,44 @@ RSpec/LeakyLocalVariable:
 RSpec/MessageSpies:
   EnforcedStyle: receive
 
-# Offense count: 28
+# RSpec/MultipleDescribes is enabled; these files are deliberately excluded.
+# Files intentionally hold several top-level scenario groups (one per
+# scenario/section) so each keeps its own isolated setup; nesting them
+# under one artificial parent would conflate unrelated contexts.
 RSpec/MultipleDescribes:
-  Enabled: false
+  Exclude:
+    - 'spec/integration/document_elements_roundtrip_spec.rb'
+    - 'spec/uniword/batch/operation/runner_spec.rb'
+    - 'spec/uniword/builder/advanced_features_spec.rb'
+    - 'spec/uniword/builder/comprehensive_scenario_spec.rb'
+    - 'spec/uniword/builder/document_builder_enhanced_spec.rb'
+    - 'spec/uniword/builder/footnote_builder_spec.rb'
+    - 'spec/uniword/builder/image_enhancements_spec.rb'
+    - 'spec/uniword/builder/section_builder_spec.rb'
+    - 'spec/uniword/builder/table_builder_spec.rb'
+    - 'spec/uniword/builder/table_cell_builder_spec.rb'
+    - 'spec/uniword/caption/caption_spec.rb'
+    - 'spec/uniword/diff/semantic/engine_spec.rb'
+    - 'spec/uniword/docx/profile_spec.rb'
+    - 'spec/uniword/docx/reconciler/referential_integrity_spec.rb'
+    - 'spec/uniword/drawingml/theme_dup_spec.rb'
+    - 'spec/uniword/drawingml/theme_roundtrip_spec.rb'
+    - 'spec/uniword/errors_spec.rb'
+    - 'spec/uniword/find_replace/matcher_spec.rb'
+    - 'spec/uniword/images/image_manager_spec.rb'
+    - 'spec/uniword/lint/engine_spec.rb'
+    - 'spec/uniword/logger_spec.rb'
+    - 'spec/uniword/plugin/plugin_spec.rb'
+    - 'spec/uniword/quality/quality_rule_spec.rb'
+    - 'spec/uniword/redact/engine_spec.rb'
+    - 'spec/uniword/resource/open_source_resources_spec.rb'
+    - 'spec/uniword/toc/toc_generator_spec.rb'
+    - 'spec/uniword/wordprocessingml/styles_spec.rb'
+    - 'spec/uniword/wordprocessingml/styleset_integration_spec.rb'
+    - 'spec/uniword/wordprocessingml/styleset_roundtrip_spec.rb'
+    - 'spec/uniword/wordprocessingml/track_changes_spec.rb'
 
-# Offense count: 1649
+# Offense count: 1664
 RSpec/MultipleExpectations:
   Max: 28
 
@@ -369,11 +304,57 @@ RSpec/RepeatedExample:
     - 'spec/uniword/accessibility/accessibility_checker_spec.rb'
     - 'spec/uniword/wordprocessingml/line_spacing_spec.rb'
 
-# Offense count: 43
-# Configuration parameters: CustomTransform, IgnoreMethods, IgnoreMetadata, InflectorPath, EnforcedInflector.
-# SupportedInflectors: default, active_support
+# RSpec/SpecFilePathFormat is enabled; these files are deliberately excluded.
+# Spec directories intentionally group tests by domain/API (e.g.
+# properties/, reconciler/, wordprocessingml/) rather than mirroring
+# every lib/ namespace path; renaming files would be pure churn.
 RSpec/SpecFilePathFormat:
-  Enabled: false
+  Exclude:
+    - 'spec/support/tmpdir_helper_spec.rb'
+    - 'spec/transformation/html_element_builder_spec.rb'
+    - 'spec/transformation/mhtml_element_renderer_spec.rb'
+    - 'spec/uniword/builder/builder_spec.rb'
+    - 'spec/uniword/builder/text_escaping_spec.rb'
+    - 'spec/uniword/cli/comments_cli_spec.rb'
+    - 'spec/uniword/cli/fonts_cli_spec.rb'
+    - 'spec/uniword/cli/page_cli_spec.rb'
+    - 'spec/uniword/cli/plain_text_cli_spec.rb'
+    - 'spec/uniword/cli/styles_cli_spec.rb'
+    - 'spec/uniword/cli/template_cli_fill_spec.rb'
+    - 'spec/uniword/cli/theme_cli_spec.rb'
+    - 'spec/uniword/cli/toc_cli_spec.rb'
+    - 'spec/uniword/diff/package_differ_fixtures_spec.rb'
+    - 'spec/uniword/document_spec.rb'
+    - 'spec/uniword/docx/reconciler/body_spec.rb'
+    - 'spec/uniword/docx/reconciler/notes_spec.rb'
+    - 'spec/uniword/docx/reconciler/package_structure_spec.rb'
+    - 'spec/uniword/docx/reconciler/parts_spec.rb'
+    - 'spec/uniword/docx/reconciler/tables_spec.rb'
+    - 'spec/uniword/feature_facade_spec.rb'
+    - 'spec/uniword/hyperlink_spec.rb'
+    - 'spec/uniword/properties/paragraph_properties_spec.rb'
+    - 'spec/uniword/properties/run_properties_spec.rb'
+    - 'spec/uniword/properties/table_properties_spec.rb'
+    - 'spec/uniword/quality/rules/image_alt_text_reading_spec.rb'
+    - 'spec/uniword/transformation/mhtml_inline_math_spec.rb'
+    - 'spec/uniword/transformation/sdt_placeholder_rendering_spec.rb'
+    - 'spec/uniword/validation/rules/model_rules_spec.rb'
+    - 'spec/uniword/validation/semantic_rules_spec.rb'
+    - 'spec/uniword/wordprocessingml/bookmark_spec.rb'
+    - 'spec/uniword/wordprocessingml/comment_range_spec.rb'
+    - 'spec/uniword/wordprocessingml/comment_spec.rb'
+    - 'spec/uniword/wordprocessingml/comments_part_spec.rb'
+    - 'spec/uniword/wordprocessingml/document_root_theme_schemes_spec.rb'
+    - 'spec/uniword/wordprocessingml/endnote_spec.rb'
+    - 'spec/uniword/wordprocessingml/footnote_spec.rb'
+    - 'spec/uniword/wordprocessingml/image_spec.rb'
+    - 'spec/uniword/wordprocessingml/instr_text_spec.rb'
+    - 'spec/uniword/wordprocessingml/paragraph_enhanced_properties_spec.rb'
+    - 'spec/uniword/wordprocessingml/run_enhanced_properties_spec.rb'
+    - 'spec/uniword/wordprocessingml/run_properties_merging_spec.rb'
+    - 'spec/uniword/wordprocessingml/table_border_spec.rb'
+    - 'spec/uniword/wordprocessingml/text_spec.rb'
+    - 'spec/uniword/wordprocessingml/tracked_changes_spec.rb'
 
 # Offense count: 2
 RSpec/UnspecifiedException:
@@ -381,47 +362,12 @@ RSpec/UnspecifiedException:
     - 'spec/integration/edge_cases_spec.rb'
     - 'spec/integration/mhtml_edge_cases_spec.rb'
 
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/CombinableLoops:
-  Exclude:
-
-# Offense count: 6
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/DirectiveScope:
-  Exclude:
-    - 'benchmark/performance.rb'
-    - 'lib/uniword/docx/image_part.rb'
-    - 'lib/uniword/docx/part.rb'
-    - 'lib/uniword/ooxml/part_definition.rb'
-    - 'spec/lint/model_definitions_spec.rb'
-
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/HashExcept:
-  Exclude:
-    - 'spec/uniword/docx/package_integrity_checker_spec.rb'
-
 # Offense count: 2
 # Configuration parameters: MinBranchesCount.
 Style/HashLikeCase:
   Exclude:
     - 'lib/uniword/math/plurimath_adapter.rb'
     - 'lib/uniword/protect/manager.rb'
-
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/MapToSet:
-  Exclude:
-    - 'lib/uniword/docx/reconciler/notes.rb'
-
-# Offense count: 2
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: EnforcedStyle, AllowedMethods, AllowedPatterns.
-# SupportedStyles: predicate, comparison
-Style/NumericPredicate:
-  Exclude:
-    - 'lib/uniword/docx/id_allocator.rb'
 
 # Offense count: 17
 # Configuration parameters: AllowedMethods.
@@ -434,21 +380,6 @@ Style/OptionalBooleanParameter:
     - 'lib/uniword/builder/style_builder.rb'
     - 'lib/uniword/builder/table_row_builder.rb'
 
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-Style/PartitionInsteadOfDoubleSelect:
-  Exclude:
-    - 'lib/uniword/docx/reconciler/notes.rb'
-
-# Offense count: 4
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: ConvertCodeThatCanStartToReturnNil, AllowedMethods, MaxChainLength.
-# AllowedMethods: present?, blank?, presence, try, try!
-Style/SafeNavigation:
-  Exclude:
-    - 'lib/uniword/docx/reconciler/notes.rb'
-    - 'lib/uniword/wordprocessingml/document_root.rb'
-
 # Offense count: 8
 # Configuration parameters: Max.
 Style/SafeNavigationChainLength:
@@ -457,23 +388,3 @@ Style/SafeNavigationChainLength:
     - 'lib/uniword/transformation/mhtml_element_renderer.rb'
     - 'lib/uniword/wordprocessingml/style.rb'
     - 'spec/uniword/builder/document_builder_enhanced_spec.rb'
-
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: Mode.
-Style/StringConcatenation:
-  Exclude:
-    - 'spec/uniword/accessibility/rules_integration_spec.rb'
-
-# Offense count: 13
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: AllowMethodsWithArguments, AllowedMethods, AllowedPatterns, AllowComments.
-# AllowedMethods: define_method
-Style/SymbolProc:
-  Exclude:
-    - 'spec/integration/format_conversion_spec.rb'
-    - 'spec/uniword/builder/advanced_features_spec.rb'
-    - 'spec/uniword/builder/document_builder_enhanced_spec.rb'
-    - 'spec/uniword/builder/footnote_builder_spec.rb'
-    - 'spec/uniword/docx/reconciler/helpers_spec.rb'
-    - 'spec/uniword/ooxml/word_compatibility_spec.rb'

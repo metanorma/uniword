@@ -4,7 +4,7 @@ require "spec_helper"
 require "zip"
 
 # CLI coverage for `uniword repair` — load, reconcile, save, report.
-RSpec.describe "uniword repair" do
+RSpec.describe "uniword repair", type: :feature do
   let(:cli) { Uniword::CLI.new }
   let(:output_dir) { "tmp/repair_cli_spec" }
   let(:input_path) { File.join(output_dir, "broken.docx") }

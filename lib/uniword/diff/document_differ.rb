@@ -315,35 +315,35 @@ module Uniword
 
       # Extract a metadata field value from core properties.
       #
-      # @param cp [CoreProperties, nil]
+      # @param props [CoreProperties, nil]
       # @param field [Symbol]
       # @return [String, nil]
-      def metadata_value(cp, field)
-        return nil unless cp
+      def metadata_value(props, field)
+        return nil unless props
 
-        raw = raw_metadata(cp, field)
+        raw = raw_metadata(props, field)
         return nil if raw.nil?
 
         unwrap_value(raw).to_s
       end
 
-      def raw_metadata(cp, field)
+      def raw_metadata(props, field)
         case field
-        when :title then cp.title
-        when :creator then cp.creator
-        when :subject then cp.subject
-        when :keywords then cp.keywords
-        when :description then cp.description
-        else raw_metadata_secondary(cp, field)
+        when :title then props.title
+        when :creator then props.creator
+        when :subject then props.subject
+        when :keywords then props.keywords
+        when :description then props.description
+        else raw_metadata_secondary(props, field)
         end
       end
 
-      def raw_metadata_secondary(cp, field)
+      def raw_metadata_secondary(props, field)
         case field
-        when :last_modified_by then cp.last_modified_by
-        when :revision then cp.revision
-        when :created then cp.created
-        when :modified then cp.modified
+        when :last_modified_by then props.last_modified_by
+        when :revision then props.revision
+        when :created then props.created
+        when :modified then props.modified
         end
       end
 

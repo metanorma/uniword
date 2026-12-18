@@ -3,7 +3,7 @@
 require "spec_helper"
 
 # The ST_OnOff toggles that used to sit outside the converged set.
-RSpec.describe "ST_OnOff readers outside run properties" do
+RSpec.describe "ST_OnOff readers outside run properties", type: :feature do
   ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
   describe Uniword::Wordprocessingml::StructuredDocumentTag::ShowingPlaceholderHeader do

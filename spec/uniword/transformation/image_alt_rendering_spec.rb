@@ -4,7 +4,7 @@ require "spec_helper"
 
 # Alt text has to survive every hop: docPr/@descr -> Drawing#alt_text ->
 # the rendered <img>.
-RSpec.describe "alt text in rendered output" do
+RSpec.describe "alt text in rendered output", type: :feature do
   templates = {
     "word-template-apa-style-paper" => nil,
     "word-template-mla-style-paper" => nil,

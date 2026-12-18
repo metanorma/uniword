@@ -132,8 +132,11 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
     end
 
     it "creates configuration with styles" do
-      style = Uniword::Wordprocessingml::Style.new(styleId: "Test",
-                                                   name: Uniword::Wordprocessingml::StyleName.new(val: "Test"), type: "paragraph")
+      style = Uniword::Wordprocessingml::Style.new(
+        styleId: "Test",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Test"),
+        type: "paragraph",
+      )
       config = described_class.new(styles: [style])
       expect(config.styles.size).to eq(1)
     end
@@ -143,18 +146,27 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
     let(:config) { described_class.new(include_defaults: false) }
 
     it "adds a style" do
-      style = Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                                   name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"), type: "paragraph")
+      style = Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"),
+        type: "paragraph",
+      )
       config.add_style(style)
       expect(config.styles.size).to eq(1)
       expect(config.style_by_id("Custom")).not_to be_nil
     end
 
     it "raises error for duplicate style IDs" do
-      style1 = Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                                    name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"), type: "paragraph")
-      style2 = Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                                    name: Uniword::Wordprocessingml::StyleName.new(val: "Custom 2"), type: "paragraph")
+      style1 = Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"),
+        type: "paragraph",
+      )
+      style2 = Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom 2"),
+        type: "paragraph",
+      )
 
       config.add_style(style1)
       expect do
@@ -163,10 +175,16 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
     end
 
     it "allows overwriting with allow_overwrite flag" do
-      style1 = Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                                    name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"), type: "paragraph")
-      style2 = Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                                    name: Uniword::Wordprocessingml::StyleName.new(val: "Custom 2"), type: "paragraph")
+      style1 = Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"),
+        type: "paragraph",
+      )
+      style2 = Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom 2"),
+        type: "paragraph",
+      )
 
       config.add_style(style1)
       config.add_style(style2, allow_overwrite: true)
@@ -177,8 +195,11 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
   describe "#remove_style" do
     let(:config) { described_class.new(include_defaults: false) }
     let(:style) do
-      Uniword::Wordprocessingml::Style.new(styleId: "Custom",
-                                           name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"), type: "paragraph")
+      Uniword::Wordprocessingml::Style.new(
+        styleId: "Custom",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Custom"),
+        type: "paragraph",
+      )
     end
 
     before { config.add_style(style) }
@@ -193,8 +214,11 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
   describe "#style_by_id" do
     let(:config) { described_class.new }
     let(:style) do
-      Uniword::Wordprocessingml::Style.new(styleId: "TestID",
-                                           name: Uniword::Wordprocessingml::StyleName.new(val: "Test Name"), type: "paragraph")
+      Uniword::Wordprocessingml::Style.new(
+        styleId: "TestID",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Test Name"),
+        type: "paragraph",
+      )
     end
 
     before { config.add_style(style) }
@@ -212,8 +236,11 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
   describe "#style_by_name" do
     let(:config) { described_class.new }
     let(:style) do
-      Uniword::Wordprocessingml::Style.new(styleId: "TestID",
-                                           name: Uniword::Wordprocessingml::StyleName.new(val: "Test Name"), type: "paragraph")
+      Uniword::Wordprocessingml::Style.new(
+        styleId: "TestID",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Test Name"),
+        type: "paragraph",
+      )
     end
 
     before { config.add_style(style) }
@@ -231,12 +258,18 @@ RSpec.describe Uniword::Wordprocessingml::StylesConfiguration do
   describe "style filtering" do
     let(:config) { described_class.new(include_defaults: false) }
     let(:para_style) do
-      Uniword::Wordprocessingml::Style.new(styleId: "Para",
-                                           name: Uniword::Wordprocessingml::StyleName.new(val: "Para"), type: "paragraph")
+      Uniword::Wordprocessingml::Style.new(
+        styleId: "Para",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Para"),
+        type: "paragraph",
+      )
     end
     let(:char_style) do
-      Uniword::Wordprocessingml::Style.new(styleId: "Char",
-                                           name: Uniword::Wordprocessingml::StyleName.new(val: "Char"), type: "character")
+      Uniword::Wordprocessingml::Style.new(
+        styleId: "Char",
+        name: Uniword::Wordprocessingml::StyleName.new(val: "Char"),
+        type: "character",
+      )
     end
 
     before do

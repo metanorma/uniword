@@ -15,6 +15,7 @@ module Uniword
       # @param styles [Array<String>] Heading styles to include
       # @return [Array<Wordprocessingml::Paragraph>] TOC paragraphs
       def self.build(title: "Table of Contents", styles: nil)
+        _ = styles # accepted for API compatibility
         [title_paragraph(title), toc_paragraph]
       end
 

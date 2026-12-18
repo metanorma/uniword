@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Headers, Footers, Fields, and Text Boxes" do
+RSpec.describe "Headers, Footers, Fields, and Text Boxes", type: :feature do
   # Feature 5: Headers
   describe Uniword::Header do
     it "creates header with default type" do

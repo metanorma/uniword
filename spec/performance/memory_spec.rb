@@ -3,7 +3,7 @@
 require "spec_helper"
 require "objspace"
 
-RSpec.describe "Memory Performance" do
+RSpec.describe "Memory Performance", type: :feature do
   describe "memory leak detection" do
     it "does not leak memory with large documents" do
       skip "Memory profiling only with PROFILE=true" unless ENV["PROFILE"]

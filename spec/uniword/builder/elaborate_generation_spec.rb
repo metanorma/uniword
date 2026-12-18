@@ -13,13 +13,13 @@ require "zip"
 # - Documents with themes (applying/changing themes, fonts, colors)
 # - Document manipulation (load → modify → save)
 
-RSpec.describe "Elaborated Document Generation" do
+RSpec.describe "Elaborated Document Generation", type: :feature do
   let(:output_dir) do
     File.expand_path("../tmp/elaborate_generated", __dir__)
   end
   let(:b) { Uniword::Builder }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p(File.expand_path("../tmp/elaborate_generated",
                                        __dir__))
   end

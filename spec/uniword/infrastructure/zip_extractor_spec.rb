@@ -60,7 +60,9 @@ RSpec.describe Uniword::Infrastructure::ZipExtractor do
         temp_zip.close
         safe_delete(temp_zip.path)
         begin
-          Zip::File.open(temp_zip.path, create: true) { |_zip_file| }
+          Zip::File.open(temp_zip.path, create: true) do |_zip_file|
+            # Create an empty ZIP archive
+          end
 
           result = extractor.extract(temp_zip.path)
 
@@ -196,7 +198,9 @@ RSpec.describe Uniword::Infrastructure::ZipExtractor do
       temp_empty.close
       safe_delete(temp_empty.path)
       begin
-        Zip::File.open(temp_empty.path, create: true) { |_zip_file| }
+        Zip::File.open(temp_empty.path, create: true) do |_zip_file|
+          # Create an empty ZIP archive
+        end
 
         result = extractor.list_files(temp_empty.path)
 

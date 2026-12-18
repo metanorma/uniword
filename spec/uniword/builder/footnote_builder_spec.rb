@@ -42,7 +42,7 @@ RSpec.describe Uniword::Builder::FootnoteBuilder do
       first = runs.first
       expect(first.footnote_ref).to be_a(Uniword::Wordprocessingml::FootnoteRef),
                                     "footnote body must start with a footnoteRef marker run"
-      expect(runs.map { |r| r.text_string }).to include("Footnote text")
+      expect(runs.map(&:text_string)).to include("Footnote text")
     end
 
     it "serializes the footnoteRef marker into footnotes.xml" do
@@ -301,7 +301,7 @@ RSpec.describe Uniword::Wordprocessingml::DocumentRoot, "footnotes/endnotes" do
   end
 end
 
-RSpec.describe "Document with footnotes round-trip" do
+RSpec.describe "Document with footnotes round-trip", type: :feature do
   it "creates a document with footnotes that saves and loads" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Footnote Test")

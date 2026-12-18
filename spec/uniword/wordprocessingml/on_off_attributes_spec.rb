@@ -6,7 +6,7 @@ require "spec_helper"
 # w:val. Those attributes went through a second reader that raised on any
 # token outside the vocabulary, so one malformed attribute anywhere in
 # styles.xml killed the parse of the whole part.
-RSpec.describe "ST_OnOff attributes" do
+RSpec.describe "ST_OnOff attributes", type: :feature do
   ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
   spellings = { "1" => true, "true" => true, "on" => true,

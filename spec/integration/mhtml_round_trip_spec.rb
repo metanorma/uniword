@@ -104,7 +104,10 @@ RSpec.describe "MHTML Round-trip Validation", type: :integration do
 
   describe "Style Round-trip" do
     it "preserves paragraph styles - Heading1" do
-      mhtml_doc = docx_to_mhtml("spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.docx")
+      mhtml_doc = docx_to_mhtml(
+        "spec/fixtures/word-template-paper-with-cover-and-toc/" \
+        "word-template-paper-with-cover-and-toc.docx",
+      )
       expect(has_css_class?(mhtml_doc.body_html, "MsoHeading1")).to be true
     end
 

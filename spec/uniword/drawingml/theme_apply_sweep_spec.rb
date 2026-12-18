@@ -8,7 +8,7 @@ require "zip"
 # schema-complete theme1.xml (fillStyleLst/bgFillStyleLst with real
 # fills). Locks in the Theme#dup fmt_scheme fix — a regression here is
 # exactly what made Word reject themed documents.
-RSpec.describe "apply every bundled theme (resilience sweep)" do
+RSpec.describe "apply every bundled theme (resilience sweep)", type: :feature do
   let(:output_dir) { "tmp/theme_sweep" }
 
   before { FileUtils.mkdir_p(output_dir) }

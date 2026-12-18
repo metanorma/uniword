@@ -48,12 +48,12 @@ module Uniword
         tab_stops[index]
       end
 
-      def each(&)
-        tab_stops.each(&)
+      def each(&block)
+        tab_stops.each(&block)
       end
 
-      def map(&)
-        tab_stops.map(&)
+      def map(&block)
+        tab_stops.map(&block)
       end
 
       def empty?

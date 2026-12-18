@@ -4,17 +4,18 @@ require "spec_helper"
 require "tmpdir"
 require "zip"
 
-RSpec.describe "ISO Standard Document Testing", :integration do
+ISO_DISCOVERY_DIR = File.join(__dir__,
+                              "../../spec/fixtures/uniword-private/fixtures/iso")
+
+ISO_DOCX_FILES = Dir.glob(File.join(ISO_DISCOVERY_DIR, "*.docx")).freeze
+
+RSpec.describe "ISO Standard Document Testing", :integration, type: :feature do
   # Integration tests for ISO standard documents from spec/fixtures/uniword-private/fixtures/iso/
   # These are real ISO standards documents with complex track-changes and revision markup
 
-  ISO_DISCOVERY_DIR = File.join(__dir__,
-                                "../../spec/fixtures/uniword-private/fixtures/iso")
-
   # Dynamically discover all .docx files in the ISO fixtures directory
-  ISO_DOCX_FILES = Dir.glob(File.join(ISO_DISCOVERY_DIR, "*.docx")).freeze
 
-  before(:all) do
+  before do
     skip "ISO fixtures not available" if ISO_DOCX_FILES.empty?
   end
 
@@ -31,7 +32,11 @@ RSpec.describe "ISO Standard Document Testing", :integration do
 
       describe filename do
         it "is a valid DOCX (ZIP) file" do
-          expect { Zip::File.open(docx_path) {} }.not_to raise_error
+          expect do
+            Zip::File.open(docx_path) do |_zip|
+              # Opening the archive without error is what is being verified
+            end
+          end.not_to raise_error
         end
 
         it "contains required DOCX parts" do

@@ -4,23 +4,24 @@ require "spec_helper"
 require "fileutils"
 require "securerandom"
 
+class TestProcessingStage < Uniword::Batch::ProcessingStage
+  attr_reader :processed_documents
+
+  def initialize(options = {})
+    super
+    @processed_documents = []
+  end
+
+  def process(document, context = {})
+    @processed_documents << { document: document, context: context }
+    document
+  end
+end
+
 RSpec.describe Uniword::Batch::DocumentProcessor do
   let(:processor) { described_class.new }
 
   # Test stage for specs
-  class TestProcessingStage < Uniword::Batch::ProcessingStage
-    attr_reader :processed_documents
-
-    def initialize(options = {})
-      super
-      @processed_documents = []
-    end
-
-    def process(document, context = {})
-      @processed_documents << { document: document, context: context }
-      document
-    end
-  end
 
   describe "#initialize" do
     it "initializes with default configuration" do

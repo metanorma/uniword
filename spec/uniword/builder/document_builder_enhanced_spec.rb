@@ -243,7 +243,7 @@ RSpec.describe Uniword::Builder, "field factories" do
       field_types = runs.filter_map { |r| r.field_char&.fldCharType }
       expect(field_types).to eq(%w[begin separate end])
 
-      instr_run = runs.find { |r| r.instr_text }
+      instr_run = runs.find(&:instr_text)
       expect(instr_run.instr_text.text).to include("PAGE")
     end
   end
@@ -253,7 +253,7 @@ RSpec.describe Uniword::Builder, "field factories" do
       para = described_class.total_pages_field
       expect(para).to be_a(Uniword::Wordprocessingml::Paragraph)
 
-      instr_run = para.runs.find { |r| r.instr_text }
+      instr_run = para.runs.find(&:instr_text)
       expect(instr_run.instr_text.text).to include("NUMPAGES")
     end
   end
@@ -263,7 +263,7 @@ RSpec.describe Uniword::Builder, "field factories" do
       para = described_class.date_field(format: "yyyy-MM-dd")
       expect(para).to be_a(Uniword::Wordprocessingml::Paragraph)
 
-      instr_run = para.runs.find { |r| r.instr_text }
+      instr_run = para.runs.find(&:instr_text)
       expect(instr_run.instr_text.text).to include("DATE")
       expect(instr_run.instr_text.text).to include("yyyy-MM-dd")
     end
@@ -274,7 +274,7 @@ RSpec.describe Uniword::Builder, "field factories" do
       para = described_class.time_field
       expect(para).to be_a(Uniword::Wordprocessingml::Paragraph)
 
-      instr_run = para.runs.find { |r| r.instr_text }
+      instr_run = para.runs.find(&:instr_text)
       expect(instr_run.instr_text.text).to include("TIME")
     end
   end

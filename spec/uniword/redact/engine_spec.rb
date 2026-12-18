@@ -71,7 +71,7 @@ RSpec.describe Uniword::Redact::Engine do
   end
 end
 
-RSpec.describe "DocumentRoot#redact" do
+RSpec.describe "DocumentRoot#redact", type: :feature do
   it "is reachable via the public API" do
     b = Uniword::Builder::DocumentBuilder.new
     b.paragraph("Email: test@example.com")

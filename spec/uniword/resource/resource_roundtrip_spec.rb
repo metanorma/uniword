@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tempfile"
 
-RSpec.describe "Resource Roundtrip" do
+RSpec.describe "Resource Roundtrip", type: :feature do
   describe "Theme roundtrip" do
     let(:temp_dir) { Dir.mktmpdir("uniword_theme_roundtrip") }
     let(:original_yaml) { File.join(temp_dir, "original.yml") }
@@ -87,9 +87,19 @@ RSpec.describe "Resource Roundtrip" do
 
         expect(loaded.font_scheme.name).to eq(theme.font_scheme.name)
 
-        expect(loaded.font_scheme.major_font_obj.latin.typeface).to eq(theme.font_scheme.major_font_obj.latin.typeface) if theme.font_scheme.major_font_obj&.latin && loaded.font_scheme.major_font_obj&.latin
+        if theme.font_scheme.major_font_obj&.latin &&
+            loaded.font_scheme.major_font_obj&.latin
+          loaded_typeface = loaded.font_scheme.major_font_obj.latin.typeface
+          theme_typeface = theme.font_scheme.major_font_obj.latin.typeface
+          expect(loaded_typeface).to eq(theme_typeface)
+        end
 
-        expect(loaded.font_scheme.minor_font_obj.latin.typeface).to eq(theme.font_scheme.minor_font_obj.latin.typeface) if theme.font_scheme.minor_font_obj&.latin && loaded.font_scheme.minor_font_obj&.latin
+        if theme.font_scheme.minor_font_obj&.latin &&
+            loaded.font_scheme.minor_font_obj&.latin
+          loaded_typeface = loaded.font_scheme.minor_font_obj.latin.typeface
+          theme_typeface = theme.font_scheme.minor_font_obj.latin.typeface
+          expect(loaded_typeface).to eq(theme_typeface)
+        end
       end
     end
   end

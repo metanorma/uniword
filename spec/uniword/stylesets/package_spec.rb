@@ -4,8 +4,11 @@ require "spec_helper"
 
 RSpec.describe Uniword::Stylesets::Package do
   # Skip if submodule not available (e.g., in CI without SSH access)
-  before(:all) do
-    skip "Submodule spec/fixtures/uniword-private not available" unless File.exist?("spec/fixtures/uniword-private/word-resources/quick-styles/Distinctive.dotx")
+  before do
+    unless File.exist?("spec/fixtures/uniword-private/word-resources/" \
+                       "quick-styles/Distinctive.dotx")
+      skip "Submodule spec/fixtures/uniword-private not available"
+    end
   end
 
   let(:dotx_path) do

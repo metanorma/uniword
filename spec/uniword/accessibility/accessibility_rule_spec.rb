@@ -2,13 +2,14 @@
 
 require "spec_helper"
 
+class TestAccessibilityRule < Uniword::Accessibility::AccessibilityRule
+  def check(_document)
+    []
+  end
+end
+
 RSpec.describe Uniword::Accessibility::AccessibilityRule do
   # Create a concrete test rule for testing
-  class TestAccessibilityRule < Uniword::Accessibility::AccessibilityRule
-    def check(_document)
-      []
-    end
-  end
 
   subject(:rule) { TestAccessibilityRule.new(config) }
 

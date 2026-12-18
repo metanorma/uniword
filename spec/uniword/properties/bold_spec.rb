@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Bold boolean elements" do
+RSpec.describe "Bold boolean elements", type: :feature do
   let(:ns) { "http://schemas.openxmlformats.org/wordprocessingml/2006/main" }
   let(:ns_decl) { %(xmlns:w="#{ns}") }
 

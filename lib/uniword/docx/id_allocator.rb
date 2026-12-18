@@ -87,7 +87,7 @@ module Uniword
           id: id, type: type.to_s, target: target, target_mode: target_mode,
           scope: scope
         }
-        num = id[/\ArId(\d+)\z/, 1]&.to_i || 0
+        num = id[/\ArId(\d+)\z/, 1].to_i
         @rid_counters[scope] = [@rid_counters[scope], num].max
         id
       end
@@ -170,7 +170,7 @@ module Uniword
       def all_rels(scope: nil)
         entries = @rid_entries.values
         entries = entries.select { |r| r[:scope] == scope } if scope
-        entries.sort_by { |r| r[:id][/\d+/]&.to_i || 0 }
+        entries.sort_by { |r| r[:id][/\d+/].to_i }
       end
 
       # Check if a relationship has been registered for a target+type.
@@ -208,7 +208,7 @@ module Uniword
       def bumped_counter(counter, entries)
         entries&.each do |entry|
           id = entry.id.to_i
-          counter = [counter, id + 1].max if id > 0
+          counter = [counter, id + 1].max if id.positive?
         end
         counter
       end

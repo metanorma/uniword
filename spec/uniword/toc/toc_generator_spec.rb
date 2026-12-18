@@ -6,7 +6,7 @@ require "uniword/toc"
 RSpec.describe Uniword::Toc::TocGenerator do
   let(:document) { Uniword::Wordprocessingml::DocumentRoot.new }
 
-  def build_heading(text, level, index: nil)
+  def build_heading(text, level)
     para = Uniword::Wordprocessingml::Paragraph.new
     para.properties = Uniword::Wordprocessingml::ParagraphProperties.new
     para.properties.style = Uniword::Properties::StyleReference.new(

@@ -3,7 +3,7 @@
 require "spec_helper"
 require "zip"
 
-RSpec.describe "Word compatibility" do
+RSpec.describe "Word compatibility", type: :feature do
   let(:output_path) { File.join(Dir.mktmpdir, "word_compat.docx") }
 
   def read_part(path, part_name)

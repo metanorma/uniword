@@ -3,10 +3,10 @@
 require "spec_helper"
 require "fileutils"
 
-RSpec.describe "LibreOffice Compatibility Testing" do
+RSpec.describe "LibreOffice Compatibility Testing", type: :feature do
   let(:tmp_dir) { "tmp/libreoffice" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/libreoffice")
   end
 
@@ -41,7 +41,11 @@ RSpec.describe "LibreOffice Compatibility Testing" do
       expect(File.size(test_path)).to be > 0
 
       # Verify it's a valid ZIP/DOCX
-      expect { Zip::File.open(test_path) {} }.not_to raise_error
+      expect do
+        Zip::File.open(test_path) do |_zip|
+          # Opening the archive without error is what is being verified
+        end
+      end.not_to raise_error
     end
 
     it "preserves basic text content for LibreOffice" do
@@ -329,8 +333,11 @@ RSpec.describe "LibreOffice Compatibility Testing" do
     let(:test_path) { "#{tmp_dir}/cli_test.docx" }
     let(:pdf_path) { "#{tmp_dir}/cli_test.pdf" }
 
-    before(:all) do
-      skip "LibreOffice not installed. Install with: brew install libreoffice (macOS) or apt-get install libreoffice (Linux)" unless libreoffice_available?
+    before do
+      unless libreoffice_available?
+        skip "LibreOffice not installed. Install with: brew install libreoffice (macOS) " \
+             "or apt-get install libreoffice (Linux)"
+      end
     end
 
     it "can be converted to PDF by LibreOffice" do

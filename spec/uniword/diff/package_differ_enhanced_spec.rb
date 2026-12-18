@@ -44,9 +44,15 @@ RSpec.describe Uniword::Diff::PackageDiffer do
 
     it "detects missing required parts" do
       Dir.mktmpdir do |dir|
-        broken_path = create_minimal_docx(dir, "broken.docx",
-                                          parts: { "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>',
-                                                   "_rels/.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>' })
+        broken_path = create_minimal_docx(
+          dir, "broken.docx",
+          parts: {
+            "[Content_Types].xml" =>
+              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>',
+            "_rels/.rels" =>
+              '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>',
+          }
+        )
 
         result = described_class.new(broken_path, broken_path).diff
         missing = result.opc_issues.select { |i| i.category == :missing_part }
@@ -57,8 +63,13 @@ RSpec.describe Uniword::Diff::PackageDiffer do
 
     it "serializes OpcIssue to hash" do
       Dir.mktmpdir do |dir|
-        broken_path = create_minimal_docx(dir, "broken.docx",
-                                          parts: { "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>' })
+        broken_path = create_minimal_docx(
+          dir, "broken.docx",
+          parts: {
+            "[Content_Types].xml" =>
+              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>',
+          }
+        )
 
         result = described_class.new(broken_path, broken_path).diff
         result.opc_issues.each do |issue|

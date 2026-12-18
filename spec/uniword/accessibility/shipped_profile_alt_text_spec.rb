@@ -13,7 +13,7 @@ templates = %w[
   word-template-paper-with-cover-and-toc
 ].freeze
 
-RSpec.describe "image alt text through the shipped configuration" do
+RSpec.describe "image alt text through the shipped configuration", type: :feature do
   def fixture(name)
     File.join(__dir__, "../../fixtures", name, "#{name}.docx")
   end

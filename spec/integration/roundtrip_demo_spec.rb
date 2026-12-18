@@ -3,7 +3,7 @@
 require "spec_helper"
 require "canon/rspec_matchers"
 
-RSpec.describe "Ultimate Round-Trip: demo_formal_integral_proper.docx" do
+RSpec.describe "Ultimate Round-Trip: demo_formal_integral_proper.docx", type: :feature do
   let(:input_file) do
     "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
   end
