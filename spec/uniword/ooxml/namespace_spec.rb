@@ -3,7 +3,7 @@
 require "spec_helper"
 require "uniword/builder"
 
-RSpec.describe "OOXML Namespace Configuration" do
+RSpec.describe "OOXML Namespace Configuration", type: :feature do
   describe Uniword::Wordprocessingml::DocumentRoot do
     it "has correct OOXML namespaces configured" do
       doc = described_class.new

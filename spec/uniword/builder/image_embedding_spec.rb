@@ -3,7 +3,7 @@
 require "spec_helper"
 require "securerandom"
 
-RSpec.describe "Image Embedding, Bibliography, Charts" do
+RSpec.describe "Image Embedding, Bibliography, Charts", type: :feature do
   # =========================================================================
   # 16A: DocxPackage Image Embedding
   # =========================================================================

@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "DOCX Reading Integration", :integration do
+RSpec.describe "DOCX Reading Integration", :integration, type: :feature do
   let(:fixtures_dir) { File.join(__dir__, "..", "fixtures", "docx_gem") }
 
   describe "reading basic.docx" do

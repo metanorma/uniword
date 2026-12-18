@@ -108,7 +108,7 @@ RSpec.describe Uniword::Loggable do
   end
 end
 
-RSpec.describe "Inspection helpers" do
+RSpec.describe "Inspection helpers", type: :feature do
   describe Uniword::Wordprocessingml::DocumentRoot do
     let(:doc) { described_class.new }
 

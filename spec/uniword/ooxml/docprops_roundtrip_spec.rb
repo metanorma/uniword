@@ -3,7 +3,7 @@
 require "spec_helper"
 require "canon/rspec_matchers"
 
-RSpec.describe "DocProps Round-Trip Fidelity" do
+RSpec.describe "DocProps Round-Trip Fidelity", type: :feature do
   let(:test_document) do
     "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
   end

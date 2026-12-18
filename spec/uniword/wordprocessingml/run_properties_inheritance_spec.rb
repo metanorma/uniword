@@ -3,7 +3,7 @@
 require "spec_helper"
 require "uniword/builder"
 
-RSpec.describe "Run Properties Inheritance" do
+RSpec.describe "Run Properties Inheritance", type: :feature do
   let(:doc) do
     d = Uniword::Wordprocessingml::DocumentRoot.new
     d.styles_configuration = Uniword::Wordprocessingml::StylesConfiguration.new

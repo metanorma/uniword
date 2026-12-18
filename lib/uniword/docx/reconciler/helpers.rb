@@ -29,16 +29,18 @@ module Uniword
         end
 
         def document_fingerprint
-          @document_fingerprint ||= begin
-            body = package.document&.body
-            return "empty" unless body
+          @document_fingerprint ||= compute_document_fingerprint
+        end
 
-            texts = []
-            walk_body_paragraphs(body) do |para|
-              texts << (para.runs || []).map(&:text_string).join
-            end
-            Digest::SHA256.hexdigest(texts.join("|"))
+        def compute_document_fingerprint
+          body = package.document&.body
+          return "empty" unless body
+
+          texts = []
+          walk_body_paragraphs(body) do |para|
+            texts << (para.runs || []).map(&:text_string).join
           end
+          Digest::SHA256.hexdigest(texts.join("|"))
         end
 
         # -- Traversal --
@@ -292,8 +294,8 @@ module Uniword
           Ooxml::Relationships::PackageRelationship.new(**attrs)
         end
 
-        def run_properties_match?(a, b)
-          Builder::RunUtils.properties_match?(a, b)
+        def run_properties_match?(first, second)
+          Builder::RunUtils.properties_match?(first, second)
         end
 
         def can_merge?(prev, current)

@@ -11,7 +11,7 @@ require "nokogiri"
 # sectPr references. The write-time package integrity gate runs on
 # every save (validate_on_save defaults to true), so a successful save
 # is itself gate approval.
-RSpec.describe "Unified header/footer path (TODO.validate/09)" do
+RSpec.describe "Unified header/footer path (TODO.validate/09)", type: :feature do
   let(:fixture) { "spec/fixtures/docx_gem/basic.docx" }
   let(:tmp_dir) { "tmp/header_footer_unified" }
   let(:output) { File.join(tmp_dir, "builder_added.docx") }

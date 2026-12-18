@@ -78,7 +78,7 @@ RSpec.describe Uniword::Lint::Ruleset do
   end
 end
 
-RSpec.describe "DocumentRoot#lint" do
+RSpec.describe "DocumentRoot#lint", type: :feature do
   it "runs a ruleset via the public API" do
     b = Uniword::Builder::DocumentBuilder.new
     b.paragraph("foo")

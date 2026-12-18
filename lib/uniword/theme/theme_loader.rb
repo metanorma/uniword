@@ -76,9 +76,7 @@ module Uniword
       # @return [String] Normalized variant ID
       def normalize_variant_id(variant_id)
         case variant_id
-        when Integer
-          "variant#{variant_id}"
-        when /^\d+$/
+        when Integer, /^\d+$/
           "variant#{variant_id}"
         else
           variant_id.to_s

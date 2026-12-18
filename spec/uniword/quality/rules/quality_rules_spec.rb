@@ -3,7 +3,7 @@
 require "spec_helper"
 require "uniword/builder"
 
-RSpec.describe "Quality Rules" do
+RSpec.describe "Quality Rules", type: :feature do
   let(:document) { Uniword::Wordprocessingml::DocumentRoot.new }
 
   describe Uniword::Quality::HeadingHierarchyRule do

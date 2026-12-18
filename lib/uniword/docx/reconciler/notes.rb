@@ -20,7 +20,7 @@ module Uniword
           return if ref_ids.empty?
 
           current = ensure_notes_collection(type)
-          defined_set = note_entries_for(current, type).map(&:id).to_set
+          defined_set = note_entries_for(current, type).to_set(&:id)
 
           missing = ref_ids.reject { |id| defined_set.include?(id) }
           return if missing.empty?
@@ -335,7 +335,7 @@ module Uniword
         def repoint_paragraph_note_refs(para, type, id_map)
           para.runs.each do |run|
             ref = note_reference_from_run(run, type)
-            next unless ref && ref.id && id_map.key?(ref.id)
+            next unless ref&.id && id_map.key?(ref.id)
 
             ref.id = id_map[ref.id]
           end
@@ -347,7 +347,7 @@ module Uniword
           walk_body_paragraphs(body) do |para|
             para.runs.each do |run|
               ref = note_reference_from_run(run, type)
-              next unless ref && ref.id
+              next unless ref&.id
 
               seen << ref.id unless seen.include?(ref.id)
             end

@@ -75,7 +75,7 @@ RSpec.describe Uniword::Docx::PackageIntegrityChecker do
     end
 
     it "flags a missing [Content_Types].xml part" do
-      content = valid_content.reject { |k, _| k == "[Content_Types].xml" }
+      content = valid_content.except("[Content_Types].xml")
       issues = checker.check(content)
 
       expect(issues.map(&:code)).to include("OPC-005")
@@ -194,7 +194,7 @@ RSpec.describe Uniword::Docx::PackageIntegrityChecker do
     end
 
     it "does not parse binary entries" do
-      content = valid_content.merge("word/media/image1.png" => "\x89PNG\x00\xFF".dup)
+      content = valid_content.merge("word/media/image1.png" => +"\x89PNG\x00\xFF")
       content["[Content_Types].xml"] = content_types_xml.sub(
         '<Default Extension="xml"',
         '<Default Extension="png" ContentType="image/png"/><Default Extension="xml"',

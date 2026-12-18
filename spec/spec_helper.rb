@@ -42,6 +42,19 @@ Dir[File.join(__dir__, "support", "**", "*.rb")].each { |f| require f }
 
 FIXTURES_DIR = File.expand_path("#{__dir__}/fixtures")
 
+# Isolate the global lutaml-model XML adapter from spec-file side effects.
+# Gems loaded by specs mutate it: Plurimath's mml load does
+# `Mml::V4::Configuration.adapter=` which writes
+# Lutaml::Model::Config.xml_adapter_type - the process-wide setting our
+# serialization round-trips depend on (reproduced: math specs before
+# real_world_documents flipped the round-trip's attribute output).
+# Restore the adapter uniword's boot resolved (leptris when the engine
+# probe passes, Moxml's nokogiri fallback otherwise) before every
+# example; lutaml's setter requires a concrete symbol, so the snapshot
+# falls back to the effective Moxml default when unset at boot.
+XML_ADAPTER_SNAPSHOT = Lutaml::Model::Config.xml_adapter_type ||
+  Moxml::Config.default_adapter
+
 RSpec.configure do |config|
   config.expect_with :rspec do |expectations|
     expectations.include_chain_clauses_in_custom_matcher_descriptions = true
@@ -65,19 +78,7 @@ RSpec.configure do |config|
     FileUtils.mkdir_p("test_output")
   end
 
-  # Isolate the global lutaml-model XML adapter from spec-file side effects.
-  # Gems loaded by specs mutate it: Plurimath's mml load does
-  # `Mml::V4::Configuration.adapter=` which writes
-  # Lutaml::Model::Config.xml_adapter_type - the process-wide setting our
-  # serialization round-trips depend on (reproduced: math specs before
-  # real_world_documents flipped the round-trip's attribute output).
-  # Restore the adapter uniword's boot resolved (leptris when the engine
-  # probe passes, Moxml's nokogiri fallback otherwise) before every
-  # example; lutaml's setter requires a concrete symbol, so the snapshot
-  # falls back to the effective Moxml default when unset at boot.
-  XML_ADAPTER_SNAPSHOT = Lutaml::Model::Config.xml_adapter_type ||
-                         Moxml::Config.default_adapter
-  config.before(:each) do
+  config.before do
     Lutaml::Model::Config.xml_adapter_type = XML_ADAPTER_SNAPSHOT
   end
 
@@ -103,7 +104,8 @@ RSpec.configure do |config|
       skip_理由 = if soffice_available?
                   nil
                 else
-                  "LibreOffice not installed. Install with: brew install --cask libreoffice (macOS) or apt-get install libreoffice (Linux)"
+                  "LibreOffice not installed. Install with: brew install --cask " \
+                    "libreoffice (macOS) or apt-get install libreoffice (Linux)"
                 end
       skip(skip_理由) if skip_理由
     end

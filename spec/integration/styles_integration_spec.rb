@@ -3,7 +3,7 @@
 require "spec_helper"
 require "securerandom"
 
-RSpec.describe "Styles Integration", :integration do
+RSpec.describe "Styles Integration", :integration, type: :feature do
   describe "document with styled paragraphs" do
     it "creates and reads back styled paragraphs" do
       temp_path = File.join(Dir.tmpdir,

@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Metanorma dependency compatibility" do
+RSpec.describe "Metanorma dependency compatibility", type: :feature do
   let(:gemspec) do
     Gem::Specification.load(File.expand_path("../../uniword.gemspec", __dir__))
   end

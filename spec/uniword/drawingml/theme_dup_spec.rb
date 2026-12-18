@@ -72,7 +72,7 @@ RSpec.describe Uniword::Drawingml::ColorScheme, "#dup" do
   end
 end
 
-RSpec.describe "theme apply fill-list regression" do
+RSpec.describe "theme apply fill-list regression", type: :feature do
   let(:output_dir) { "tmp/theme_dup_regression" }
   let(:path) { File.join(output_dir, "themed.docx") }
 
@@ -94,7 +94,7 @@ RSpec.describe "theme apply fill-list regression" do
   end
 end
 
-RSpec.describe "theme fill repair carries colors" do
+RSpec.describe "theme fill repair carries colors", type: :feature do
   it "tops up solid fills with schemeClr children" do
     package = Uniword::Docx::Package.new
     package.document = Uniword::Wordprocessingml::DocumentRoot.new

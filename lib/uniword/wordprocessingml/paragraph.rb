@@ -107,13 +107,17 @@ module Uniword
 
         runs_left = runs.dup
         insertions_left = insertions.dup
-        walked = order.filter_map do |entry|
+        walked = consume_ordered_sources(order, runs_left, insertions_left)
+        walked + runs_left + insertions_left
+      end
+
+      def consume_ordered_sources(order, runs_left, insertions_left)
+        order.filter_map do |entry|
           case entry.name
           when "r" then runs_left.shift
           when "ins" then insertions_left.shift
           end
-        end.compact
-        walked + runs_left + insertions_left
+        end
       end
 
       # Extract text from a run or SDT element
@@ -144,8 +148,8 @@ module Uniword
         properties&.alignment
       end
 
-      def each_text_run(&)
-        runs.each(&)
+      def each_text_run(&block)
+        runs.each(&block)
       end
 
       def remove!

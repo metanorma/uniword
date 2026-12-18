@@ -7,7 +7,7 @@ RSpec.describe "Format Conversion", type: :integration do
   let(:tmp_dir) { "spec/tmp" }
   let(:fixtures_dir) { "spec/fixtures/docx_gem" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("spec/tmp")
   end
 
@@ -63,9 +63,7 @@ RSpec.describe "Format Conversion", type: :integration do
       docx_pkg = Uniword::Docx::Package.from_file(docx_fixture)
       docx_pkg.document.body.paragraphs
         .flat_map do |p|
-        p.runs.map do |r|
-          r.text_string
-        end
+        p.runs.map(&:text_string)
       end.compact.join(" ")
 
       mhtml_doc = docx_to_mhtml(docx_fixture)

@@ -8,7 +8,7 @@ require "zip"
 # anchors (commentRangeStart/commentRangeEnd/commentReference) intact —
 # through BOTH save paths (Package#to_file and DocumentRoot#save) —
 # and the write-time package integrity gate must pass throughout.
-RSpec.describe "Comments part round-trip preservation" do
+RSpec.describe "Comments part round-trip preservation", type: :feature do
   let(:tmp_dir) { "tmp/comments_roundtrip" }
 
   let(:document_xml) do

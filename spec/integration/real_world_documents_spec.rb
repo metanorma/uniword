@@ -13,7 +13,7 @@ rescue LoadError
 end
 require "tmpdir"
 
-RSpec.describe "Real-World Document Testing", :integration do
+RSpec.describe "Real-World Document Testing", :integration, type: :feature do
   # Integration tests using actual production documents
   # These tests validate that uniword can handle real-world complexity
   # and meet performance requirements for production use

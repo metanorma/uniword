@@ -3,19 +3,19 @@
 require "spec_helper"
 require "yaml"
 
-RSpec.describe "Open-Source Resource Integrity" do
-  MS_FONTS = %w[
-    Calibri Cambria Arial
-    "Times New Roman" "Segoe UI" Consolas
-    Tahoma Verdana "Trebuchet MS" "Courier New"
-    Georgia Candara Corbel Constantia
-    Aptos "Aptos Display" Impact
-    "Gill Sans MT" "Tw Cen MT" "Century Gothic"
-    "Century Schoolbook" Rockwell "Franklin Gothic Book"
-    "Palatino Linotype" "Bookman Old Style"
-    "Arial Black" "Rockwell Condensed" "Tw Cen MT Condensed"
-  ].freeze
+MS_FONTS = %w[
+  Calibri Cambria Arial
+  "Times New Roman" "Segoe UI" Consolas
+  Tahoma Verdana "Trebuchet MS" "Courier New"
+  Georgia Candara Corbel Constantia
+  Aptos "Aptos Display" Impact
+  "Gill Sans MT" "Tw Cen MT" "Century Gothic"
+  "Century Schoolbook" Rockwell "Franklin Gothic Book"
+  "Palatino Linotype" "Bookman Old Style"
+  "Arial Black" "Rockwell Condensed" "Tw Cen MT Condensed"
+].freeze
 
+RSpec.describe "Open-Source Resource Integrity", type: :feature do
   describe "Font Registry" do
     let(:registry) { YAML.load_file("data/resources/font_registry.yml") }
 
@@ -299,7 +299,7 @@ RSpec.describe Uniword::Resource::FontSubstitutor do
   end
 end
 
-RSpec.describe "MS Theme/StyleSet Slug Scan" do
+RSpec.describe "MS Theme/StyleSet Slug Scan", type: :feature do
   it "no theme file uses an MS theme name as slug" do
     ms_slugs = %w[atlas badge berlin celestial crop depth droplet facet
                   feathered gallery headlines integral ion ion_boardroom

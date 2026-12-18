@@ -3,11 +3,11 @@
 require "spec_helper"
 require "fileutils"
 
-RSpec.describe "DOCX Round-trip Validation" do
+RSpec.describe "DOCX Round-trip Validation", type: :feature do
   let(:tmp_dir) { "tmp/roundtrip" }
   let(:fixtures_dir) { "spec/fixtures/docx_gem" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/roundtrip")
   end
 
@@ -399,7 +399,9 @@ RSpec.describe "DOCX Round-trip Validation" do
       next unless para.respond_to?(:runs)
 
       para.runs.each do |run|
-        fonts << run.properties.font if run.respond_to?(:properties) && run.properties.respond_to?(:font) && run.properties.font
+        fonts << run.properties.font if run.respond_to?(:properties) &&
+          run.properties.respond_to?(:font) &&
+          run.properties.font
       end
     end
     fonts.uniq

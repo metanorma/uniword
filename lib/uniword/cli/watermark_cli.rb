@@ -28,8 +28,6 @@ module Uniword
       add_watermark(doc, text)
       doc.save(options[:output])
       say "Added watermark '#{text}' to #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -47,8 +45,6 @@ module Uniword
       count = Watermark::Manager.new(doc).remove
       doc.save(options[:output])
       report_removal(count)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -64,8 +60,6 @@ module Uniword
       doc = load_document(path)
       watermarks = Watermark::Manager.new(doc).list
       report_watermarks(watermarks)
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end

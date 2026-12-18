@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "mc:Ignorable reconciliation" do
+RSpec.describe "mc:Ignorable reconciliation", type: :feature do
   let(:profile) { Uniword::Docx::Profile.defaults }
   let(:package) { Uniword::Docx::Package.new }
   let(:reconciler) { Uniword::Docx::Reconciler.new(package, profile: profile) }

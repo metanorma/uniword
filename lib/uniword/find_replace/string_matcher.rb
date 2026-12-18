@@ -9,6 +9,7 @@ module Uniword
       # @param replacement [String] replacement text
       # @param ignore_case [Boolean] match case-insensitively
       def initialize(pattern:, replacement:, ignore_case: false)
+        super()
         raise ArgumentError, "pattern cannot be empty" if pattern.empty?
 
         @pattern = pattern

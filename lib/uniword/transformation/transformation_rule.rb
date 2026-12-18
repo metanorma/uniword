@@ -78,7 +78,7 @@ module Uniword
         super(source_format: :any, target_format: :any)
       end
 
-      def matches?(element_type:, source_format:, target_format:)
+      def matches?(*)
         true # Matches anything (fallback)
       end
 

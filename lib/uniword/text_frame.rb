@@ -82,7 +82,7 @@ module Uniword
     # @param y [Integer] Vertical position
     # @param options [Hash] Additional options
     # @return [TextFrame] New instance
-    def self.absolute(width:, height:, x:, y:, **)
+    def self.absolute(width:, height:, x:, y:, **options)
       new(
         width: width,
         height: height,
@@ -90,7 +90,7 @@ module Uniword
         y: y,
         h_rule: "exact",
         w_rule: "exact",
-        **
+        **options,
       )
     end
 
@@ -101,13 +101,13 @@ module Uniword
     # @param v_alignment [String] Vertical alignment
     # @param options [Hash] Additional options
     # @return [TextFrame] New instance
-    def self.aligned(width:, h_alignment:, v_alignment:, **)
+    def self.aligned(width:, h_alignment:, v_alignment:, **options)
       new(
         width: width,
         h_alignment: h_alignment,
         v_alignment: v_alignment,
         h_rule: "exact",
-        **
+        **options,
       )
     end
 
@@ -130,39 +130,39 @@ module Uniword
     def validate_anchors
       if h_anchor && !ANCHOR_TYPES.include?(h_anchor)
         raise ArgumentError,
-              "Invalid h_anchor: #{h_anchor}. Must be one of: #{ANCHOR_TYPES.join(", ")}"
+              "Invalid h_anchor: #{h_anchor}. Must be one of: #{ANCHOR_TYPES.join(', ')}"
       end
       return unless v_anchor && !ANCHOR_TYPES.include?(v_anchor)
 
       raise ArgumentError,
-            "Invalid v_anchor: #{v_anchor}. Must be one of: #{ANCHOR_TYPES.join(", ")}"
+            "Invalid v_anchor: #{v_anchor}. Must be one of: #{ANCHOR_TYPES.join(', ')}"
     end
 
     def validate_alignments
       if h_alignment && !H_ALIGNMENTS.include?(h_alignment)
         raise ArgumentError,
-              "Invalid h_alignment: #{h_alignment}. Must be one of: #{H_ALIGNMENTS.join(", ")}"
+              "Invalid h_alignment: #{h_alignment}. Must be one of: #{H_ALIGNMENTS.join(', ')}"
       end
       return unless v_alignment && !V_ALIGNMENTS.include?(v_alignment)
 
       raise ArgumentError,
-            "Invalid v_alignment: #{v_alignment}. Must be one of: #{V_ALIGNMENTS.join(", ")}"
+            "Invalid v_alignment: #{v_alignment}. Must be one of: #{V_ALIGNMENTS.join(', ')}"
     end
 
     def validate_rules
       if h_rule && !SIZE_RULES.include?(h_rule)
         raise ArgumentError,
-              "Invalid h_rule: #{h_rule}. Must be one of: #{SIZE_RULES.join(", ")}"
+              "Invalid h_rule: #{h_rule}. Must be one of: #{SIZE_RULES.join(', ')}"
       end
       return unless w_rule && !SIZE_RULES.include?(w_rule)
 
-      raise ArgumentError, "Invalid w_rule: #{w_rule}. Must be one of: #{SIZE_RULES.join(", ")}"
+      raise ArgumentError, "Invalid w_rule: #{w_rule}. Must be one of: #{SIZE_RULES.join(', ')}"
     end
 
     def validate_wrap
       return unless wrap && !WRAP_TYPES.include?(wrap)
 
-      raise ArgumentError, "Invalid wrap: #{wrap}. Must be one of: #{WRAP_TYPES.join(", ")}"
+      raise ArgumentError, "Invalid wrap: #{wrap}. Must be one of: #{WRAP_TYPES.join(', ')}"
     end
   end
 end

@@ -10,7 +10,7 @@ RSpec.describe "MHTML Edge Cases", type: :integration do
 
   let(:tmp_dir) { "spec/tmp" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("spec/tmp")
   end
 

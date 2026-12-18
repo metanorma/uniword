@@ -4,7 +4,13 @@ require "spec_helper"
 require "canon/rspec_matchers"
 require "uniword/ooxml/theme_package"
 
-RSpec.describe "Theme Round-Trip (Open-Source YAML)" do
+# Directory containing reference theme files
+THEME_DIR = "spec/fixtures/uniword-private/word-resources/office-themes"
+
+# Output directory for round-trip tests
+THEME_OUTPUT_DIR = "tmp/theme_roundtrip"
+
+RSpec.describe "Theme Round-Trip (Open-Source YAML)", type: :feature do
   let(:transformation) { Uniword::Themes::ThemeTransformation.new }
 
   Uniword::Themes::Theme.available_themes.each do |name|
@@ -61,20 +67,17 @@ RSpec.describe "Theme Round-Trip (Open-Source YAML)" do
   end
 end
 
-RSpec.describe "Theme Round-Trip (Binary .thmx)", :theme_roundtrip do
+RSpec.describe "Theme Round-Trip (Binary .thmx)", :theme_roundtrip, type: :feature do
   # Skip if submodule not available (e.g., in CI without SSH access)
-  before(:all) do
-    skip "Submodule spec/fixtures/uniword-private not available" unless Dir.glob("spec/fixtures/uniword-private/word-resources/office-themes/*.thmx").any?
+  before do
+    unless Dir.glob("spec/fixtures/uniword-private/word-resources/" \
+                    "office-themes/*.thmx").any?
+      skip "Submodule spec/fixtures/uniword-private not available"
+    end
     FileUtils.mkdir_p(THEME_OUTPUT_DIR)
   end
 
-  # Directory containing reference theme files
-  THEME_DIR = "spec/fixtures/uniword-private/word-resources/office-themes"
-
-  # Output directory for round-trip tests
-  THEME_OUTPUT_DIR = "tmp/theme_roundtrip"
-
-  after(:all) do
+  after do
     FileUtils.rm_rf(THEME_OUTPUT_DIR)
     Dir.glob(File.join(THEME_DIR, "*.thmx")).count
   end

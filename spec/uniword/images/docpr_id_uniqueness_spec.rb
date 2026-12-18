@@ -16,7 +16,7 @@ require "zip"
 #
 # The APA template ships with one drawing whose docPr id is 2, which makes it
 # the cheapest fixture to catch that.
-RSpec.describe "wp:docPr ids when editing a document that already has drawings" do
+RSpec.describe "wp:docPr ids when editing a document that already has drawings", type: :feature do
   let(:template) do
     File.join(__dir__, "../../fixtures/word-template-apa-style-paper",
               "word-template-apa-style-paper.docx")

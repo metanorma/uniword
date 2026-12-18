@@ -96,7 +96,7 @@ RSpec.describe Uniword::Caption::CrossReference do
   end
 end
 
-RSpec.describe "DocumentRoot caption API" do
+RSpec.describe "DocumentRoot caption API", type: :feature do
   it "adds a caption and returns the bookmark name" do
     doc = Uniword::Wordprocessingml::DocumentRoot.new
     doc.body = Uniword::Wordprocessingml::Body.new

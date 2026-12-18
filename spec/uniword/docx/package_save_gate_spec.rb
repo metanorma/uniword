@@ -5,7 +5,7 @@ require "stringio"
 
 # Write-time package integrity gate (through the save chain) and
 # reconciliation transparency (Package#applied_fixes + fix logging).
-RSpec.describe "Package save integrity gate" do
+RSpec.describe "Package save integrity gate", type: :feature do
   let(:output_dir) { File.expand_path("../../tmp", __dir__) }
   # Unique per example: a stale file from a sibling example (Windows
   # handle-lag can defeat even the pre-clean's safe_delete retries) must

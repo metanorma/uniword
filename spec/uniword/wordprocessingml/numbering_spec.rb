@@ -3,7 +3,7 @@
 require "spec_helper"
 require "uniword/builder"
 
-RSpec.describe "Numbering Feature" do
+RSpec.describe "Numbering Feature", type: :feature do
   describe Uniword::Wordprocessingml::NumberingLevel do
     describe "#initialize" do
       it "creates a level with default values" do

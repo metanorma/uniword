@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Italic boolean elements" do
+RSpec.describe "Italic boolean elements", type: :feature do
   let(:ns) { "http://schemas.openxmlformats.org/wordprocessingml/2006/main" }
   let(:ns_decl) { %(xmlns:w="#{ns}") }
 

@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Open-Source Resources Round-Trip" do
+RSpec.describe "Open-Source Resources Round-Trip", type: :feature do
   let(:transformation) { Uniword::Themes::ThemeTransformation.new }
 
   describe "Color scheme round-trip" do

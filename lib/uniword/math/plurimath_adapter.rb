@@ -268,15 +268,9 @@ module Uniword
       #
       # @api private
       def self.extract_math_node(node)
-        if node.name == "oMath"
-          node
-        elsif node.name == "oMathPara"
-          # Extract m:oMath from m:oMathPara
-          node.at_xpath(".//m:oMath", "m" => OMML_NAMESPACE) || node
-        else
-          # Try to find m:oMath descendant
-          node.at_xpath(".//m:oMath", "m" => OMML_NAMESPACE) || node
-        end
+        return node if node.name == "oMath"
+
+        node.at_xpath(".//m:oMath", "m" => OMML_NAMESPACE) || node
       end
     end
   end

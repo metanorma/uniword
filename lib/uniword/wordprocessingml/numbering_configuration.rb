@@ -69,60 +69,21 @@ module Uniword
 
       # Add a numbering instance
       def add_instance(abstract_num_id:, num_id: nil)
-        instance_num_id = num_id || next_num_id
-
-        # abstract_num_id may be passed as integer; wrap in AbstractNumId if needed
-        abstract_num = if abstract_num_id.is_a?(AbstractNumId)
-                         abstract_num_id
-                       elsif abstract_num_id.is_a?(Integer)
-                         AbstractNumId.new(val: abstract_num_id)
-                       else
-                         abstract_num_id
-                       end
-
         instance = NumberingInstance.new(
-          num_id: instance_num_id,
-          abstract_num_id: abstract_num
+          num_id: num_id || next_num_id,
+          abstract_num_id: normalize_abstract_num_id(abstract_num_id),
         )
-
         instances << instance
         instance
       end
 
+      NUMBERING_TYPES = %i[decimal bullet roman letter].freeze
+
       # Create a complete numbering (definition + instance)
-      def create_numbering(type = :decimal, **)
-        # Create the definition
-        definition = case type
-                     when :decimal
-                       NumberingDefinition.decimal(
-                         abstract_num_id: next_abstract_num_id,
-                         **
-                       )
-                     when :bullet
-                       NumberingDefinition.bullet(
-                         abstract_num_id: next_abstract_num_id,
-                         **
-                       )
-                     when :roman
-                       NumberingDefinition.roman(
-                         abstract_num_id: next_abstract_num_id,
-                         **
-                       )
-                     when :letter
-                       NumberingDefinition.letter(
-                         abstract_num_id: next_abstract_num_id,
-                         **
-                       )
-                     else
-                       raise ArgumentError, "Unknown numbering type: #{type}"
-                     end
-
+      def create_numbering(type = :decimal, **options)
+        definition = build_definition(type, options)
         add_definition(definition)
-
-        # Create instance for this definition
-        instance = add_instance(abstract_num_id: definition.abstract_num_id)
-
-        instance.num_id
+        add_instance(abstract_num_id: definition.abstract_num_id).num_id
       end
 
       # Get a definition by abstract_num_id (accepts Integer or AbstractNumId)
@@ -160,6 +121,22 @@ module Uniword
       end
 
       private
+
+      def normalize_abstract_num_id(abstract_num_id)
+        return abstract_num_id unless abstract_num_id.is_a?(Integer)
+
+        AbstractNumId.new(val: abstract_num_id)
+      end
+
+      def build_definition(type, options)
+        unless NUMBERING_TYPES.include?(type)
+          raise ArgumentError, "Unknown numbering type: #{type}"
+        end
+
+        NumberingDefinition.public_send(
+          type, abstract_num_id: next_abstract_num_id, **options
+        )
+      end
 
       def next_abstract_num_id
         @next_abstract_num_id ||= 0

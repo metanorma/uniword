@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Batch Processing Stages" do
+RSpec.describe "Batch Processing Stages", type: :feature do
   let(:document) { Uniword::Wordprocessingml::DocumentRoot.new }
   let(:context) do
     { filename: "test.docx", input_path: "input/test.docx",

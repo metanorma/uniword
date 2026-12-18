@@ -5,7 +5,7 @@ require "zip"
 
 # CLI coverage for `uniword revisions` - the issue-#79 alias of the
 # review tracked-changes verbs.
-RSpec.describe "uniword revisions" do
+RSpec.describe "uniword revisions", type: :feature do
   let(:cli) { Uniword::RevisionsCLI.new }
   let(:output_dir) { "tmp/revisions_cli_spec" }
   let(:input_path) { File.join(output_dir, "rev.docx") }

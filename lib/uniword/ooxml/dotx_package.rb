@@ -236,6 +236,7 @@ module Uniword
       # @raise [Uniword::ValidationError] when the gate is enabled and the
       #   generated package content is invalid
       def self.to_file(document, path, profile: nil, validate: nil)
+        _ = profile # accepted for DocumentWriter API parity
         package = package_from_document(document)
         zip_content = package.to_zip_content
         add_required_files(zip_content)

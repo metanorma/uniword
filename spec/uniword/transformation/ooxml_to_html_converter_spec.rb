@@ -110,7 +110,7 @@ RSpec.describe Uniword::Transformation::OoxmlToHtmlConverter do
       doc = Nokogiri::HTML(html)
 
       expect(doc.css("td table").size).to eq(1),
-        "the nested table must be rendered inside the outer cell"
+                                          "the nested table must be rendered inside the outer cell"
       expect(doc.css("td table td").first.text.strip).to eq("Inner")
     end
   end

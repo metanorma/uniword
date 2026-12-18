@@ -3,7 +3,7 @@
 require "spec_helper"
 require "uniword/builder"
 
-RSpec.describe "Line Spacing (RAW OOXML Values)" do
+RSpec.describe "Line Spacing (RAW OOXML Values)", type: :feature do
   describe "ParagraphBuilder#spacing" do
     let(:doc) { Uniword::Wordprocessingml::DocumentRoot.new }
     let(:para) do

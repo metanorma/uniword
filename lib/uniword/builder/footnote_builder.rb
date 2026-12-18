@@ -18,12 +18,12 @@ module Uniword
       # @param text [String] Footnote text content
       # @yield [ParagraphBuilder] Builder for rich footnote content
       # @return [Wordprocessingml::Run] Run with footnote reference
-      def footnote(text = nil, &)
+      def footnote(text = nil, &block)
         id = next_footnote_id
         run = Wordprocessingml::Run.new(
-          footnote_reference: Wordprocessingml::FootnoteReference.new(id: id.to_s)
+          footnote_reference: Wordprocessingml::FootnoteReference.new(id: id.to_s),
         )
-        create_footnote_entry(id, text, &)
+        create_footnote_entry(id, text, &block)
         run
       end
 
@@ -32,12 +32,12 @@ module Uniword
       # @param text [String] Endnote text content
       # @yield [ParagraphBuilder] Builder for rich endnote content
       # @return [Wordprocessingml::Run] Run with endnote reference
-      def endnote(text = nil, &)
+      def endnote(text = nil, &block)
         id = next_endnote_id
         run = Wordprocessingml::Run.new(
-          endnote_reference: Wordprocessingml::EndnoteReference.new(id: id.to_s)
+          endnote_reference: Wordprocessingml::EndnoteReference.new(id: id.to_s),
         )
-        create_endnote_entry(id, text, &)
+        create_endnote_entry(id, text, &block)
         run
       end
 
@@ -74,33 +74,36 @@ module Uniword
       end
 
       def create_footnote_entry(id, text, &block)
-        # OOXML spec: regular footnotes must NOT have w:type.
-        # Only separator/continuationSeparator use w:type.
-        entry = Wordprocessingml::Footnote.new(id: id.to_s)
-        para = ParagraphBuilder.new(allocator: @allocator)
-        if block_given?
-          block.call(para)
-        elsif text
-          para << text
-        end
-        paragraph = para.build
-        prepend_ref_marker(paragraph, :footnote_ref, Wordprocessingml::FootnoteRef)
-        entry.paragraphs << paragraph
-        footnotes.footnote_entries << entry
+        create_note_entry(Wordprocessingml::Footnote, footnotes.footnote_entries,
+                          id, text, :footnote_ref,
+                          Wordprocessingml::FootnoteRef, &block)
       end
 
       def create_endnote_entry(id, text, &block)
-        entry = Wordprocessingml::Endnote.new(id: id.to_s)
+        create_note_entry(Wordprocessingml::Endnote, endnotes.endnote_entries,
+                          id, text, :endnote_ref,
+                          Wordprocessingml::EndnoteRef, &block)
+      end
+
+      def create_note_entry(note_class, entries, id, text, marker_attr,
+                            marker_class, &block)
+        # OOXML spec: regular footnotes must NOT have w:type.
+        # Only separator/continuationSeparator use w:type.
+        entry = note_class.new(id: id.to_s)
+        para = build_note_paragraph(text, &block)
+        prepend_ref_marker(para, marker_attr, marker_class)
+        entry.paragraphs << para
+        entries << entry
+      end
+
+      def build_note_paragraph(text)
         para = ParagraphBuilder.new(allocator: @allocator)
         if block_given?
-          block.call(para)
+          yield(para)
         elsif text
           para << text
         end
-        paragraph = para.build
-        prepend_ref_marker(paragraph, :endnote_ref, Wordprocessingml::EndnoteRef)
-        entry.paragraphs << paragraph
-        endnotes.endnote_entries << entry
+        para.build
       end
 
       # OOXML 17.11.10/17.11.11: a note body begins with the automatic

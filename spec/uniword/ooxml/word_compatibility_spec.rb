@@ -5,7 +5,7 @@ require "spec_helper"
 # These specs lock in fixes for Word "unreadable content" / "experienced an
 # error trying to open the file" errors. Each spec maps to one OOXML schema
 # violation that was previously emitted by Uniword's serialization layer.
-RSpec.describe "OOXML structural invariants for Word compatibility" do
+RSpec.describe "OOXML structural invariants for Word compatibility", type: :feature do
   describe Uniword::Ooxml::Namespaces::CustomProperties do
     # OOXML CT_CustomProperties uses prefix "custprops" at the element level
     # but the schema requires <property> attributes (fmtid, pid, name,
@@ -49,8 +49,8 @@ RSpec.describe "OOXML structural invariants for Word compatibility" do
 
     it "round-trips cleanly through Nokogiri strict parsing" do
       xml = props.to_xml
-      expect { Nokogiri::XML(xml) { |c| c.strict } }.not_to raise_error
-      doc = Nokogiri::XML(xml) { |c| c.strict }
+      expect { Nokogiri::XML(xml, &:strict) }.not_to raise_error
+      doc = Nokogiri::XML(xml, &:strict)
       expect(doc.errors).to be_empty,
                             "custom.xml must be strict-XML clean: #{doc.errors.map(&:message).inspect}"
     end

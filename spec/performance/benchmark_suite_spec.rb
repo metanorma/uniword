@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Comprehensive Benchmark Suite" do
+RSpec.describe "Comprehensive Benchmark Suite", type: :feature do
   before(:all) do
     FileUtils.mkdir_p("tmp")
     @benchmark_results = {}
@@ -12,7 +12,8 @@ RSpec.describe "Comprehensive Benchmark Suite" do
     # Print summary if running with PROFILE=true
     if ENV["PROFILE"]
 
-      @benchmark_results.each do |name, time|
+      @benchmark_results.each do |_name, _time|
+        # Summary printing hook for PROFILE mode (no-op for now)
       end
 
     end

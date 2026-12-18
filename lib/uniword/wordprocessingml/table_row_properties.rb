@@ -48,9 +48,8 @@ module Uniword
         case val
         when ValInt then val
         when true, 1 then ValInt.new(value: 1)
-        when false, 0 then nil
+        when false, 0, nil then nil
         when Integer then ValInt.new(value: val)
-        when nil then nil
         else ValInt.new(value: val.to_i)
         end
       end

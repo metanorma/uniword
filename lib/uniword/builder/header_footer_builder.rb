@@ -15,10 +15,11 @@ module Uniword
     #     f << Builder.page_number_field
     #   end
     class HeaderFooterBuilder
-      attr_reader :model, :kind, :allocator
+      attr_reader :model, :kind, :type, :allocator
 
       def initialize(kind, type: "default", allocator: nil)
         @kind = kind
+        @type = type
         @allocator = allocator
         @model = if kind == :header
                    Wordprocessingml::Header.new

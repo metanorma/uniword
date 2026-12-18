@@ -6,7 +6,7 @@ require "spec_helper"
 # These specs validate that all Builder API features work together
 # to create complete, realistic documents.
 
-RSpec.describe "Scenario: Simple document" do
+RSpec.describe "Scenario: Simple document", type: :feature do
   it "creates a document with headings and paragraphs" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("My Document")
@@ -29,7 +29,7 @@ RSpec.describe "Scenario: Simple document" do
   end
 end
 
-RSpec.describe "Scenario: Document with header/footer and page numbers" do
+RSpec.describe "Scenario: Document with header/footer and page numbers", type: :feature do
   it "creates a document with header and footer" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Report")
@@ -72,7 +72,7 @@ RSpec.describe "Scenario: Document with header/footer and page numbers" do
   end
 end
 
-RSpec.describe "Scenario: Document with TOC" do
+RSpec.describe "Scenario: Document with TOC", type: :feature do
   it "creates a document with table of contents" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.toc(title: "Contents")
@@ -96,7 +96,7 @@ RSpec.describe "Scenario: Document with TOC" do
   end
 end
 
-RSpec.describe "Scenario: Document with lists" do
+RSpec.describe "Scenario: Document with lists", type: :feature do
   it "creates bullet and numbered lists" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("Lists", level: 1)
@@ -133,7 +133,7 @@ RSpec.describe "Scenario: Document with lists" do
   end
 end
 
-RSpec.describe "Scenario: Document with theme" do
+RSpec.describe "Scenario: Document with theme", type: :feature do
   it "creates a themed document with color overrides" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.theme("meridian") do |t|
@@ -153,7 +153,7 @@ RSpec.describe "Scenario: Document with theme" do
   end
 end
 
-RSpec.describe "Scenario: Document with footnotes and endnotes" do
+RSpec.describe "Scenario: Document with footnotes and endnotes", type: :feature do
   it "creates a document with footnotes" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Footnote Test")
@@ -230,7 +230,7 @@ RSpec.describe "Scenario: Document with footnotes and endnotes" do
   end
 end
 
-RSpec.describe "Scenario: Document with bookmarks" do
+RSpec.describe "Scenario: Document with bookmarks", type: :feature do
   it "creates a document with named bookmarks" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.bookmark("intro") { |p| p << "Introduction paragraph" }
@@ -251,7 +251,7 @@ RSpec.describe "Scenario: Document with bookmarks" do
   end
 end
 
-RSpec.describe "Scenario: Document with tables" do
+RSpec.describe "Scenario: Document with tables", type: :feature do
   it "creates a document with a formatted table" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("Data", level: 1)
@@ -282,7 +282,7 @@ RSpec.describe "Scenario: Document with tables" do
   end
 end
 
-RSpec.describe "Scenario: Document with hyperlinks" do
+RSpec.describe "Scenario: Document with hyperlinks", type: :feature do
   it "creates a document with external hyperlinks" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.paragraph do |p|
@@ -302,7 +302,7 @@ RSpec.describe "Scenario: Document with hyperlinks" do
   end
 end
 
-RSpec.describe "Scenario: Document with line breaks and tabs" do
+RSpec.describe "Scenario: Document with line breaks and tabs", type: :feature do
   it "creates a document with line breaks and tabs" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.paragraph do |p|
@@ -322,7 +322,7 @@ RSpec.describe "Scenario: Document with line breaks and tabs" do
   end
 end
 
-RSpec.describe "Scenario: Document with section breaks" do
+RSpec.describe "Scenario: Document with section breaks", type: :feature do
   it "creates a multi-section document" do
     doc = Uniword::Builder::DocumentBuilder.new
 
@@ -345,7 +345,7 @@ RSpec.describe "Scenario: Document with section breaks" do
   end
 end
 
-RSpec.describe "Scenario: Complete document (all features)" do
+RSpec.describe "Scenario: Complete document (all features)", type: :feature do
   it "creates a comprehensive document combining all features" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Comprehensive Document")

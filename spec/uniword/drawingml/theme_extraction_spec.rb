@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Theme Extraction and Reuse" do
+RSpec.describe "Theme Extraction and Reuse", type: :feature do
   let(:test_docx_path) { "spec/fixtures/test_themed.docx" }
 
   describe Uniword::Drawingml::Theme do

@@ -2,14 +2,14 @@
 
 require "spec_helper"
 
-RSpec.describe "MHTML Document Model Round-Trip", type: :integration do
-  MHTML_FIXTURES = {
-    "blank" => "spec/fixtures/blank/blank.mht",
-    "apa" => "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht",
-    "mla" => "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht",
-    "cover_toc" => "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht",
-  }.freeze
+MHTML_FIXTURES = {
+  "blank" => "spec/fixtures/blank/blank.mht",
+  "apa" => "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht",
+  "mla" => "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht",
+  "cover_toc" => "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht",
+}.freeze
 
+RSpec.describe "MHTML Document Model Round-Trip", type: :integration do
   # Shared helper to parse an MHTML fixture
   def parse_fixture(name)
     path = MHTML_FIXTURES[name]

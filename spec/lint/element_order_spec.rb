@@ -92,8 +92,7 @@ module ElementOrder
     # Element name => position index (first occurrence wins), the basis
     # for the subsequence comparison with model declaration order.
     def rank_map(type_name)
-      positions_for(type_name).each_with_index.with_object({}) do
-        |(position, index), ranks|
+      positions_for(type_name).each_with_index.with_object({}) do |(position, index), ranks|
         position.names.each { |name| ranks[name] ||= index }
       end
     end

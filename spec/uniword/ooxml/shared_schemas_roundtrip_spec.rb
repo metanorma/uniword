@@ -5,7 +5,7 @@ require "canon/rspec_matchers"
 
 VT = Uniword::Ooxml::Types::VariantTypes
 
-RSpec.describe "Shared OOXML Schemas Round-Trip" do
+RSpec.describe "Shared OOXML Schemas Round-Trip", type: :feature do
   # =========================================================================
   # 1. Variant Types (vt: namespace)
   # =========================================================================

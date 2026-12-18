@@ -165,7 +165,8 @@ v_merge_val: nil, header: false)
       table = make_table(rows: [
                            make_table_row(cells: [
                                             make_table_cell(
-                                              paragraphs: [make_paragraph(runs: [make_run(text: "Wide")])], grid_span: 3,
+                                              paragraphs: [make_paragraph(runs: [make_run(text: "Wide")])],
+                                              grid_span: 3,
                                             ),
                                           ]),
                          ])
@@ -178,7 +179,8 @@ v_merge_val: nil, header: false)
       table = make_table(rows: [
                            make_table_row(cells: [
                                             make_table_cell(
-                                              paragraphs: [make_paragraph(runs: [make_run(text: "Header")])], header: true,
+                                              paragraphs: [make_paragraph(runs: [make_run(text: "Header")])],
+                                              header: true,
                                             ),
                                           ]),
                          ])
@@ -192,13 +194,15 @@ v_merge_val: nil, header: false)
       table = make_table(rows: [
                            make_table_row(cells: [
                                             make_table_cell(
-                                              paragraphs: [make_paragraph(runs: [make_run(text: "Merged")])], v_merge: true, v_merge_val: 1,
+                                              paragraphs: [make_paragraph(runs: [make_run(text: "Merged")])],
+                                              v_merge: true, v_merge_val: 1
                                             ),
                                             make_table_cell(paragraphs: [make_paragraph(runs: [make_run(text: "B1")])]),
                                           ]),
                            make_table_row(cells: [
                                             make_table_cell(
-                                              paragraphs: [make_paragraph(runs: [make_run(text: "")])], v_merge: true, v_merge_val: nil,
+                                              paragraphs: [make_paragraph(runs: [make_run(text: "")])],
+                                              v_merge: true, v_merge_val: nil
                                             ),
                                             make_table_cell(paragraphs: [make_paragraph(runs: [make_run(text: "B2")])]),
                                           ]),
@@ -253,7 +257,7 @@ v_merge_val: nil, header: false)
       doc = Nokogiri::HTML(html)
 
       expect(doc.css("td table").size).to eq(1),
-        "the nested table must be rendered inside the cell"
+                                          "the nested table must be rendered inside the cell"
       nested_rows = doc.css("td table tr")
       expect(nested_rows.size).to eq(2)
       expect(nested_rows[0].css("th").map(&:text)).to eq(%w[H1 H2])
@@ -269,7 +273,7 @@ v_merge_val: nil, header: false)
 
       outer_cell = doc.css("td").first
       expect(outer_cell.element_children.first.name).to eq("table"),
-        "the nested table must be the cell's content, not whitespace"
+                                                        "the nested table must be the cell's content, not whitespace"
     end
 
     it "renders paragraphs before a nested table when no element_order is tracked" do

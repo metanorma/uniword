@@ -9,18 +9,18 @@ require "zip"
 # These specs create real DOCX files using the Builder API and verify
 # their structure. Generated files are saved to examples/generated/.
 
-RSpec.describe "End-to-end Document Generation" do
+RSpec.describe "End-to-end Document Generation", type: :feature do
   let(:output_dir) { File.expand_path("../tmp/generated_docs", __dir__) }
 
   # Shortcut for Builder factory methods (avoids module resolution issues
   # inside DocumentBuilder blocks where Uniword::Builder resolves incorrectly)
   let(:b) { Uniword::Builder }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p(File.expand_path("../tmp/generated_docs", __dir__))
   end
 
-  after(:all) do
+  after do
     # Cleanup temp files
     %w[
       /tmp/test_doc_gen_*.docx

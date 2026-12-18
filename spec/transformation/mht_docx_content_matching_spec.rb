@@ -2,22 +2,24 @@
 
 require "spec_helper"
 
-RSpec.describe "MHT → DOCX Content Matching" do
+MHT_FIXTURES = {
+  "blank" => "spec/fixtures/blank/blank.mht",
+  "apa" => "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht",
+  "mla" => "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht",
+  "cover_toc" => "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht",
+}.freeze
+
+DOCX_SOURCE_COUNTS = {
+  "blank" => { paragraphs: 1, tables: 0 },
+  "apa" => { paragraphs: 21, tables: 1 },
+  "mla" => { paragraphs: 11, tables: 1 },
+  "cover_toc" => { paragraphs: 7, tables: 1 },
+}.freeze
+
+RSpec.describe "MHT → DOCX Content Matching", type: :feature do
   # These fixtures represent real Word documents saved as MHT
-  MHT_FIXTURES = {
-    "blank" => "spec/fixtures/blank/blank.mht",
-    "apa" => "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht",
-    "mla" => "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht",
-    "cover_toc" => "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht",
-  }.freeze
 
   # Expected counts from DOCX source analysis
-  DOCX_SOURCE_COUNTS = {
-    "blank" => { paragraphs: 1, tables: 0 },
-    "apa" => { paragraphs: 21, tables: 1 },
-    "mla" => { paragraphs: 11, tables: 1 },
-    "cover_toc" => { paragraphs: 7, tables: 1 },
-  }.freeze
 
   # Helper: Parse MHT body HTML
   def parse_mht_body(mht_path)

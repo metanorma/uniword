@@ -63,7 +63,6 @@ module Uniword
       def self.included(base)
         base.define_method(:val=) do |v|
           @val = case v
-                 when nil then nil
                  when false, "false" then "false"
                  when true, "true" then nil
                  else v

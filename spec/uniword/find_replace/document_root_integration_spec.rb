@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "DocumentRoot#find_replace" do
+RSpec.describe "DocumentRoot#find_replace", type: :feature do
   def build_doc(*paragraphs)
     b = Uniword::Builder::DocumentBuilder.new
     paragraphs.each { |text| b.paragraph(text) }

@@ -7,7 +7,7 @@ require "zip"
 # applied to a document must save through the write-time gate and
 # produce a valid styles.xml — same sweep philosophy as the theme
 # apply harness (theme_apply_sweep_spec.rb).
-RSpec.describe "apply every bundled StyleSet (resilience sweep)" do
+RSpec.describe "apply every bundled StyleSet (resilience sweep)", type: :feature do
   let(:output_dir) { "tmp/styleset_sweep" }
 
   before { FileUtils.mkdir_p(output_dir) }

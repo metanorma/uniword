@@ -4,7 +4,7 @@ require "spec_helper"
 require "zip"
 
 # CLI coverage for `uniword diff redline` — tracked-changes output.
-RSpec.describe "uniword diff redline" do
+RSpec.describe "uniword diff redline", type: :feature do
   let(:cli) { Uniword::DiffCLI.new }
   let(:output_dir) { "tmp/diff_redline_cli_spec" }
   let(:old_path) { File.join(output_dir, "old.docx") }

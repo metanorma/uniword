@@ -67,44 +67,11 @@ module Uniword
     #   puts result  # "Conversion: mhtml → docx (SUCCESS)"
     def convert(source:, source_format:, target:, target_format:, **_options)
       validate_conversion_params(source, source_format, target, target_format)
-
       log_conversion_start(source, source_format, target, target_format)
-
       begin
-        # Step 1: Read source file to model (deserialization)
-        source_document = read_document(source, source_format)
-
-        # Step 2: Transform model (model-to-model transformation)
-        target_document = @transformer.transform(
-          source: source_document,
-          source_format: source_format,
-          target_format: target_format
-        )
-
-        # Step 3: Write target model to file (serialization)
-        write_document(target_document, target, target_format)
-
-        # Create success result
-        ConversionResult.new(
-          source: source,
-          source_format: source_format,
-          target: target,
-          target_format: target_format,
-          success: true,
-          paragraphs_count: document_stats(target_document)[:paragraphs],
-          tables_count: document_stats(target_document)[:tables],
-          images_count: document_stats(target_document)[:images]
-        )
+        perform_conversion(source, source_format, target, target_format)
       rescue StandardError => e
-        # Create failure result
-        ConversionResult.new(
-          source: source,
-          source_format: source_format,
-          target: target,
-          target_format: target_format,
-          success: false,
-          error: e.message
-        )
+        conversion_failure(source, source_format, target, target_format, e)
       end
     end
 
@@ -122,13 +89,13 @@ module Uniword
     #     source: "document.mhtml",
     #     target: "document.docx"
     #   )
-    def mhtml_to_docx(source:, target:, **)
+    def mhtml_to_docx(source:, target:, **options)
       convert(
         source: source,
         source_format: :mhtml,
         target: target,
         target_format: :docx,
-        **
+        **options,
       )
     end
 
@@ -146,13 +113,13 @@ module Uniword
     #     source: "document.docx",
     #     target: "document.mhtml"
     #   )
-    def docx_to_mhtml(source:, target:, **)
+    def docx_to_mhtml(source:, target:, **options)
       convert(
         source: source,
         source_format: :docx,
         target: target,
         target_format: :mhtml,
-        **
+        **options,
       )
     end
 
@@ -173,18 +140,13 @@ module Uniword
     #   )
     #   results.each { |r| puts r }
     def batch_convert(sources:, source_format:, target_format:, target_dir:)
-      # Ensure target directory exists
       FileUtils.mkdir_p(target_dir)
-
       sources.map do |source|
-        basename = File.basename(source, File.extname(source))
-        target = File.join(target_dir, "#{basename}.#{target_format}")
-
         convert(
           source: source,
           source_format: source_format,
-          target: target,
-          target_format: target_format
+          target: target_path(source, target_dir, target_format),
+          target_format: target_format,
         )
       end
     end
@@ -238,20 +200,54 @@ module Uniword
       # @return [Hash] Result details
       def to_h
         {
-          source: source,
-          source_format: source_format,
-          target: target,
-          target_format: target_format,
-          success: success,
-          paragraphs_count: paragraphs_count,
-          tables_count: tables_count,
-          images_count: images_count,
+          source: source, source_format: source_format,
+          target: target, target_format: target_format,
+          success: success, paragraphs_count: paragraphs_count,
+          tables_count: tables_count, images_count: images_count,
           error: error
         }
       end
     end
 
     private
+
+    def perform_conversion(source, source_format, target, target_format)
+      source_document = read_document(source, source_format)
+      target_document = transform_document(source_document, source_format,
+                                           target_format)
+      write_document(target_document, target, target_format)
+      conversion_success(source, source_format, target, target_format,
+                         target_document)
+    end
+
+    def transform_document(source_document, source_format, target_format)
+      @transformer.transform(source: source_document,
+                             source_format: source_format,
+                             target_format: target_format)
+    end
+
+    def conversion_success(source, source_format, target, target_format,
+                           document)
+      stats = document_stats(document)
+      ConversionResult.new(
+        source: source, source_format: source_format, target: target,
+        target_format: target_format, success: true,
+        paragraphs_count: stats[:paragraphs], tables_count: stats[:tables],
+        images_count: stats[:images]
+      )
+    end
+
+    def conversion_failure(source, source_format, target, target_format, error)
+      ConversionResult.new(
+        source: source, source_format: source_format, target: target,
+        target_format: target_format, success: false, error: error.message
+      )
+    end
+
+    def target_path(source, target_dir, target_format)
+      basename = File.basename(source, File.extname(source))
+      File.join(target_dir, "#{basename}.#{target_format}")
+    end
 
     # Read document from file using format-specific handler
     #
@@ -281,7 +277,7 @@ module Uniword
         return {
           paragraphs: document.paragraphs.count,
           tables: 0,
-          images: 0
+          images: 0,
         }
       end
 
@@ -301,18 +297,17 @@ module Uniword
       raise ArgumentError, "Target cannot be nil" if target.nil?
       raise ArgumentError, "Target format must be specified" if target_format.nil?
 
-      # Validate formats are supported
+      validate_format(source_format, "source")
+      validate_format(target_format, "target")
+    end
+
+    def validate_format(format, role)
       supported = %i[docx docm dotx dotm mhtml]
-      unless supported.include?(source_format)
-        raise ArgumentError,
-              "Unsupported source format: #{source_format}. " \
-              "Supported: #{supported.join(", ")}"
-      end
-      return if supported.include?(target_format)
+      return if supported.include?(format)
 
       raise ArgumentError,
-            "Unsupported target format: #{target_format}. " \
-            "Supported: #{supported.join(", ")}"
+            "Unsupported #{role} format: #{format}. " \
+            "Supported: #{supported.join(', ')}"
     end
 
     # Log conversion start
@@ -328,7 +323,7 @@ module Uniword
       target_name = target.is_a?(IO) ? target.path : target.to_s
 
       @logger.info(
-        "Converting #{source_name} (#{source_format}) → #{target_name} (#{target_format})"
+        "Converting #{source_name} (#{source_format}) → #{target_name} (#{target_format})",
       )
     end
   end

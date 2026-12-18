@@ -2,37 +2,44 @@
 
 require "spec_helper"
 
-RSpec.describe "DOCX → MHT Full Fidelity" do
+FULL_FIDELITY_FIXTURES = {
+  "blank" => { docx: "spec/fixtures/blank/blank.docx",
+               mht: "spec/fixtures/blank/blank.mht" },
+  "apa" => { docx: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.docx",
+             mht: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht" },
+  "mla" => { docx: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.docx",
+             mht: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht" },
+  "cover_toc" => {
+    docx: "spec/fixtures/word-template-paper-with-cover-and-toc/" \
+          "word-template-paper-with-cover-and-toc.docx",
+    mht: "spec/fixtures/word-template-paper-with-cover-and-toc/" \
+         "word-template-paper-with-cover-and-toc.mht",
+  },
+}.freeze
+
+EXPECTED_STRUCTURE = {
+  "blank" => { paragraphs: 1, sdts: 0, hyperlinks: 0, tables: 0 },
+  "apa" => { paragraphs: 84, sdts: 28, hyperlinks: 18, tables: 1 },
+  "mla" => { paragraphs: 51, sdts: 24, hyperlinks: 0, tables: 1 },
+  "cover_toc" => { paragraphs: 39, sdts: 22, hyperlinks: 3, tables: 1 },
+}.freeze
+
+EXPECTED_CLASSES = {
+  "blank" => ["MsoNormal"].to_set,
+  "apa" => %w[MsoBibliography MsoHeader MsoNoSpacing MsoNormal MsoTitle
+              MsoToc1 MsoToc2 MsoToc3 MsoTocHeading SectionTitle TableFigure Title2].to_set,
+  "mla" => %w[MsoBibliography MsoHeader MsoNoSpacing MsoNormal MsoQuote
+              MsoTitle SectionTitle TableNote TableSource TableTitle].to_set,
+  "cover_toc" => %w[Author MsoFooter MsoListBullet MsoNormal MsoQuote
+                    MsoSubtitle MsoTitle MsoToc1 MsoToc2 MsoTocHeading].to_set,
+}.freeze
+
+RSpec.describe "DOCX → MHT Full Fidelity", type: :feature do
   # These fixtures represent real Word documents saved as MHT
-  FULL_FIDELITY_FIXTURES = {
-    "blank" => { docx: "spec/fixtures/blank/blank.docx",
-                 mht: "spec/fixtures/blank/blank.mht" },
-    "apa" => { docx: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.docx",
-               mht: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht" },
-    "mla" => { docx: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.docx",
-               mht: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht" },
-    "cover_toc" => { docx: "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.docx",
-                     mht: "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht" },
-  }.freeze
 
   # Expected structure counts per fixture (from fixture analysis)
-  EXPECTED_STRUCTURE = {
-    "blank" => { paragraphs: 1, sdts: 0, hyperlinks: 0, tables: 0 },
-    "apa" => { paragraphs: 84, sdts: 28, hyperlinks: 18, tables: 1 },
-    "mla" => { paragraphs: 51, sdts: 24, hyperlinks: 0, tables: 1 },
-    "cover_toc" => { paragraphs: 39, sdts: 22, hyperlinks: 3, tables: 1 },
-  }.freeze
 
   # Expected paragraph classes per fixture
-  EXPECTED_CLASSES = {
-    "blank" => ["MsoNormal"].to_set,
-    "apa" => %w[MsoBibliography MsoHeader MsoNoSpacing MsoNormal MsoTitle
-                MsoToc1 MsoToc2 MsoToc3 MsoTocHeading SectionTitle TableFigure Title2].to_set,
-    "mla" => %w[MsoBibliography MsoHeader MsoNoSpacing MsoNormal MsoQuote
-                MsoTitle SectionTitle TableNote TableSource TableTitle].to_set,
-    "cover_toc" => %w[Author MsoFooter MsoListBullet MsoNormal MsoQuote
-                      MsoSubtitle MsoTitle MsoToc1 MsoToc2 MsoTocHeading].to_set,
-  }.freeze
 
   def decode_qp(str)
     str.gsub(/=([0-9A-Fa-f]{2})/) { Regexp.last_match(1).to_i(16).chr }

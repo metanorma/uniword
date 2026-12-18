@@ -3,6 +3,21 @@
 require "spec_helper"
 require "uniword/diff/package_differ"
 
+FIXTURE_PAIRS = {
+  "01_single_word" => %w[spec/fixtures/01_single_word.docx
+                         spec/fixtures/01_single_word-repaired.docx],
+  "02_two_words" => %w[spec/fixtures/02_two_words.docx
+                       spec/fixtures/02_two_words-repaired.docx],
+  "03_two_paragraphs" => %w[spec/fixtures/03_two_paragraphs.docx
+                            spec/fixtures/03_two_paragraphs-repaired.docx],
+  "04_with_empty_para" => %w[spec/fixtures/04_with_empty_para.docx
+                             spec/fixtures/04_with_empty_para-repaired.docx],
+  "05_longer_text" => %w[spec/fixtures/05_longer_text.docx
+                         spec/fixtures/05_longer_text-repaired.docx],
+  "06_cjk_text" => %w[spec/fixtures/06_cjk_text.docx
+                      spec/fixtures/06_cjk_text-repaired.docx],
+}.freeze
+
 RSpec.describe Uniword::Diff::PackageDiffer, "Word repair stats analysis" do
   # Fixtures: uniword-generated DOCX (pre-repair) vs same file opened & saved
   # by Microsoft Word (repaired). Word reports "Summary Info 1 is invalid" on
@@ -10,21 +25,6 @@ RSpec.describe Uniword::Diff::PackageDiffer, "Word repair stats analysis" do
   #
   # This spec analyses what Word changes systematically, serving as a
   # regression baseline for uniword DOCX generation quality.
-
-  FIXTURE_PAIRS = {
-    "01_single_word" => %w[spec/fixtures/01_single_word.docx
-                           spec/fixtures/01_single_word-repaired.docx],
-    "02_two_words" => %w[spec/fixtures/02_two_words.docx
-                         spec/fixtures/02_two_words-repaired.docx],
-    "03_two_paragraphs" => %w[spec/fixtures/03_two_paragraphs.docx
-                              spec/fixtures/03_two_paragraphs-repaired.docx],
-    "04_with_empty_para" => %w[spec/fixtures/04_with_empty_para.docx
-                               spec/fixtures/04_with_empty_para-repaired.docx],
-    "05_longer_text" => %w[spec/fixtures/05_longer_text.docx
-                           spec/fixtures/05_longer_text-repaired.docx],
-    "06_cjk_text" => %w[spec/fixtures/06_cjk_text.docx
-                        spec/fixtures/06_cjk_text-repaired.docx],
-  }.freeze
 
   # Compute all diffs once and share across tests.
   let(:all_results) do
@@ -49,7 +49,8 @@ RSpec.describe Uniword::Diff::PackageDiffer, "Word repair stats analysis" do
     it "Word modifies at least 10 parts per file" do
       all_results.each do |label, result|
         expect(result.modified_parts.size).to be >= 10,
-                                              "#{label}: expected >= 10 modified parts, got #{result.modified_parts.size}"
+                                              "#{label}: expected >= 10 modified parts, " \
+                                              "got #{result.modified_parts.size}"
       end
     end
 
@@ -255,7 +256,9 @@ RSpec.describe Uniword::Diff::PackageDiffer, "Word repair stats analysis" do
 
         result.zip_metadata_changes.each do |mc|
           expect(mc.differences[:internal_attr]).to eq(%w[text binary]),
-                                                    "#{label}: #{mc.part} internal_attr is #{mc.differences[:internal_attr].inspect}, expected ['text', 'binary']"
+                                                    "#{label}: #{mc.part} internal_attr is " \
+                                                    "#{mc.differences[:internal_attr].inspect}, " \
+                                                    "expected ['text', 'binary']"
         end
       end
     end
@@ -350,10 +353,19 @@ RSpec.describe Uniword::Diff::PackageDiffer, "Word repair stats analysis" do
       expect(stat_values.all? { |s| s[:opc_issues] == 0 }).to be true
 
       table_lines = ["\n  Word repair stats analysis (#{FIXTURE_PAIRS.size} pairs):"]
-      table_lines << "  #{'Fixture'.ljust(22)} #{'Mod'.rjust(4)} #{'CEq'.rjust(4)} #{'CDif'.rjust(4)} #{'CNA'.rjust(4)} #{'ZIP'.rjust(4)} #{'OPC'.rjust(4)}"
+      table_lines << "  #{'Fixture'.ljust(22)} #{'Mod'.rjust(4)} " \
+                     "#{'CEq'.rjust(4)} #{'CDif'.rjust(4)} " \
+                     "#{'CNA'.rjust(4)} #{'ZIP'.rjust(4)} " \
+                     "#{'OPC'.rjust(4)}"
       table_lines << "  #{'-' * 50}"
       stats.each do |label, s|
-        table_lines << "  #{label.ljust(22)} #{s[:modified].to_s.rjust(4)} #{s[:canon_eq].to_s.rjust(4)} #{s[:canon_diff].to_s.rjust(4)} #{s[:canon_na].to_s.rjust(4)} #{s[:zip_meta].to_s.rjust(4)} #{s[:opc_issues].to_s.rjust(4)}"
+        table_lines << "  #{label.ljust(22)} " \
+                       "#{s[:modified].to_s.rjust(4)} " \
+                       "#{s[:canon_eq].to_s.rjust(4)} " \
+                       "#{s[:canon_diff].to_s.rjust(4)} " \
+                       "#{s[:canon_na].to_s.rjust(4)} " \
+                       "#{s[:zip_meta].to_s.rjust(4)} " \
+                       "#{s[:opc_issues].to_s.rjust(4)}"
       end
       # This output appears when running with --format documentation
       expect(table_lines.join("\n")).to include("Word repair stats")

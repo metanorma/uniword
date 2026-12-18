@@ -5,11 +5,11 @@ require "fileutils"
 require "set"
 require "uniword/validation/rules"
 
-RSpec.describe "Round-trip validation with DOC-100..DOC-107 rules" do
+RSpec.describe "Round-trip validation with DOC-100..DOC-107 rules", type: :feature do
   let(:tmp_dir) { "tmp/roundtrip_validation" }
   let(:fixtures_dir) { "spec/fixtures/docx_gem" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/roundtrip_validation")
   end
 

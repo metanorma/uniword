@@ -9,6 +9,7 @@ module Uniword
       class RepairTask < Task
         # @param output_dir [String] directory to write repaired copies
         def initialize(output_dir:)
+          super()
           @output_dir = output_dir
         end
 

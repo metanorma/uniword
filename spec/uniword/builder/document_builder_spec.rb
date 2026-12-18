@@ -188,7 +188,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder do
 
       next unless footnotes
 
-      types = footnotes.footnote_entries.map(&:type).compact
+      types = footnotes.footnote_entries.filter_map(&:type)
       expect(types).to all(satisfy { |t|
         %w[separator continuationSeparator].include?(t)
       })

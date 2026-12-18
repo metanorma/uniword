@@ -347,16 +347,19 @@ alt_text: nil)
       # @param height [Integer, nil] Height in EMU
       # @param alt_text [String, nil] Alternative text
       # @param align [Symbol, nil] Horizontal alignment
+      # @param vertical_align [Symbol, nil] Vertical alignment
       # @param wrap [Symbol] Text wrapping style
       # @param behind_text [Boolean] Place behind text
       # @return [Wordprocessingml::Run]
       def self.create_floating_run(document, path, width: nil, height: nil,
-                                   alt_text: nil, align: nil, wrap: :square,
+                                   alt_text: nil, align: nil,
+                                   vertical_align: nil, wrap: :square,
                                    behind_text: false)
         run = Wordprocessingml::Run.new
         run.drawings << create_floating(document, path,
                                         width: width, height: height,
                                         alt_text: alt_text, align: align,
+                                        vertical_align: vertical_align,
                                         wrap: wrap, behind_text: behind_text)
         run
       end

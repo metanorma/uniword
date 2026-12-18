@@ -3,7 +3,21 @@
 require "spec_helper"
 require "canon/rspec_matchers"
 
-RSpec.describe "Document Elements Round-Trip (Open-Source YAML)" do
+DOCUMENT_ELEMENTS_DIR = File.join(__dir__,
+                                  "../../spec/fixtures/uniword-private/word-resources/document-elements/en")
+
+DOCUMENT_ELEMENT_FILES = {
+  "Bibliographies.dotx" => "bibliography",
+  "Cover Pages.dotx" => "cover_page",
+  "Equations.dotx" => "equation",
+  "Footers.dotx" => "footer",
+  "Headers.dotx" => "header",
+  "Table of Contents.dotx" => "toc",
+  "Tables.dotx" => "table",
+  "Watermarks.dotx" => "watermark",
+}.freeze
+
+RSpec.describe "Document Elements Round-Trip (Open-Source YAML)", type: :feature do
   let(:converter) { Uniword::Resource::DocumentElementConverter.new }
 
   Uniword::Resource::DocumentElementLoader.available_locales.each do |locale|
@@ -39,25 +53,13 @@ RSpec.describe "Document Elements Round-Trip (Open-Source YAML)" do
   end
 end
 
-RSpec.describe "Document Elements Round-Trip (Binary .dotx)" do
-  before(:all) do
-    skip "Submodule spec/fixtures/uniword-private not available" unless File.exist?(File.join(__dir__,
-                                                                                              "../../spec/fixtures/uniword-private/word-resources/document-elements/en/Bibliographies.dotx"))
+RSpec.describe "Document Elements Round-Trip (Binary .dotx)", type: :feature do
+  before do
+    fixture = File.join(__dir__, "../../spec/fixtures/uniword-private/" \
+                                 "word-resources/document-elements/en/" \
+                                 "Bibliographies.dotx")
+    skip "Submodule spec/fixtures/uniword-private not available" unless File.exist?(fixture)
   end
-
-  DOCUMENT_ELEMENTS_DIR = File.join(__dir__,
-                                    "../../spec/fixtures/uniword-private/word-resources/document-elements/en")
-
-  DOCUMENT_ELEMENT_FILES = {
-    "Bibliographies.dotx" => "bibliography",
-    "Cover Pages.dotx" => "cover_page",
-    "Equations.dotx" => "equation",
-    "Footers.dotx" => "footer",
-    "Headers.dotx" => "header",
-    "Table of Contents.dotx" => "toc",
-    "Tables.dotx" => "table",
-    "Watermarks.dotx" => "watermark",
-  }.freeze
 
   DOCUMENT_ELEMENT_FILES.each_key do |filename|
     describe filename do

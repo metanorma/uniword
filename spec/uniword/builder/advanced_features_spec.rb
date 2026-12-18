@@ -5,7 +5,7 @@ require "spec_helper"
 # Phase 12-14 specs: Bug fixes, horizontal_rule, page number shorthands,
 # section-specific headers/footers, styleset loading
 
-RSpec.describe "Bug fix: SectionBuilder columns" do
+RSpec.describe "Bug fix: SectionBuilder columns", type: :feature do
   it "sets columns.num (not columns.count)" do
     sec = Uniword::Builder::SectionBuilder.new
     sec.columns(count: 2, spacing: 500)
@@ -15,7 +15,7 @@ RSpec.describe "Bug fix: SectionBuilder columns" do
   end
 end
 
-RSpec.describe "Bug fix: SectionProperties header/footer references" do
+RSpec.describe "Bug fix: SectionProperties header/footer references", type: :feature do
   it "stores multiple header references" do
     sect = Uniword::Wordprocessingml::SectionProperties.new
     sect.header_references <<
@@ -42,7 +42,7 @@ RSpec.describe "Bug fix: SectionProperties header/footer references" do
   end
 end
 
-RSpec.describe "Bug fix: HeaderReference r:id namespace" do
+RSpec.describe "Bug fix: HeaderReference r:id namespace", type: :feature do
   it "serializes id as r:id" do
     ref = Uniword::Wordprocessingml::HeaderReference.new(
       type: "default", r_id: "rId1",
@@ -54,7 +54,7 @@ RSpec.describe "Bug fix: HeaderReference r:id namespace" do
   end
 end
 
-RSpec.describe "Bug fix: FooterReference r:id namespace" do
+RSpec.describe "Bug fix: FooterReference r:id namespace", type: :feature do
   it "serializes id as r:id" do
     ref = Uniword::Wordprocessingml::FooterReference.new(
       type: "default", r_id: "rId1",
@@ -106,7 +106,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#page_number" do
     field_types = runs.filter_map { |r| r.field_char&.fldCharType }
     expect(field_types).to eq(%w[begin separate end])
 
-    instr_run = runs.find { |r| r.instr_text }
+    instr_run = runs.find(&:instr_text)
     expect(instr_run.instr_text.text).to include("PAGE")
   end
 end
@@ -119,7 +119,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#total_pages" do
     paragraphs = doc.model.body.paragraphs
     expect(paragraphs.size).to eq(1)
 
-    instr_run = paragraphs.first.runs.find { |r| r.instr_text }
+    instr_run = paragraphs.first.runs.find(&:instr_text)
     expect(instr_run.instr_text.text).to include("NUMPAGES")
   end
 end
@@ -132,7 +132,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#date_field" do
     paragraphs = doc.model.body.paragraphs
     expect(paragraphs.size).to eq(1)
 
-    instr_run = paragraphs.first.runs.find { |r| r.instr_text }
+    instr_run = paragraphs.first.runs.find(&:instr_text)
     expect(instr_run.instr_text.text).to include("DATE")
     expect(instr_run.instr_text.text).to include("yyyy-MM-dd")
   end
@@ -146,7 +146,7 @@ RSpec.describe Uniword::Builder::DocumentBuilder, "#time_field" do
     paragraphs = doc.model.body.paragraphs
     expect(paragraphs.size).to eq(1)
 
-    instr_run = paragraphs.first.runs.find { |r| r.instr_text }
+    instr_run = paragraphs.first.runs.find(&:instr_text)
     expect(instr_run.instr_text.text).to include("TIME")
   end
 end
@@ -226,7 +226,7 @@ RSpec.describe Uniword::Builder::SectionBuilder, "#footer" do
   end
 end
 
-RSpec.describe "Scenario: Document with section-specific headers" do
+RSpec.describe "Scenario: Document with section-specific headers", type: :feature do
   it "creates a document with first-page and default headers" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Multi-Header Document")
@@ -252,7 +252,7 @@ RSpec.describe "Scenario: Document with section-specific headers" do
   end
 end
 
-RSpec.describe "Scenario: Document with horizontal rules" do
+RSpec.describe "Scenario: Document with horizontal rules", type: :feature do
   it "creates a document with section dividers" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("Section 1", level: 1)
@@ -269,7 +269,7 @@ RSpec.describe "Scenario: Document with horizontal rules" do
   end
 end
 
-RSpec.describe "Scenario: Document with page numbers via shorthand" do
+RSpec.describe "Scenario: Document with page numbers via shorthand", type: :feature do
   it "uses page_number and total_pages shorthands" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.footer do |f|
@@ -288,7 +288,7 @@ RSpec.describe "Scenario: Document with page numbers via shorthand" do
   end
 end
 
-RSpec.describe "Scenario: Document with styleset" do
+RSpec.describe "Scenario: Document with styleset", type: :feature do
   it "applies formal styleset" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.apply_styleset("ceremonial")
@@ -300,7 +300,7 @@ RSpec.describe "Scenario: Document with styleset" do
   end
 end
 
-RSpec.describe "Scenario: Multi-column document" do
+RSpec.describe "Scenario: Multi-column document", type: :feature do
   it "creates a two-column section" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.heading("Two Column Section", level: 1)
@@ -316,7 +316,7 @@ RSpec.describe "Scenario: Multi-column document" do
   end
 end
 
-RSpec.describe "Scenario: Complete document with all Phase 12-14 features" do
+RSpec.describe "Scenario: Complete document with all Phase 12-14 features", type: :feature do
   it "combines horizontal rules, page numbers, stylesets, section headers" do
     doc = Uniword::Builder::DocumentBuilder.new
     doc.title("Advanced Document")

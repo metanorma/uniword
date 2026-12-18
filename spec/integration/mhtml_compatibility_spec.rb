@@ -6,7 +6,7 @@ require "fileutils"
 RSpec.describe "MHTML Compatibility", type: :integration do
   let(:tmp_dir) { "spec/tmp" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("spec/tmp")
   end
 
@@ -157,7 +157,7 @@ RSpec.describe "MHTML Compatibility", type: :integration do
       # spec/fixtures/word-template-*), and neither does ours; the html
       # part must still round-trip as a parseable document.
       document = parse_mhtml(output_path)
-      full_html = document.html_part&.html_document&.to_s || ""
+      full_html = document.html_part&.html_document.to_s
       expect(full_html).to include("<html")
       expect(full_html).to include("</html>")
     end
@@ -167,7 +167,7 @@ RSpec.describe "MHTML Compatibility", type: :integration do
       doc.save(output_path, format: :mhtml)
 
       document = parse_mhtml(output_path)
-      full_html = document.html_part&.html_document&.to_s || ""
+      full_html = document.html_part&.html_document.to_s
 
       expect(full_html).to include("<html")
       expect(full_html).to include("<head>")

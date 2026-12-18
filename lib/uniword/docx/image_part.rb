@@ -32,7 +32,7 @@ module Uniword
       # @param data [String, nil] binary image data
       # @param content_type [String, nil] e.g. "image/png"
       # @param source_path [String, nil] on-disk source path
-      # rubocop:disable Metrics/ParameterLists
+      # rubocop:disable-next Metrics/ParameterLists
       def initialize(r_id: nil, target: nil, data: nil, content_type: nil,
                      source_path: nil, **rest)
         super(
@@ -42,7 +42,6 @@ module Uniword
         )
         @source_path = source_path
       end
-      # rubocop:enable Metrics/ParameterLists
 
       # Wrap a legacy raw-hash entry ({ data:, target:, content_type:,
       # path: }) into an ImagePart.

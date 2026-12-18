@@ -4,6 +4,23 @@ require "spec_helper"
 require "zip"
 require "uniword/validation/opc_validator"
 
+CONTENT_TYPES_XML =
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' \
+  '<Default Extension="xml" ContentType="application/xml"/></Types>'
+RELS_TARGETS_XML =
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' \
+  '<Relationship Id="rId1" ' \
+  'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" ' \
+  'Target="word/document.xml"/>' \
+  '<Relationship Id="rId2" ' \
+  'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/core-properties" ' \
+  'Target="docProps/core.xml"/></Relationships>'
+RELS_TEST_TARGET_XML =
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' \
+  '<Relationship Id="rId1" Type="test" Target="word/document.xml"/></Relationships>'
+RELS_EMPTY_XML =
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+
 RSpec.describe Uniword::Validation::OpcValidator do
   let(:validator) { described_class.new }
 
@@ -76,8 +93,8 @@ RSpec.describe Uniword::Validation::OpcValidator do
   describe "broken relationships" do
     it "reports OPC-006 for missing targets" do
       zip_path = create_test_zip(
-        "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
-        "_rels/.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/core-properties" Target="docProps/core.xml"/></Relationships>',
+        "[Content_Types].xml" => CONTENT_TYPES_XML,
+        "_rels/.rels" => RELS_TARGETS_XML,
         "word/document.xml" => '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
       )
 
@@ -120,7 +137,7 @@ RSpec.describe Uniword::Validation::OpcValidator do
   describe "content types" do
     it "reports OPC-005 for undeclared extensions" do
       zip_path = create_test_zip(
-        "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+        "[Content_Types].xml" => CONTENT_TYPES_XML,
         "_rels/.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
         "word/document.xml" => "<w:document/>",
         "word/media/image1.png" => "PNG data",
@@ -136,9 +153,9 @@ RSpec.describe Uniword::Validation::OpcValidator do
 
     it "does not flag .rels files as missing content types" do
       zip_path = create_test_zip(
-        "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
-        "_rels/.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="test" Target="word/document.xml"/></Relationships>',
-        "word/_rels/document.xml.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
+        "[Content_Types].xml" => CONTENT_TYPES_XML,
+        "_rels/.rels" => RELS_TEST_TARGET_XML,
+        "word/_rels/document.xml.rels" => RELS_EMPTY_XML,
         "word/document.xml" => "<w:document/>",
       )
 
@@ -153,7 +170,7 @@ RSpec.describe Uniword::Validation::OpcValidator do
   describe "XML well-formedness" do
     it "reports OPC-008 for malformed XML" do
       zip_path = create_test_zip(
-        "[Content_Types].xml" => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+        "[Content_Types].xml" => CONTENT_TYPES_XML,
         "_rels/.rels" => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
         "word/document.xml" => "<w:document><unclosed>",
       )

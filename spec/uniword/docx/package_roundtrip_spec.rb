@@ -3,10 +3,11 @@
 require "spec_helper"
 require "canon/rspec_matchers"
 
-RSpec.describe "DocxPackage Complete Round-Trip" do
-  TEST_DOCUMENT = "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
-  OUTPUT_PATH = "test_output/docx_package_complete.docx"
+TEST_DOCUMENT = "spec/fixtures/uniword-demo/demo_formal_integral_proper.docx"
 
+OUTPUT_PATH = "test_output/docx_package_complete.docx"
+
+RSpec.describe "DocxPackage Complete Round-Trip", type: :feature do
   before(:context) do
     # Load and save with DocxPackage (proper OOP model)
     package = Uniword::Docx::Package.from_file(TEST_DOCUMENT)

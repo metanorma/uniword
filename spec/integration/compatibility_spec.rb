@@ -4,10 +4,10 @@ require "spec_helper"
 require "fileutils"
 require "zip"
 
-RSpec.describe "DOCX Compatibility Testing" do
+RSpec.describe "DOCX Compatibility Testing", type: :feature do
   let(:tmp_dir) { "tmp/compatibility" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/compatibility")
   end
 
@@ -24,7 +24,11 @@ RSpec.describe "DOCX Compatibility Testing" do
       doc.save(test_path)
 
       # Verify it's a valid ZIP file
-      expect { Zip::File.open(test_path) {} }.not_to raise_error
+      expect do
+        Zip::File.open(test_path) do |_zip|
+          # Opening the archive without error is what is being verified
+        end
+      end.not_to raise_error
     end
 
     it "contains required OOXML parts" do
@@ -332,7 +336,11 @@ RSpec.describe "DOCX Compatibility Testing" do
       doc.save(test_path)
 
       # Verify file can be opened as ZIP
-      expect { Zip::File.open(test_path) {} }.not_to raise_error
+      expect do
+        Zip::File.open(test_path) do |_zip|
+          # Opening the archive without error is what is being verified
+        end
+      end.not_to raise_error
 
       # Verify it has DOCX structure
       Zip::File.open(test_path) do |zip|
@@ -381,7 +389,11 @@ RSpec.describe "DOCX Compatibility Testing" do
       doc.save(test_path)
 
       # Can be opened with Ruby's Zip library
-      expect { Zip::File.open(test_path) {} }.not_to raise_error
+      expect do
+        Zip::File.open(test_path) do |_zip|
+          # Opening the archive without error is what is being verified
+        end
+      end.not_to raise_error
     end
 
     it "uses UTF-8 encoding for text content" do

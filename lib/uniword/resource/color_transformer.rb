@@ -17,18 +17,28 @@ module Uniword
       # @param saturation_shift [Integer] Saturation shift percent (-10..10)
       # @param lightness_shift [Integer] Lightness shift percent (-10..10)
       # @return [String] Transformed hex color
-      def self.shift_color(hex_color, hue_shift:, saturation_shift:, lightness_shift:)
-        return hex_color if hue_shift.zero? && saturation_shift.zero? && lightness_shift.zero?
+      def self.shift_color(hex_color, hue_shift:, saturation_shift:,
+                           lightness_shift:)
+        return hex_color if hsl_shifts_zero?(hue_shift, saturation_shift,
+                                             lightness_shift)
 
-        rgb = hex_to_rgb(hex_color)
-        hsl = rgb_to_hsl(rgb)
+        hsl = rgb_to_hsl(hex_to_rgb(hex_color))
+        apply_hsl_shifts(hsl, hue_shift: hue_shift,
+                              saturation_shift: saturation_shift,
+                              lightness_shift: lightness_shift)
+        rgb_to_hex(hsl_to_rgb(hsl))
+      end
 
-        # Apply shifts with clamping
+      def self.hsl_shifts_zero?(hue_shift, saturation_shift, lightness_shift)
+        hue_shift.zero? && saturation_shift.zero? && lightness_shift.zero?
+      end
+
+      def self.apply_hsl_shifts(hsl, hue_shift:, saturation_shift:,
+                                lightness_shift:)
         hsl[:h] = (hsl[:h] + hue_shift) % 360
         hsl[:s] = (hsl[:s] + saturation_shift).clamp(0, 100)
         hsl[:l] = (hsl[:l] + lightness_shift).clamp(0, 100)
-
-        rgb_to_hex(hsl_to_rgb(hsl))
+        hsl
       end
 
       # Transform all colors in a color scheme
@@ -38,20 +48,22 @@ module Uniword
       # @param saturation_shift [Integer] Saturation shift percent
       # @param lightness_shift [Integer] Lightness shift percent
       # @return [Themes::ColorScheme] Transformed color scheme
-      def self.transform_color_scheme(color_scheme, hue_shift:, saturation_shift:, lightness_shift:)
+      def self.transform_color_scheme(color_scheme, hue_shift:,
+                                      saturation_shift:, lightness_shift:)
+        shifts = { hue_shift: hue_shift, saturation_shift: saturation_shift,
+                   lightness_shift: lightness_shift }
         color_scheme.dup.tap do |scheme|
-          # Transform each color in the scheme
           scheme.colors&.each_value do |color|
-            next unless color.is_a?(Uniword::Drawingml::SrgbColor) && color.val&.match?(/^[0-9A-Fa-f]{6}$/)
-
-            color.val = shift_color(
-              color.val,
-              hue_shift:,
-              saturation_shift:,
-              lightness_shift:
-            )
+            transform_scheme_color(color, shifts)
           end
         end
+      end
+
+      def self.transform_scheme_color(color, shifts)
+        return unless color.is_a?(Uniword::Drawingml::SrgbColor)
+        return unless color.val&.match?(/^[0-9A-Fa-f]{6}$/)
+
+        color.val = shift_color(color.val, **shifts)
       end
 
       # Convert hex color to RGB hash
@@ -68,7 +80,7 @@ module Uniword
       # @param rgb [Hash] RGB hash with :r, :g, :b keys
       # @return [String] Hex color code with # prefix
       def self.rgb_to_hex(rgb)
-        format("#%02X%02X%02X", rgb[:r], rgb[:g], rgb[:b])
+        format("#%<r>02X%<g>02X%<b>02X", r: rgb[:r], g: rgb[:g], b: rgb[:b])
       end
 
       # Convert RGB to HSL
@@ -76,26 +88,32 @@ module Uniword
       # @param rgb [Hash] RGB hash with :r, :g, :b keys (0-255)
       # @return [Hash] HSL hash with :h (0-360), :s (0-100), :l (0-100)
       def self.rgb_to_hsl(rgb)
-        r = rgb[:r] / 255.0
-        g = rgb[:g] / 255.0
-        b = rgb[:b] / 255.0
-        max = [r, g, b].max
-        min = [r, g, b].min
-        l = (max + min) / 2.0
+        red, green, blue = rgb_components(rgb)
+        hue, saturation, lightness = hsl_components(red, green, blue)
+        { h: hue.round, s: (saturation * 100).round, l: (lightness * 100).round }
+      end
 
-        if max == min
-          h = s = 0
-        else
-          d = max - min
-          s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-          h = case max
-              when r then (((g - b) / d) + (g < b ? 6 : 0)) * 60
-              when g then (((b - r) / d) + 2) * 60
-              when b then (((r - g) / d) + 4) * 60
-              end
+      def self.rgb_components(rgb)
+        %i[r g b].map { |key| rgb[key] / 255.0 }
+      end
+
+      def self.hsl_components(red, green, blue)
+        max = [red, green, blue].max
+        min = [red, green, blue].min
+        lightness = (max + min) / 2.0
+        return [0, 0, lightness] if max == min
+
+        delta = max - min
+        saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min)
+        [hue_channel(red, green, blue, max, delta), saturation, lightness]
+      end
+
+      def self.hue_channel(red, green, blue, max, delta)
+        case max
+        when red then (((green - blue) / delta) + (green < blue ? 6 : 0)) * 60
+        when green then (((blue - red) / delta) + 2) * 60
+        when blue then (((red - green) / delta) + 4) * 60
         end
-
-        { h: h.round, s: (s * 100).round, l: (l * 100).round }
       end
 
       # Convert HSL to RGB
@@ -103,31 +121,49 @@ module Uniword
       # @param hsl [Hash] HSL hash with :h (0-360), :s (0-100), :l (0-100)
       # @return [Hash] RGB hash with :r, :g, :b keys (0-255)
       def self.hsl_to_rgb(hsl)
-        h = hsl[:h]
-        s = hsl[:s] / 100.0
-        l = hsl[:l] / 100.0
+        hue = hsl[:h]
+        saturation = hsl[:s] / 100.0
+        lightness = hsl[:l] / 100.0
+        red, green, blue = rgb_channels(hue, saturation, lightness)
+        { r: (red * 255).round, g: (green * 255).round, b: (blue * 255).round }
+      end
 
-        if s.zero?
-          r = g = b = l
+      def self.rgb_channels(hue, saturation, lightness)
+        return [lightness, lightness, lightness] if saturation.zero?
+
+        p_val, q_val = hsl_pq(lightness, saturation)
+        [hue_to_rgb(p_val, q_val, (hue / 360.0) + (1 / 3.0)),
+         hue_to_rgb(p_val, q_val, hue / 360.0),
+         hue_to_rgb(p_val, q_val, (hue / 360.0) - (1 / 3.0))]
+      end
+
+      def self.hsl_pq(lightness, saturation)
+        q_val = hsl_q(lightness, saturation)
+        [(2 * lightness) - q_val, q_val]
+      end
+
+      def self.hsl_q(lightness, saturation)
+        if lightness < 0.5
+          lightness * (1 + saturation)
         else
-          hue_to_rgb = lambda do |p, q, t|
-            t += 1 if t.negative?
-            t -= 1 if t > 1
-            return p + ((q - p) * 6 * t) if t < 1 / 6.0
-            return q if t < 1 / 2.0
-            return p + ((q - p) * ((2 / 3.0) - t) * 6) if t < 2 / 3.0
-
-            p
-          end
-
-          q = l < 0.5 ? l * (1 + s) : l + s - (l * s)
-          p = (2 * l) - q
-          r = hue_to_rgb.call(p, q, (h / 360.0) + (1 / 3.0))
-          g = hue_to_rgb.call(p, q, h / 360.0)
-          b = hue_to_rgb.call(p, q, (h / 360.0) - (1 / 3.0))
+          lightness + saturation - (lightness * saturation)
         end
+      end
 
-        { r: (r * 255).round, g: (g * 255).round, b: (b * 255).round }
+      def self.hue_to_rgb(p_val, q_val, offset)
+        offset = normalized_offset(offset)
+        delta = q_val - p_val
+        return p_val + (delta * 6 * offset) if offset < 1 / 6.0
+        return q_val if offset < 1 / 2.0
+        return p_val + (delta * ((2 / 3.0) - offset) * 6) if offset < 2 / 3.0
+
+        p_val
+      end
+
+      def self.normalized_offset(offset)
+        offset += 1 if offset.negative?
+        offset -= 1 if offset > 1
+        offset
       end
     end
   end

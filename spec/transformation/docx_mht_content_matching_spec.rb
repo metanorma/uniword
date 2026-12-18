@@ -2,26 +2,32 @@
 
 require "spec_helper"
 
-RSpec.describe "DOCX → MHT Content Matching" do
+CONTENT_MATCHING_FIXTURES = {
+  "blank" => { docx: "spec/fixtures/blank/blank.docx",
+               mht: "spec/fixtures/blank/blank.mht" },
+  "apa" => { docx: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.docx",
+             mht: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht" },
+  "mla" => { docx: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.docx",
+             mht: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht" },
+  "cover_toc" => {
+    docx: "spec/fixtures/word-template-paper-with-cover-and-toc/" \
+          "word-template-paper-with-cover-and-toc.docx",
+    mht: "spec/fixtures/word-template-paper-with-cover-and-toc/" \
+         "word-template-paper-with-cover-and-toc.mht",
+  },
+}.freeze
+
+EXPECTED_COUNTS = {
+  "blank" => { paragraphs: 1, sdts: 0, hyperlinks: 0, tables: 0 },
+  "apa" => { paragraphs: 84, sdts: 28, hyperlinks: 18, tables: 1 },
+  "mla" => { paragraphs: 51, sdts: 24, hyperlinks: 0, tables: 1 },
+  "cover_toc" => { paragraphs: 39, sdts: 22, hyperlinks: 3, tables: 1 },
+}.freeze
+
+RSpec.describe "DOCX → MHT Content Matching", type: :feature do
   # These fixtures represent real Word documents saved as MHT
-  CONTENT_MATCHING_FIXTURES = {
-    "blank" => { docx: "spec/fixtures/blank/blank.docx",
-                 mht: "spec/fixtures/blank/blank.mht" },
-    "apa" => { docx: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.docx",
-               mht: "spec/fixtures/word-template-apa-style-paper/word-template-apa-style-paper.mht" },
-    "mla" => { docx: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.docx",
-               mht: "spec/fixtures/word-template-mla-style-paper/word-template-mla-style-paper.mht" },
-    "cover_toc" => { docx: "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.docx",
-                     mht: "spec/fixtures/word-template-paper-with-cover-and-toc/word-template-paper-with-cover-and-toc.mht" },
-  }.freeze
 
   # Expected counts from fixture analysis
-  EXPECTED_COUNTS = {
-    "blank" => { paragraphs: 1, sdts: 0, hyperlinks: 0, tables: 0 },
-    "apa" => { paragraphs: 84, sdts: 28, hyperlinks: 18, tables: 1 },
-    "mla" => { paragraphs: 51, sdts: 24, hyperlinks: 0, tables: 1 },
-    "cover_toc" => { paragraphs: 39, sdts: 22, hyperlinks: 3, tables: 1 },
-  }.freeze
 
   # Helper: Decode quoted-printable
   def decode_qp(str)

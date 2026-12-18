@@ -60,7 +60,7 @@ def build_corpus(paragraphs: 4000)
   xml.freeze
 end
 
-# rubocop:disable Metrics/AbcSize
+# rubocop:disable-next Metrics/AbcSize
 def summary_entry(times, cpus, allocs_total, rss_delta)
   {
     median_s: median(times).round(4),
@@ -73,7 +73,6 @@ def summary_entry(times, cpus, allocs_total, rss_delta)
     rss_delta_mb: rss_delta.round(1),
   }
 end
-# rubocop:enable Metrics/AbcSize
 
 def report_line(name, entry)
   format("  %-<name>16s wall=%<wall>.3fs cpu=%<cpu>.3fs " \
@@ -86,7 +85,7 @@ end
 # time measures our own cycles and stays stable (±4% observed), so it
 # is the primary comparison metric. Allocations per iteration feed the
 # retention story (lutaml-model instance registry).
-# rubocop:disable Metrics/AbcSize
+# rubocop:disable-next Metrics/AbcSize
 def run_case(results, name, iterations)
   times = []
   cpus = []
@@ -108,7 +107,6 @@ def run_case(results, name, iterations)
   results[:cases][name.to_s] = entry
   puts report_line(name, entry)
 end
-# rubocop:enable Metrics/AbcSize
 
 iterations = 5
 json_path = nil

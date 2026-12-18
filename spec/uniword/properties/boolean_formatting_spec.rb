@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "Boolean formatting (BooleanValSetter + BooleanElement)" do
+RSpec.describe "Boolean formatting (BooleanValSetter + BooleanElement)", type: :feature do
   # Use Bold as representative boolean element
   let(:bold_class) { Uniword::Properties::Bold }
 

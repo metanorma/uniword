@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe "StyleSet Integration (Open-Source YAML)" do
+RSpec.describe "StyleSet Integration (Open-Source YAML)", type: :feature do
   let(:styleset) { Uniword::Stylesets::YamlStyleSetLoader.load_bundled("signature") }
 
   describe "Loading StyleSets from YAML" do
@@ -105,9 +105,12 @@ RSpec.describe "StyleSet Integration (Open-Source YAML)" do
   end
 end
 
-RSpec.describe "StyleSet Integration (Binary .dotx)" do
-  before(:all) do
-    skip "Submodule spec/fixtures/uniword-private not available" unless File.exist?("spec/fixtures/uniword-private/word-resources/quick-styles/Distinctive.dotx")
+RSpec.describe "StyleSet Integration (Binary .dotx)", type: :feature do
+  before do
+    unless File.exist?("spec/fixtures/uniword-private/word-resources/" \
+                       "quick-styles/Distinctive.dotx")
+      skip "Submodule spec/fixtures/uniword-private not available"
+    end
   end
 
   let(:dotx_file) do

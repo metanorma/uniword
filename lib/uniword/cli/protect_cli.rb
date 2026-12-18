@@ -34,8 +34,6 @@ module Uniword
     rescue ArgumentError => e
       say "Error: #{e.message}", :red
       exit 1
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -55,8 +53,6 @@ module Uniword
       manager.remove
       doc.save(options[:output])
       say "Removed protection from #{options[:output]}", :green
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end
@@ -75,8 +71,6 @@ module Uniword
       else
         say "Document is not protected.", :green
       end
-    rescue Uniword::Error => e
-      handle_error(e)
     rescue StandardError => e
       handle_error(e)
     end

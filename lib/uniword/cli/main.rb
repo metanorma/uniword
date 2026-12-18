@@ -16,6 +16,31 @@ module Uniword
   class CLI < Thor
     include CLIHelpers
 
+    # Valid values for `check --type`.
+    CHECK_TYPES = %w[all quality accessibility].freeze
+
+    # CLI option → core property setter.
+    METADATA_SETTERS = {
+      "set-title" => ->(cp, v) { cp.title = v },
+      "set-author" => ->(cp, v) { cp.creator = v },
+      "set-subject" => ->(cp, v) { cp.subject = v },
+      "set-keywords" => ->(cp, v) { cp.keywords = v },
+      "set-description" => ->(cp, v) { cp.description = v },
+    }.freeze
+
+    # [display label, JSON key, blank placeholder]
+    METADATA_FIELDS = [
+      ["Title", :title, "(none)"],
+      ["Author", :author, "(none)"],
+      ["Subject", :subject, "(none)"],
+      ["Keywords", :keywords, "(none)"],
+      ["Description", :description, "(none)"],
+      ["Modified by", :last_modified_by, "(none)"],
+      ["Revision", :revision, "(none)"],
+      ["Created", :created, "(unknown)"],
+      ["Modified", :modified, "(unknown)"],
+    ].freeze
+
     desc "convert INPUT OUTPUT", "Convert document between formats"
     long_desc <<~DESC
       Convert a document from one format to another.
@@ -797,9 +822,6 @@ module Uniword
       symbols
     end
 
-    # Valid values for `check --type`.
-    CHECK_TYPES = %w[all quality accessibility].freeze
-
     def validate_scopes!(scopes)
       valid = ["all"] + Uniword::FindReplace::Engine::ALL_SCOPES.map(&:to_s)
       unknown = Array(scopes).map(&:to_s) - valid
@@ -1023,15 +1045,6 @@ module Uniword
       YAML.safe_load(content) || {}
     end
 
-    # CLI option → core property setter.
-    METADATA_SETTERS = {
-      "set-title" => ->(cp, v) { cp.title = v },
-      "set-author" => ->(cp, v) { cp.creator = v },
-      "set-subject" => ->(cp, v) { cp.subject = v },
-      "set-keywords" => ->(cp, v) { cp.keywords = v },
-      "set-description" => ->(cp, v) { cp.description = v },
-    }.freeze
-
     def apply_metadata_updates(core_properties)
       updated = false
       METADATA_SETTERS.each do |opt, setter|
@@ -1042,19 +1055,6 @@ module Uniword
       end
       updated
     end
-
-    # [display label, JSON key, blank placeholder]
-    METADATA_FIELDS = [
-      ["Title", :title, "(none)"],
-      ["Author", :author, "(none)"],
-      ["Subject", :subject, "(none)"],
-      ["Keywords", :keywords, "(none)"],
-      ["Description", :description, "(none)"],
-      ["Modified by", :last_modified_by, "(none)"],
-      ["Revision", :revision, "(none)"],
-      ["Created", :created, "(unknown)"],
-      ["Modified", :modified, "(unknown)"],
-    ].freeze
 
     def display_metadata(core_properties)
       meta = metadata_hash(core_properties)

@@ -66,9 +66,9 @@ RSpec.describe Uniword::Element do
         def initialize; @visits = []; end
         attr_reader :visits
 
-        def visit_test_element(el); @visits << [:test, el]; end
-        def visit_another_element(el); @visits << [:another, el]; end
-        def visit_element(el); @visits << [:default, el]; end
+        def visit_test_element(element); @visits << [:test, element]; end
+        def visit_another_element(element); @visits << [:another, element]; end
+        def visit_element(element); @visits << [:default, element]; end
       end.new
     end
 

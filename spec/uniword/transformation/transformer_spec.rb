@@ -187,7 +187,7 @@ RSpec.describe Uniword::Transformation::Transformer do
           super(source_format: :docx, target_format: :mhtml)
         end
 
-        def matches?(element_type:, source_format:, target_format:)
+        def matches?(*)
           false
         end
 

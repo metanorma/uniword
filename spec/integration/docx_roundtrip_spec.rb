@@ -6,15 +6,23 @@ require "zip"
 require "canon"
 require "nokogiri"
 
-RSpec.describe "DOCX Round-Trip Fidelity" do
+ISO_FIXTURES_DIR = File.join(__dir__,
+                             "../../spec/fixtures/uniword-private/fixtures/iso")
+
+ISO_FIXTURES = {
+  "ISO 8601-1:2019/Amd1" => "ISO 8601-1;2019_Amd 1 ed.1 - id.81801 Publication Word (en).docx",
+  "ISO 690:2021" => "ISO_690_2021-Word_document(en).docx",
+}.freeze
+
+RSpec.describe "DOCX Round-Trip Fidelity", type: :feature do
   let(:fixtures_dir) { File.expand_path("../fixtures", __dir__) }
   let(:temp_dir) { "tmp/roundtrip_spec" }
 
-  before(:all) do
+  before do
     FileUtils.mkdir_p("tmp/roundtrip_spec")
   end
 
-  after(:all) do
+  after do
     FileUtils.rm_rf("tmp/roundtrip_spec")
   end
 
@@ -325,13 +333,6 @@ RSpec.describe "DOCX Round-Trip Fidelity" do
       expect(doc.text.length).to be > 0
     end
   end
-
-  ISO_FIXTURES_DIR = File.join(__dir__,
-                               "../../spec/fixtures/uniword-private/fixtures/iso")
-  ISO_FIXTURES = {
-    "ISO 8601-1:2019/Amd1" => "ISO 8601-1;2019_Amd 1 ed.1 - id.81801 Publication Word (en).docx",
-    "ISO 690:2021" => "ISO_690_2021-Word_document(en).docx",
-  }.freeze
 
   ISO_FIXTURES.each do |name, filename|
     describe "#{name} round-trip" do
