@@ -157,7 +157,7 @@ module Uniword
       #
       # @return [Boolean]
       def track_changes_enabled?
-        settings&.track_changes ? true : false
+        settings&.track_changes&.value ? true : false
       end
 
       # Redact PII patterns and/or custom regex across the document.

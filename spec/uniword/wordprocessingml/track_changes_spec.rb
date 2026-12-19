@@ -6,7 +6,14 @@ RSpec.describe Uniword::Wordprocessingml::TrackChanges do
   it "round-trips through XML" do
     element = described_class.new
     xml = element.to_xml
-    expect(xml).to include("trackChanges")
+    expect(xml).to include("trackRevisions")
+  end
+
+  it "reads the val attribute (w:trackRevisions w:val=false)" do
+    element = described_class.from_xml(
+      '<w:trackRevisions xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:val="false"/>'
+    )
+    expect(element.value).to be(false)
   end
 end
 
@@ -37,9 +44,9 @@ RSpec.describe "DocumentRoot track-changes API", type: :feature do
     expect(doc.settings).to be_a(Uniword::Wordprocessingml::Settings)
   end
 
-  it "emits trackChanges in settings XML" do
+  it "emits trackRevisions in settings XML" do
     doc.track_changes_on!
     settings_xml = doc.settings.to_xml
-    expect(settings_xml).to include("trackChanges")
+    expect(settings_xml).to include("trackRevisions")
   end
 end
