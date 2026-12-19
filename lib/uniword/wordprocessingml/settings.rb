@@ -92,6 +92,7 @@ module Uniword
                                              render_nil: false
         map_element "stylePaneSortMethod", to: :style_pane_sort_method,
                                            render_nil: false
+        map_element "trackRevisions", to: :track_changes, render_nil: false
         map_element "defaultTabStop", to: :default_tab_stop, render_nil: false
         map_element "hyphenationZone", to: :hyphenation_zone,
                                        render_nil: false
@@ -106,7 +107,6 @@ module Uniword
         map_element "endnotePr", to: :endnote_pr, render_nil: false
         map_element "compat", to: :compat, render_nil: false
         map_element "docVars", to: :doc_vars, render_nil: false
-        map_element "trackChanges", to: :track_changes, render_nil: false
         map_element "rsids", to: :rsids, render_nil: false
         map_element "mathPr", to: :math_pr, render_nil: false
         map_element "themeFontLang", to: :theme_font_lang, render_nil: false
