@@ -35,6 +35,16 @@ RSpec.describe Uniword::Wordprocessingml::RunProperties::Merging do
       expect(result.bold).not_to be_nil
     end
 
+    it "keeps a bare boolean element (presence = true) as the override" do
+      base = run_props_class.new(size: Uniword::Properties::FontSize.new(value: 24))
+      override = run_props_class.new(bold: Uniword::Properties::Bold.new)
+
+      result = override.merged_over(base)
+
+      expect(result.bold).not_to be_nil
+      expect(result.bold.value).to be(true)
+    end
+
     it "handles nil on both sides" do
       base = run_props_class.new
       override = run_props_class.new

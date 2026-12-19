@@ -34,7 +34,14 @@ module Uniword
         end
 
         def override_present?(value)
-          return !value.nil? unless value.is_a?(Lutaml::Model::Serializable)
+          return false if value.nil?
+          # OOXML boolean elements (w:b, w:i, ...) are set by their
+          # presence: `<w:b/>` parses to a Bold whose val is the nil
+          # default, and that presence is the boolean true. The
+          # non-default test below would read the nil default as
+          # unset and drop the run's own formatting.
+          return true if value.is_a?(Uniword::Properties::BooleanElement)
+          return true unless value.is_a?(Lutaml::Model::Serializable)
 
           value.class.attributes.any? { |k, _| !value.using_default?(k) }
         end
