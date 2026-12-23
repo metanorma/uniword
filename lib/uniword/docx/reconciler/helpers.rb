@@ -261,6 +261,7 @@ module Uniword
         # -- YAML config --
 
         CONFIG_DIR = File.join(__dir__, "../../../../config")
+        Ractor.make_shareable(CONFIG_DIR)
 
         def load_font_metadata
           path = File.join(CONFIG_DIR, "font_metadata.yml")

@@ -17,51 +17,56 @@ module Uniword
       # @example Get rules by category
       #   Rules.for_category(:footnotes)  # => [#<FootnotesRule>]
       module Registry
-        @rules = []
-        @mutex = Mutex.new
-
-        # Register a validation rule class.
-        #
-        # @param rule_class [Class] A subclass of Base
-        def self.register(rule_class)
-          @mutex.synchronize do
-            @rules << rule_class unless @rules.include?(rule_class)
+        class << self
+          # Register a validation rule class into the calling Ractor's
+          # Context.
+          #
+          # @param rule_class [Class] A subclass of Base
+          def register(rule_class)
+            context = Uniword::Context.current
+            context.lock.synchronize do
+              rules = context.validation_rules
+              rules << rule_class unless rules.include?(rule_class)
+            end
+            nil
           end
-        end
 
-        # Get all registered rule instances.
-        #
-        # @return [Array<Base>]
-        def self.all
-          @rules.map(&:new)
-        end
+          # Get all registered rule instances.
+          #
+          # @return [Array<Base>]
+          def all
+            rule_classes.map(&:new)
+          end
 
-        # Get rule instances for a specific category.
-        #
-        # @param category [Symbol] Category name
-        # @return [Array<Base>]
-        def self.for_category(category)
-          all.select { |r| r.category == category }
-        end
+          # Get rule instances for a specific category.
+          #
+          # @param category [Symbol] Category name
+          # @return [Array<Base>]
+          def for_category(category)
+            all.select { |r| r.category == category }
+          end
 
-        # Find a rule by its code.
-        #
-        # @param code [String] Rule code (e.g., "DOC-020")
-        # @return [Base, nil]
-        def self.find(code)
-          all.find { |r| r.code == code }
-        end
+          # Find a rule by its code.
+          #
+          # @param code [String] Rule code (e.g., "DOC-020")
+          # @return [Base, nil]
+          def find(code)
+            all.find { |r| r.code == code }
+          end
 
-        # Clear all registered rules (useful for testing).
-        def self.reset!
-          @mutex.synchronize { @rules.clear }
-        end
+          # Clear the rules of the calling Ractor's Context (useful for
+          # testing).
+          def reset!
+            Uniword::Context.current.validation_rules.clear
+            nil
+          end
 
-        # Get all registered rule classes.
-        #
-        # @return [Array<Class>]
-        def self.rule_classes
-          @rules.dup
+          # Get all registered rule classes.
+          #
+          # @return [Array<Class>]
+          def rule_classes
+            Uniword::Context.current.validation_rules.dup
+          end
         end
       end
     end

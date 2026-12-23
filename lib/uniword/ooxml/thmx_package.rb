@@ -29,6 +29,7 @@ module Uniword
         "theme/_rels/theme1.xml.rels" =>
           -> { Relationships::Relationships.generate_theme_rels },
       }.freeze
+      Ractor.make_shareable(REQUIRED_FILES)
 
       # Theme (the only content in a .thmx file)
       attribute :theme, Drawingml::Theme

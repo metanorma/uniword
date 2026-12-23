@@ -27,12 +27,20 @@ module Uniword
                     regex: /\b(?:\d{1,3}\.){3}\d{1,3}\b/,
                     description: "IPv4 address"),
       ].freeze
+      Ractor.make_shareable(DEFAULT_PATTERNS)
+
+      # The custom patterns of the calling Ractor's Context: what its
+      # creator registered there.
+      def self.custom
+        Uniword::Context.current.redact_patterns
+      end
+      private_class_method :custom
 
       # All registered patterns, in registration order.
       #
       # @return [Array<Pattern>]
       def self.all
-        DEFAULT_PATTERNS + @custom.to_a
+        DEFAULT_PATTERNS + custom
       end
 
       # Select patterns by name.
@@ -51,10 +59,9 @@ module Uniword
       # @param pattern [Pattern]
       # @return [void]
       def self.register(pattern)
-        (@custom ||= []) << pattern
+        Uniword::Context.current.redact_patterns << pattern
+        nil
       end
-
-      @custom = []
     end
   end
 end

@@ -33,8 +33,11 @@ module Uniword
       OFFICE_DOCUMENT_RELS_NS =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
       CHART_REL_TYPE = Ooxml::PartRegistry.find_by_key(:chart).rel_type
+      Ractor.make_shareable(CHART_REL_TYPE)
       CHART_CONTENT_TYPE =
         Ooxml::PartRegistry.find_by_key(:chart).content_type
+
+      Ractor.make_shareable(CHART_CONTENT_TYPE)
 
       # Axis element tag per axis kind.
       AXIS_TAGS = {

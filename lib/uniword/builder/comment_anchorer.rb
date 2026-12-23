@@ -52,6 +52,7 @@ module Uniword
         "proofErr" => :proof_errors.to_proc,
         "fldSimple" => :simple_fields.to_proc,
       }.freeze
+      Ractor.make_shareable(COLLECTION_READERS)
 
       class << self
         # Anchor a comment around the paragraph's current content.

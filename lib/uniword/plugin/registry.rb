@@ -9,19 +9,25 @@ module Uniword
     # Open/closed: new extension surfaces = new methods on this
     # class. Existing entries untouched.
     class Registry
-      @validators = {}
-      @transformers = {}
-      @cli_commands = {}
-
       class << self
+        # The registered plugins of the calling Ractor's Context: the
+        # plugins register while they load in that Ractor; a worker
+        # Ractor's Context carries what its creator handed over.
+        #
         # @return [Hash{Symbol => Plugin::Validator}]
-        attr_reader :validators
+        def validators
+          Uniword::Context.current.plugin_validators
+        end
 
         # @return [Hash{Symbol => Plugin::Transformer}]
-        attr_reader :transformers
+        def transformers
+          Uniword::Context.current.plugin_transformers
+        end
 
         # @return [Hash{Symbol => Plugin::CliCommand}]
-        attr_reader :cli_commands
+        def cli_commands
+          Uniword::Context.current.plugin_cli_commands
+        end
 
         # Register a validator. Append-only; duplicate name raises.
         #
@@ -35,7 +41,7 @@ module Uniword
                   "validator must be a Validator"
           end
 
-          @validators[name] = validator
+          Uniword::Context.current.plugin_validators[name] = validator
         end
 
         # Register a transformer.
@@ -50,7 +56,7 @@ module Uniword
                   "transformer must be a Transformer"
           end
 
-          @transformers[name] = transformer
+          Uniword::Context.current.plugin_transformers[name] = transformer
         end
 
         # Register a CLI command (a Thor subclass).
@@ -65,7 +71,7 @@ module Uniword
                   "command_class must be a Class"
           end
 
-          @cli_commands[name] = command_class
+          Uniword::Context.current.plugin_cli_commands[name] = command_class
         end
 
         # Clear every registry. Used between tests and by
@@ -73,9 +79,9 @@ module Uniword
         #
         # @return [void]
         def clear
-          @validators.clear
-          @transformers.clear
-          @cli_commands.clear
+          validators.clear
+          transformers.clear
+          cli_commands.clear
         end
       end
     end

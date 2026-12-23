@@ -60,6 +60,7 @@ module Uniword
       tabloid: [15_840, 24_480],   # 11" x 17"
       a5: [8391, 11_906], # 148mm x 210mm
     }.freeze
+    Ractor.make_shareable(PAGE_SIZES)
 
     # Valid orientations
     ORIENTATIONS = %w[portrait landscape].freeze

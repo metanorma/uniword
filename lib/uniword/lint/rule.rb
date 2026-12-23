@@ -8,13 +8,6 @@ module Uniword
     # Open/closed: new rule type = new subclass + (optionally) a
     # YAML schema extension. Engine unchanged.
     class Rule
-      # Registered rule subclasses by type name. Constant on `Rule`
-      # itself (not subclasses) so `register` calls always reach the
-      # same hash. `Hash.new` (rather than `{}`) avoids the
-      # Style/MutableConstant autocorrect that would `.freeze` it and
-      # break `register`.
-      TYPES = Hash.new
-
       attr_reader :name, :severity, :options
 
       # @param name [Symbol] rule identifier
@@ -47,14 +40,15 @@ module Uniword
 
       class << self
         # Register a subclass under a type name for YAML ruleset
-        # lookup. Always writes to `Rule::TYPES` regardless of the
-        # calling subclass.
+        # lookup. Always writes to the `Rule` registry of the calling
+        # Ractor's Context regardless of the calling subclass.
         #
         # @param name [Symbol]
         # @param klass [Class<Rule>]
         # @return [void]
         def register(name, klass)
-          Rule::TYPES[name] = klass
+          Uniword::Context.current.lint_rule_types[name] = klass
+          nil
         end
 
         # Lookup a registered rule subclass by type name.
@@ -62,14 +56,14 @@ module Uniword
         # @param name [Symbol]
         # @return [Class<Rule>, nil]
         def type(name)
-          Rule::TYPES[name]
+          types[name]
         end
 
         # All registered rule types.
         #
         # @return [Hash{Symbol => Class<Rule>}]
         def types
-          Rule::TYPES
+          Uniword::Context.current.lint_rule_types
         end
       end
     end

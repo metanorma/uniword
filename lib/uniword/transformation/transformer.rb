@@ -42,6 +42,7 @@ module Uniword
       ].freeze
 
       FORMAT_PAIRS = [%i[docx mhtml], %i[mhtml docx]].freeze
+      Ractor.make_shareable(FORMAT_PAIRS)
 
       # Initialize transformer with transformation rules
       def initialize

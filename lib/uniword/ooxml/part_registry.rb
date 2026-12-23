@@ -339,6 +339,7 @@ module Uniword
           package_attribute: :raw_parts,
           document_attribute: :raw_parts },
       ].freeze
+      Ractor.make_shareable(BUILT_INS)
 
       class << self
         # Register a part definition. Re-registering an existing key
@@ -349,11 +350,12 @@ module Uniword
         # @raise [ArgumentError] when not given a PartDefinition
         def register(definition)
           validate_definition!(definition)
-          index = definitions.index { |d| d.key == definition.key }
+          list = definitions
+          index = list.index { |d| d.key == definition.key }
           if index
-            definitions[index] = definition
+            list[index] = definition
           else
-            definitions << definition
+            list << definition
           end
           definition
         end
@@ -492,16 +494,16 @@ module Uniword
                 "expected PartDefinition, got #{definition.class}"
         end
 
+        # The registered definitions of this Ractor's Context: seeded
+        # from the frozen BUILT_INS, then whatever registered there.
         def definitions
-          @definitions ||= []
+          Uniword::Context.current.ooxml_part_definitions
         end
 
         def path_match?(definition, normalized_path)
           definition.match_path?(normalized_path)
         end
       end
-
-      BUILT_INS.each { |attrs| register(PartDefinition.new(**attrs)) }
     end
   end
 end

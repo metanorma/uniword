@@ -175,6 +175,7 @@ module Uniword
 
   # Namespace autoloads (Phase 2 of autoload migration)
   autoload :Configuration, "uniword/configuration"
+  autoload :Context, "uniword/context"
   autoload :Transformation, "uniword/transformation"
   autoload :Validation, "uniword/validation"
   autoload :Mhtml, "uniword/mhtml"
@@ -343,20 +344,22 @@ module Uniword
       Wordprocessingml::DocumentRoot.new
     end
 
-    # Get the global runtime configuration (memoized)
+    # The runtime configuration of the calling Ractor's Context (see
+    # Uniword::Context): the main Ractor's by default, a worker's own
+    # when the caller created the worker's Context.
     #
-    # @return [Configuration] The global configuration instance
+    # @return [Configuration] The configuration instance
     #
     # @example
     #   Uniword.configuration.validate_on_save # => true
     def configuration
-      @configuration ||= Configuration.new
+      Context.current.configuration
     end
 
-    # Configure global runtime policy
+    # Configure the runtime policy of the calling Ractor's Context.
     #
-    # @yieldparam config [Configuration] The global configuration instance
-    # @return [Configuration] The global configuration instance
+    # @yieldparam config [Configuration] The configuration instance
+    # @return [Configuration] The configuration instance
     #
     # @example
     #   Uniword.configure do |config|

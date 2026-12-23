@@ -30,14 +30,23 @@ module Uniword
       REL_TYPE_BASE = Ooxml::PartRegistry::OFFICE_REL_BASE
 
       IMAGE_REL_TYPE = Ooxml::PartRegistry.find_by_key(:image).rel_type
+      Ractor.make_shareable(IMAGE_REL_TYPE)
       HEADER_REL_TYPE = Ooxml::PartRegistry.find_by_key(:header).rel_type
+      Ractor.make_shareable(HEADER_REL_TYPE)
       FOOTER_REL_TYPE = Ooxml::PartRegistry.find_by_key(:footer).rel_type
+      Ractor.make_shareable(FOOTER_REL_TYPE)
       HYPERLINK_REL_TYPE = Ooxml::PartRegistry.find_by_key(:hyperlink).rel_type
+      Ractor.make_shareable(HYPERLINK_REL_TYPE)
       CHART_REL_TYPE = Ooxml::PartRegistry.find_by_key(:chart).rel_type
+      Ractor.make_shareable(CHART_REL_TYPE)
       FOOTNOTES_REL_TYPE = Ooxml::PartRegistry.find_by_key(:footnotes).rel_type
+      Ractor.make_shareable(FOOTNOTES_REL_TYPE)
       ENDNOTES_REL_TYPE = Ooxml::PartRegistry.find_by_key(:endnotes).rel_type
+      Ractor.make_shareable(ENDNOTES_REL_TYPE)
       THEME_REL_TYPE = Ooxml::PartRegistry.find_by_key(:theme).rel_type
+      Ractor.make_shareable(THEME_REL_TYPE)
       NUMBERING_REL_TYPE = Ooxml::PartRegistry.find_by_key(:numbering).rel_type
+      Ractor.make_shareable(NUMBERING_REL_TYPE)
 
       def initialize
         @rid_counters = Hash.new(0) # scope -> high-water mark

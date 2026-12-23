@@ -108,6 +108,7 @@ module Uniword
         target: ->(part, key) { part.target ||= key },
         path: ->(part, key) { part.path ||= key },
       }.freeze
+      Ractor.make_shareable(KEY_ASSIGNERS)
 
       private
 

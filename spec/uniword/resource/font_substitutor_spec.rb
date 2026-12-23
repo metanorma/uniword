@@ -3,7 +3,6 @@
 require "spec_helper"
 
 RSpec.describe Uniword::Resource::FontSubstitutor do
-  after { described_class.reset_registry! }
 
   describe ".substitute" do
     it "returns OFL alternative for known MS fonts" do
@@ -73,12 +72,11 @@ RSpec.describe Uniword::Resource::FontSubstitutor do
     end
   end
 
-  describe ".reset_registry!" do
-    it "clears the cached registry" do
-      first = described_class.registry
-      described_class.reset_registry!
-      second = described_class.registry
-      expect(first).not_to equal(second)
+  describe ".registry" do
+    it "is shareable global read-only content" do
+      next unless defined?(Ractor)
+
+      expect(Ractor.shareable?(described_class.registry)).to be(true)
     end
   end
 

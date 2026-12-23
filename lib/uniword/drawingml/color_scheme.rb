@@ -185,6 +185,7 @@ module Uniword
         [:hlink, :hlink, HlinkColor, "0563C1"],
         [:folHlink, :fol_hlink, FolHlinkColor, "954F72"],
       ].freeze
+      Ractor.make_shareable(COLOR_SLOTS)
 
       # Attribute readers keyed by both the schema hash key (folHlink)
       # and the attribute name (fol_hlink).
@@ -203,6 +204,7 @@ module Uniword
         folHlink: lambda(&:fol_hlink),
         fol_hlink: lambda(&:fol_hlink),
       }.freeze
+      Ractor.make_shareable(COLOR_READERS)
 
       # Attribute writers keyed by attribute name.
       COLOR_WRITERS = {
@@ -219,6 +221,7 @@ module Uniword
         hlink: ->(scheme, color) { scheme.hlink = color },
         fol_hlink: ->(scheme, color) { scheme.fol_hlink = color },
       }.freeze
+      Ractor.make_shareable(COLOR_WRITERS)
 
       # Color class per attribute name; unknown names fall back to Dk1.
       COLOR_CLASSES =

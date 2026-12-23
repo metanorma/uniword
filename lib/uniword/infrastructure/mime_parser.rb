@@ -21,6 +21,7 @@ module Uniword
         [%r{application/vnd.ms-officetheme}i, Mhtml::ThemePart],
         [%r{text/xml|application/xml}i, Mhtml::XmlPart],
       ].freeze
+      Ractor.make_shareable(PART_CLASSES)
 
       # Parse MHTML file and return a populated Mhtml::Document.
       #

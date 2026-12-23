@@ -60,33 +60,32 @@ module Uniword
         #   +load(context, definition)+
         # @return [Object] the registered strategy
         def register_loader(key, strategy)
-          loaders[key.to_sym] = strategy
+          Uniword::Context.current.part_loaders[key.to_sym] = strategy
+          strategy
         end
 
         # @param key [Symbol] PartDefinition#loader value
         # @return [#load] the registered strategy
         # @raise [ArgumentError] when no strategy is registered
         def loader_for(key)
-          loaders.fetch(key.to_sym) do
+          Uniword::Context.current.part_loaders.fetch(key.to_sym) do
             raise ArgumentError, "unknown part loader: #{key.inspect}"
           end
         end
-
-        private
-
-        def loaders
-          @loaders ||= {}
-        end
       end
 
-      register_loader(:xml_model, XmlModelLoader.new)
-      register_loader(:custom_xml, CustomXmlLoader.new)
-      register_loader(:header_footer, HeaderFooterLoader.new)
-      register_loader(:chart, ChartLoader.new)
-      register_loader(:image, ImageLoader.new)
-      register_loader(:embedding, EmbeddingLoader.new)
-      register_loader(:theme_media, ThemeMediaLoader.new)
-      register_loader(:raw, RawPartLoader.new)
+      # The built-in loader strategies: global read-only content every
+      # Ractor shares; each Context seeds its own registry from it.
+      BUILT_INS = Ractor.make_shareable({
+                                          xml_model: XmlModelLoader.new,
+                                          custom_xml: CustomXmlLoader.new,
+                                          header_footer: HeaderFooterLoader.new,
+                                          chart: ChartLoader.new,
+                                          image: ImageLoader.new,
+                                          embedding: EmbeddingLoader.new,
+                                          theme_media: ThemeMediaLoader.new,
+                                          raw: RawPartLoader.new,
+                                        })
     end
   end
 end

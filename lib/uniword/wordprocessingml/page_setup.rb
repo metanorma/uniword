@@ -23,6 +23,7 @@ module Uniword
         "a5" => [8_391, 11_906],
         "executive" => [10_440, 15_120],
       }.freeze
+      Ractor.make_shareable(PAPER_SIZES)
 
       TWIPS_PER_INCH = 1440
       TWIPS_PER_CM = 567

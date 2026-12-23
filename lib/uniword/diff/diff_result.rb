@@ -22,6 +22,7 @@ module Uniword
         [:metadata_changes, "metadata change(s)"],
         [:style_changes, "style change(s)"],
       ].freeze
+      Ractor.make_shareable(SUMMARY_GROUPS)
 
       attr_reader :text_changes, :format_changes,
                   :structure_changes, :metadata_changes,

@@ -39,6 +39,7 @@ module Uniword
           props.bibliography = Uniword::Wordprocessingml::StructuredDocumentTag::Bibliography.new
         }],
       ].freeze
+      Ractor.make_shareable(SDT_ATTRIBUTE_SETTERS)
 
       # Build an OOXML Paragraph from an HTML element.
       #

@@ -20,7 +20,7 @@ module Uniword
         key = element_class_key(element_class)
         return if key.nil? # Skip anonymous classes
 
-        registry[key] = element_class
+        Uniword::Context.current.element_classes[key] = element_class
       end
 
       # Create an element instance by tag name
@@ -81,11 +81,12 @@ module Uniword
 
       private
 
-      # Get the registry hash
+      # The registry hash of this Ractor's Context: element classes
+      # register themselves into it as they load there.
       #
       # @return [Hash<String, Class>] The registry hash
       def registry
-        @registry ||= {}
+        Uniword::Context.current.element_classes
       end
 
       # Generate a registry key from an element class
