@@ -153,7 +153,6 @@ module Uniword
     autoload :BevelTop, "uniword/drawingml/bevel_top"
 
     # GVML classes (16)
-    autoload :Gvml, "uniword/drawingml/gvml"
     autoload :GvmlUseShapeRectangle,
              "uniword/drawingml/gvml_use_shape_rectangle"
     autoload :GvmlTextShape, "uniword/drawingml/gvml_text_shape"

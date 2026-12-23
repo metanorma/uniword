@@ -18,7 +18,6 @@ module Uniword
 
       # Core Properties Types (cp: namespace)
       autoload :CpKeywordsType, "#{__dir__}/types/cp_keywords_type"
-      autoload :CpDescriptionType, "#{__dir__}/types/cp_description_type"
       autoload :CpLastModifiedByType,
                "#{__dir__}/types/cp_last_modified_by_type"
       autoload :CpRevisionType, "#{__dir__}/types/cp_revision_type"
