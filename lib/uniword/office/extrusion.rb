@@ -9,7 +9,7 @@ module Uniword
     # Generated from OOXML schema: office.yml
     # Element: <o:extrusion>
     class Extrusion < Lutaml::Model::Serializable
-      attribute true, :string
+      attribute :on, :string
       attribute :type, :string
       attribute :render, :string
       attribute :viewpointorigin, :string
@@ -31,7 +31,7 @@ module Uniword
         element "extrusion"
         namespace Uniword::Ooxml::Namespaces::Office
 
-        map_attribute "true", to: true
+        map_attribute "on", to: :on
         map_attribute "type", to: :type
         map_attribute "render", to: :render
         map_attribute "viewpointorigin", to: :viewpointorigin

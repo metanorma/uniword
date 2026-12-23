@@ -16,7 +16,7 @@ elements:
     class_name: Callout
     description: 'Callout shape properties'
     attributes:
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable callout'
@@ -157,7 +157,7 @@ elements:
     class_name: Extrusion
     description: '3D extrusion effect for shapes'
     attributes:
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable extrusion'
@@ -239,7 +239,7 @@ elements:
     class_name: Skew
     description: 'Skew transformation'
     attributes:
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable skew'
@@ -309,7 +309,7 @@ elements:
     class_name: Metal
     description: 'Metallic effect'
     attributes:
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable metallic effect'

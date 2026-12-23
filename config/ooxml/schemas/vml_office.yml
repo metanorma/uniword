@@ -133,7 +133,7 @@ elements:
         type: String
         xml_attribute: true
         description: 'Fill type'
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable fill'

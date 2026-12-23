@@ -161,7 +161,7 @@ elements:
     class_name: Transform2D
     description: '2D transformation'
     attributes:
-      - name: off
+      - name: "off"
         type: Offset
         xml_name: off
         description: 'Offset'

@@ -241,7 +241,7 @@ elements:
         type: String
         xml_attribute: true
         description: 'Gradient angle'
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable/disable fill'
@@ -274,7 +274,7 @@ elements:
         type: String
         xml_attribute: true
         description: 'End cap style (flat, square, round)'
-      - name: on
+      - name: "on"
         type: String
         xml_attribute: true
         description: 'Enable/disable stroke'
