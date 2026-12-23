@@ -15,7 +15,7 @@ module Uniword
 
       xml do
         element "wrap"
-        namespace Uniword::Ooxml::Namespaces::Word2010Ext
+        namespace Uniword::Ooxml::Namespaces::VmlWord
         mixed_content
 
         map_attribute "anchorx", to: :anchorx, render_nil: false

@@ -25,24 +25,9 @@ module Lint
     LIB_ROOT = File.expand_path("../../lib", __dir__)
 
     # Files that cannot be eager-loaded at all (class body raises during
-    # definition). Pre-existing broken dead code; classes they (partially)
-    # define are excluded from the runtime checks. Keyed by repo-relative
-    # path; value is the exception class raised at load time.
-    KNOWN_LOAD_FAILURES = {
-      # Generated code declares `attribute true, :string` (bare `true` as
-      # the attribute name) — invalid lutaml-model API. All five files.
-      "lib/uniword/office/callout.rb" => "NoMethodError",
-      "lib/uniword/office/extrusion.rb" => "NoMethodError",
-      "lib/uniword/office/metal.rb" => "NoMethodError",
-      "lib/uniword/office/skew.rb" => "NoMethodError",
-      "lib/uniword/vml_office/vml_office_fill.rb" => "NoMethodError",
-      # References undefined constant Ooxml::Namespaces::Word2010Ext.
-      "lib/uniword/word2010_ext/wrap.rb" => "NameError",
-      # Declares `namespace:` on map_attribute, which lutaml-model rejects
-      # (namespaces belong on the model class, not on attribute mappings).
-      "lib/uniword/wordprocessingml/num.rb" =>
-        "Lutaml::Model::IncorrectMappingArgumentsError",
-    }.freeze
+    # definition). Keyed by repo-relative path; value is the exception
+    # class raised at load time. Empty: every lib file eager-loads.
+    KNOWN_LOAD_FAILURES = {}.freeze
 
     # Declared attributes intentionally not mapped in the class's `xml do`
     # block (transient/convenience state). Exact match is enforced: adding
