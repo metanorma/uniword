@@ -12,8 +12,7 @@ module Uniword
     autoload :DotxPackage, "#{__dir__}/ooxml/dotx_package"
     autoload :ElementOrder, "#{__dir__}/ooxml/element_order"
     autoload :ThmxPackage, "#{__dir__}/ooxml/thmx_package"
-    autoload :MhtmlPackage, "#{__dir__}/ooxml/mhtml_package"
-    autoload :StylesetPackage, "#{__dir__}/ooxml/styleset_package"
+    autoload :StyleSetPackage, "#{__dir__}/ooxml/styleset_package"
     autoload :ThemePackage, "#{__dir__}/ooxml/theme_package"
 
     # OOXML properties
@@ -29,7 +28,6 @@ module Uniword
     # OOXML infrastructure
     autoload :Types, "#{__dir__}/ooxml/types"
     autoload :PackageFile, "#{__dir__}/ooxml/package_file"
-    autoload :ContentTypes, "#{__dir__}/content_types"
     autoload :PartDefinition, "#{__dir__}/ooxml/part_definition"
     autoload :PartRegistry, "#{__dir__}/ooxml/part_registry"
 
