@@ -10,7 +10,7 @@ module Uniword
     # Element: <o:fill>
     class VmlOfficeFill < Lutaml::Model::Serializable
       attribute :type, :string
-      attribute true, :string
+      attribute :on, :string
       attribute :color, :string
       attribute :opacity, :string
       attribute :detectmouseclick, :string
@@ -21,7 +21,7 @@ module Uniword
         namespace Uniword::Ooxml::Namespaces::Vml
 
         map_attribute "type", to: :type
-        map_attribute "true", to: true
+        map_attribute "on", to: :on
         map_attribute "color", to: :color
         map_attribute "opacity", to: :opacity
         map_attribute "detectmouseclick", to: :detectmouseclick

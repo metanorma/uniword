@@ -9,7 +9,7 @@ module Uniword
     # Generated from OOXML schema: office.yml
     # Element: <o:callout>
     class Callout < Lutaml::Model::Serializable
-      attribute true, :string
+      attribute :on, :string
       attribute :type, :string
       attribute :gap, :string
       attribute :angle, :string
@@ -22,7 +22,7 @@ module Uniword
         element "callout"
         namespace Uniword::Ooxml::Namespaces::Office
 
-        map_attribute "true", to: true
+        map_attribute "on", to: :on
         map_attribute "type", to: :type
         map_attribute "gap", to: :gap
         map_attribute "angle", to: :angle

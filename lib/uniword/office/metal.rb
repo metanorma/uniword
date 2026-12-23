@@ -9,13 +9,13 @@ module Uniword
     # Generated from OOXML schema: office.yml
     # Element: <o:metal>
     class Metal < Lutaml::Model::Serializable
-      attribute true, :string
+      attribute :on, :string
 
       xml do
         element "metal"
         namespace Uniword::Ooxml::Namespaces::Office
 
-        map_attribute "true", to: true
+        map_attribute "on", to: :on
       end
     end
   end
