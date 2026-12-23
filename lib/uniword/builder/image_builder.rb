@@ -28,6 +28,7 @@ module Uniword
       PIC_URI = "http://schemas.openxmlformats.org/drawingml/2006/picture"
 
       IMAGE_REL_TYPE = Ooxml::PartRegistry.find_by_key(:image).rel_type
+      Ractor.make_shareable(IMAGE_REL_TYPE)
 
       # Content type per image file extension.
       IMAGE_CONTENT_TYPES = {
@@ -42,7 +43,9 @@ module Uniword
       }.freeze
 
       PNG_MAGIC = "\x89PNG".b
+      Ractor.make_shareable(PNG_MAGIC)
       JPEG_MAGIC = "\xFF\xD8".b
+      Ractor.make_shareable(JPEG_MAGIC)
 
       # JPEG SOF markers that carry the frame dimensions.
       JPEG_SOF_MARKERS = [

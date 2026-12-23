@@ -165,6 +165,7 @@ module Uniword
         label: "Color scheme",
       },
     }.freeze
+    Ractor.make_shareable(SCHEME_COMMANDS)
 
     private
 

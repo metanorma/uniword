@@ -7,6 +7,7 @@ module Uniword
     # Loads document element templates from data/resources/document_elements/
     class DocumentElementLoader
       DATA_DIR = File.join(__dir__, "../../../data/resources/document_elements")
+      Ractor.make_shareable(DATA_DIR)
 
       # Load templates for a specific locale and category
       #

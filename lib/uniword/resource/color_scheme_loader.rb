@@ -5,6 +5,7 @@ module Uniword
     # Loads standalone color scheme YAML files from data/color_schemes/
     class ColorSchemeLoader
       DATA_DIR = File.join(__dir__, "../../../data/color_schemes")
+      Ractor.make_shareable(DATA_DIR)
 
       # Load a color scheme by name
       #

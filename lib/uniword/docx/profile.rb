@@ -21,6 +21,7 @@ module Uniword
     #
     class Profile
       CONFIG_DIR = File.join(__dir__, "../../../config")
+      Ractor.make_shareable(CONFIG_DIR)
 
       attr_reader :system, :locale, :user
 

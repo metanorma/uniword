@@ -110,6 +110,7 @@ module Uniword
         content: lambda(&:content),
         path: lambda(&:path),
       }.freeze
+      Ractor.make_shareable(HASH_LOOKUP)
 
       # Hash-style read compatibility for former hash entries.
       #

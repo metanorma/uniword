@@ -19,16 +19,11 @@ module Uniword
     # @example Convert AsciiMath to OMML
     #   omml = MathConverter.asciimath_to_omml("x^2 + y^2 = z^2")
     class MathConverter
-      # Check if Plurimath gem is available.
+      # Check if Plurimath gem is available: asked once per Context.
       #
       # @return [Boolean] true if Plurimath is available
       def self.plurimath_available?
-        @plurimath_available ||= begin
-          require "plurimath"
-          true
-        rescue LoadError
-          false
-        end
+        Uniword::Context.current.plurimath_available?
       end
 
       # Convert MathML to OOXML Math (OMML).

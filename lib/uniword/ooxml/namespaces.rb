@@ -554,6 +554,7 @@ module Uniword
         { namespace: WordNumberingEquations, declare: :always },
         { namespace: WordprocessingShape, declare: :always },
       ].freeze
+      Ractor.make_shareable(DOCUMENT_PART_SCOPES)
 
       # Extension namespaces whose prefixes appear in mc:Ignorable on
       # document-level parts. Single source of truth — prefixes are

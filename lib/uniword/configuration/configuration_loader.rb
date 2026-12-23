@@ -21,6 +21,7 @@ module Uniword
     class ConfigurationLoader
       # Default configuration directory
       CONFIG_DIR = File.expand_path("../../../config", __dir__)
+      Ractor.make_shareable(CONFIG_DIR)
 
       class << self
         # Load configuration from a named file in the config directory

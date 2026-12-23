@@ -27,6 +27,7 @@ module Uniword
       "set-keywords" => ->(cp, v) { cp.keywords = v },
       "set-description" => ->(cp, v) { cp.description = v },
     }.freeze
+    Ractor.make_shareable(METADATA_SETTERS)
 
     # [display label, JSON key, blank placeholder]
     METADATA_FIELDS = [
@@ -40,6 +41,7 @@ module Uniword
       ["Created", :created, "(unknown)"],
       ["Modified", :modified, "(unknown)"],
     ].freeze
+    Ractor.make_shareable(METADATA_FIELDS)
 
     desc "convert INPUT OUTPUT", "Convert document between formats"
     long_desc <<~DESC

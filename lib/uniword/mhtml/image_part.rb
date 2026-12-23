@@ -9,6 +9,7 @@ module Uniword
         [/bmp/i, :bmp], [/tiff/i, :tiff], [/svg/i, :svg],
         [/webp/i, :webp]
       ].freeze
+      Ractor.make_shareable(FORMAT_PATTERNS)
 
       def image_data
         decoded_content

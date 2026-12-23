@@ -21,17 +21,13 @@ module Uniword
       MAPPING_PATH = File.join(__dir__, "../../..", "config",
                                "theme_mapping.yml")
 
-      # Load and cache the mapping YAML
-      #
+      # The mapping YAML: global read-only content, loaded once and
+      # frozen; every Ractor reads the same table.
+      MAPPING = Ractor.make_shareable(YAML.load_file(MAPPING_PATH))
+
       # @return [Hash] Parsed mapping data
       def self.mapping
-        @mapping ||= YAML.load_file(MAPPING_PATH)
-      end
-
-      # Clear cached mapping (useful after file changes)
-      def self.reload!
-        @mapping = nil
-        mapping
+        MAPPING
       end
 
       # Look up MS theme name from Uniword theme slug

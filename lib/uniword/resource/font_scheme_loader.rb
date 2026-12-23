@@ -7,6 +7,7 @@ module Uniword
     # Loads standalone font scheme YAML files from data/font_schemes/
     class FontSchemeLoader
       DATA_DIR = File.join(__dir__, "../../../data/font_schemes")
+      Ractor.make_shareable(DATA_DIR)
 
       # Load a font scheme by name
       #

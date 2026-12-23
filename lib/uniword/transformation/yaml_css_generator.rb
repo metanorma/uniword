@@ -157,6 +157,7 @@ module Uniword
         "ui_priority" => ->(value) { "  mso-style-priority: #{value};" },
         "semi_hidden" => ->(_value) { "  mso-style-noshow: yes;" },
       }.freeze
+      Ractor.make_shareable(STYLE_META_DECLARATIONS)
 
       # The same for character styles, in their emission order.
       CHAR_STYLE_META_DECLARATIONS = {
@@ -165,6 +166,7 @@ module Uniword
         "semi_hidden" => ->(_value) { "  mso-style-noshow: yes;" },
         "linked_style" => ->(value) { %(  mso-style-link: "#{value}";) },
       }.freeze
+      Ractor.make_shareable(CHAR_STYLE_META_DECLARATIONS)
 
       ALIGNMENT_KEYWORDS = {
         "both" => "justify", "left" => "left", "center" => "center",
@@ -188,6 +190,7 @@ module Uniword
         ["Normal"] + (1..6).map { |n| "Heading#{n}" } +
         (1..9).map { |n| "TOC#{n}" } + ISO_PARAGRAPH_STYLES
       ).freeze
+      Ractor.make_shareable(NAMED_PARAGRAPH_STYLES)
 
       LIST_LEVEL_FORMATS = {
         "bullet" => "mso-level-number-format: bullet;",

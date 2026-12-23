@@ -64,6 +64,7 @@ module Uniword
         ui_priority: [:uiPriority, UiPriority],
         quick_format: [:qFormat, Properties::QuickFormat],
       }.freeze
+      Ractor.make_shareable(STYLE_ATTRIBUTE_CONVERTERS)
 
       # Initialize with optional default styles
       #

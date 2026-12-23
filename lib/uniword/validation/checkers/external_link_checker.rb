@@ -45,6 +45,7 @@ module Uniword
           check_ssl: true,
           user_agent: "Uniword Link Validator/1.0",
         }.freeze
+        Ractor.make_shareable(DEFAULTS)
 
         # Check if this checker can validate the given link.
         #

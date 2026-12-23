@@ -75,18 +75,16 @@ module Uniword
         false
       end
 
-      # Load the OFL font registry
-      #
+      # The OFL font registry: global read-only content, loaded once
+      # and frozen; every Ractor reads the same table.
+      FONT_REGISTRY = Ractor.make_shareable(begin
+        path = File.join(__dir__, "../../../data/resources/font_registry.yml")
+        File.exist?(path) ? YAML.load_file(path) : {}
+      end)
+
       # @return [Hash] The font registry data
       def self.registry
-        return @registry if @registry
-
-        load_registry_data
-      end
-
-      # Reset cached registry (useful for testing)
-      def self.reset_registry!
-        @registry = nil
+        FONT_REGISTRY
       end
 
       class << self
@@ -130,14 +128,6 @@ module Uniword
 
         def complex_script_font(current, role)
           script_font_value(current, registry.dig("complex_script", "arabic", role.to_s))
-        end
-
-        def load_registry_data
-          path = File.join(__dir__, "../../../data/resources/font_registry.yml")
-          return {} unless File.exist?(path)
-
-          require "yaml"
-          @registry = YAML.load_file(path)
         end
 
         # Check registry substitutions as fallback

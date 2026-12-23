@@ -16,6 +16,7 @@ module Uniword
   #   link.internal?  # => true
   class Hyperlink
     REL_TYPE = Ooxml::PartRegistry.find_by_key(:hyperlink).rel_type
+    Ractor.make_shareable(REL_TYPE)
 
     attr_reader :url, :anchor, :text, :tooltip
 

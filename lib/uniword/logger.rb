@@ -12,18 +12,21 @@ module Uniword
   #   Uniword::Logger.error("Failed to process")
   module Logger
     class << self
-      # Get or create the logger instance
+      # The logger of the calling Ractor's Context: a logger cannot cross
+      # a Ractor boundary, so each Ractor logs through its own.
       #
       # @return [::Logger] The logger instance
       def logger
-        @logger ||= create_default_logger
+        Context.current.logger ||= create_default_logger
       end
 
-      # Set a custom logger
+      # Set the logger of the calling Ractor's Context.
       #
       # @param custom_logger [::Logger] Custom logger instance
       # @return [::Logger] The logger that was set
-      attr_writer :logger
+      def logger=(custom_logger)
+        Context.current.logger = custom_logger
+      end
 
       # Log an info message
       #
@@ -57,9 +60,8 @@ module Uniword
         logger.debug(message)
       end
 
-      private
-
-      # Create default logger instance
+      # Create the default logger instance a Context builds its logger
+      # from.
       #
       # @return [::Logger] New logger instance
       def create_default_logger

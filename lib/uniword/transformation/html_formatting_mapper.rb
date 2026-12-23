@@ -282,6 +282,7 @@ module Uniword
         "yen" => [165].pack("U"),
         "cent" => [162].pack("U"),
       }.freeze
+      Ractor.make_shareable(HTML_ENTITIES)
     end
   end
 end

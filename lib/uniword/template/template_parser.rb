@@ -33,6 +33,7 @@ module Uniword
         [/^\{\{@unless\s+(.+)\}\}$/, :negated_conditional_start],
         [/^\{\{([^@].+?)\}\}$/, :variable],
       ].freeze
+      Ractor.make_shareable(MARKER_PATTERNS)
 
       MARKER_BUILDERS = {
         loop_start: lambda do |match, element, position|
@@ -75,6 +76,7 @@ module Uniword
           )
         end,
       }.freeze
+      Ractor.make_shareable(MARKER_BUILDERS)
 
       # Initialize parser with document
       #

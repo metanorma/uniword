@@ -24,6 +24,7 @@ module Uniword
 
       # Default styles directory
       STYLES_DIR = File.expand_path("../../../../config/styles", __dir__)
+      Ractor.make_shareable(STYLES_DIR)
 
       # Load style library from config/styles directory
       #

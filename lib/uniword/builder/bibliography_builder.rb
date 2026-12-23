@@ -21,6 +21,7 @@ module Uniword
     class BibliographyBuilder
       CHART_REL_TYPE =
         Ooxml::PartRegistry.find_by_key(:bibliography).rel_type
+      Ractor.make_shareable(CHART_REL_TYPE)
       SOURCE_FIELDS = %i[title year publisher city volume issue pages
                          edition url].freeze
 

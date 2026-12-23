@@ -48,6 +48,7 @@ module Uniword
         :* => ->(left, right) { left * right },
         :/ => ->(left, right) { left / right },
       }.freeze
+      Ractor.make_shareable(NUMERIC_OPERATIONS)
 
       LITERAL_VALUES = {
         "true" => true,
