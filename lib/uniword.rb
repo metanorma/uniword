@@ -270,10 +270,10 @@ module Uniword
   # Word implementation detection
   autoload :WordImplementation, "uniword/word_implementation"
   autoload :WordImplementationFactory, "uniword/word_implementation_factory"
-  autoload :WordImplementationMacos, "uniword/word_implementation_macos"
-  autoload :WordImplementationWindows, "uniword/word_implementation_windows"
-  autoload :WordImplementationLinux, "uniword/word_implementation_linux"
-  autoload :WordImplementationNull, "uniword/word_implementation_null"
+  autoload :MacOSWordImplementation, "uniword/word_implementation_macos"
+  autoload :WindowsWordImplementation, "uniword/word_implementation_windows"
+  autoload :LinuxWordImplementation, "uniword/word_implementation_linux"
+  autoload :NullWordImplementation, "uniword/word_implementation_null"
 
   # === Top-Level Classes (autoload) ===
   autoload :Element, "uniword/element"
@@ -309,7 +309,6 @@ module Uniword
   autoload :ColumnConfiguration, "uniword/column_configuration"
   autoload :LineNumbering, "uniword/line_numbering"
   autoload :PageBorders, "uniword/page_borders"
-  autoload :ParagraphBorder, "uniword/paragraph_border"
   autoload :ParagraphBorders, "uniword/paragraph_border"
   autoload :ParagraphBorderSide, "uniword/paragraph_border"
   autoload :Shading, "uniword/shading"
