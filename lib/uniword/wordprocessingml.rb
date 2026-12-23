@@ -189,6 +189,8 @@ module Uniword
     autoload :NumberingDefinition,
              "uniword/wordprocessingml/numbering_definition"
     autoload :NumberingInstance, "uniword/wordprocessingml/numbering_instance"
+    autoload :LevelOverride, "uniword/wordprocessingml/numbering_instance"
+    autoload :StartOverride, "uniword/wordprocessingml/numbering_instance"
     autoload :NumberingLevel, "uniword/wordprocessingml/numbering_level"
     autoload :StylesConfiguration,
              "uniword/wordprocessingml/styles_configuration"
