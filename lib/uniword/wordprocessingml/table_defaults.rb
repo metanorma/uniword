@@ -32,7 +32,7 @@ module Uniword
           next if look.method(attribute).call
 
           look.method(:"#{attribute}=").call(
-            DEFAULT_TABLE_LOOK.method(attribute).call,
+            DEFAULT_TABLE_LOOK_ATTRIBUTES[attribute],
           )
         end
         look

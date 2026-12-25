@@ -110,7 +110,7 @@ RSpec.describe Uniword::Mhtml::MathConverter do
     context "with math element" do
       it "detects math tag" do
         doc = Moxml.new.parse_html("<math><mi>x</mi></math>")
-        element = doc.at_xpath(".//math")
+        element = doc.at_xpath("//*[local-name()='math']")
 
         expect(described_class.math_element?(element)).to be true
       end
@@ -172,7 +172,7 @@ RSpec.describe Uniword::Mhtml::MathConverter do
     context "with math tag" do
       it "extracts MathML from element" do
         doc = Moxml.new.parse_html("<math><mi>x</mi></math>")
-        element = doc.at_xpath(".//math")
+        element = doc.at_xpath("//*[local-name()='math']")
 
         result = described_class.extract_math(element)
         expect(result[:type]).to eq(:mathml)
