@@ -61,9 +61,9 @@ RSpec.describe Uniword::Wordprocessingml::TableDefaults do
     end
   end
 
-  describe "DEFAULT_TABLE_LOOK" do
+  describe "DEFAULT_TABLE_LOOK_ATTRIBUTES" do
     it "is frozen" do
-      expect(described_class::DEFAULT_TABLE_LOOK).to be_frozen
+      expect(described_class::DEFAULT_TABLE_LOOK_ATTRIBUTES).to be_frozen
     end
   end
 end
