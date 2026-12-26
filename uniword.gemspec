@@ -46,7 +46,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "logger" # stdlib gem, extracted in Ruby 4.0
   # Floor at the current merged-gem line; lutaml-model 0.8.138-0.8.147
   # emitted render_default: false booleans.
-  spec.add_dependency "lutaml", "~> 0.12.20"
+  spec.add_dependency "lutaml", "~> 0.12.48"
   spec.add_dependency "omml", "~> 0.2.11"
   spec.add_dependency "rainbow", "~> 3.1"
   spec.add_dependency "rubyzip", "~> 3.7"
