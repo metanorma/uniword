@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "zip"
-require "nokogiri"
 # LayerValidator autoloaded via lib/uniword/validation.rb
 
 module Uniword
