@@ -82,7 +82,7 @@ module Uniword
       def self.read_zip_entry(contents, entry)
         return if entry.directory?
 
-        contents[entry.name] = entry.get_input_stream.read
+        contents[entry.name] = entry.get_input_stream(&:read)
       end
       private_class_method :read_zip_entry
 

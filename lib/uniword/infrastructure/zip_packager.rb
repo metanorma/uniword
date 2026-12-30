@@ -67,7 +67,7 @@ module Uniword
           zip_file.each do |entry|
             next if entry.directory?
 
-            content[entry.name] = entry.get_input_stream.read
+            content[entry.name] = entry.get_input_stream(&:read)
           end
         end
         content
@@ -101,7 +101,7 @@ module Uniword
             next if entry.directory?
 
             found ||= entry.name == entry_path
-            content[entry.name] = entry.get_input_stream.read unless entry.name == entry_path
+            content[entry.name] = entry.get_input_stream(&:read) unless entry.name == entry_path
           end
         end
         [content, found]

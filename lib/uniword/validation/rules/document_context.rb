@@ -76,7 +76,7 @@ module Uniword
           entry = zip.find_entry(name)
           return nil unless entry
 
-          entry.get_input_stream.read
+          entry.get_input_stream(&:read)
         end
 
         # Get a parsed (Moxml) document for a part.

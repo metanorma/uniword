@@ -56,7 +56,7 @@ module Uniword
           entry = zip_file.find_entry(entry_path)
           return nil unless entry
 
-          entry.get_input_stream.read.force_encoding("UTF-8")
+          entry.get_input_stream(&:read).force_encoding("UTF-8")
         end
       end
 
@@ -127,7 +127,7 @@ module Uniword
       end
 
       def entry_content(entry)
-        entry.get_input_stream.read.force_encoding("UTF-8")
+        entry.get_input_stream(&:read).force_encoding("UTF-8")
       end
 
       # Validate the file path.
