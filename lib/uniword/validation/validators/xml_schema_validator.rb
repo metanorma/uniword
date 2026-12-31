@@ -70,7 +70,7 @@ module Uniword
         private
 
         def validate_entry(entry, issues)
-          content = entry.get_input_stream.read
+          content = entry.get_input_stream(&:read)
           moxml.parse(content, strict: true)
         rescue Moxml::ParseError => e
           issues << Report::ValidationIssue.new(
@@ -98,7 +98,7 @@ module Uniword
         end
 
         def validate_entry_schema(registry, entry, schema_path, issues)
-          content = entry.get_input_stream.read
+          content = entry.get_input_stream(&:read)
           schema = registry.load_schema(schema_path)
           doc = moxml.parse(content)
           preprocess_mce(doc)

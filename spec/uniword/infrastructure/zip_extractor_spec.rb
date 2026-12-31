@@ -3,6 +3,7 @@
 require "spec_helper"
 require "zip"
 require "tempfile"
+require "tmpdir"
 
 RSpec.describe Uniword::Infrastructure::ZipExtractor do
   let(:extractor) { described_class.new }
@@ -33,6 +34,22 @@ RSpec.describe Uniword::Infrastructure::ZipExtractor do
           expect(result["dir/file2.txt"]).to eq("Content 2")
         ensure
           temp_zip.unlink
+        end
+      end
+
+      # Windows cannot delete a file that is still open.
+      it "leaves no handle on the file open" do
+        Dir.mktmpdir do |dir|
+          path = File.join(dir, "test.zip")
+          Zip::File.open(path, create: true) do |zip_file|
+            zip_file.get_output_stream("file1.txt") { |f| f.write("Content 1") }
+          end
+
+          extractor.extract(path)
+          extractor.extract_file(path, "file1.txt")
+
+          open_files = ObjectSpace.each_object(File).reject(&:closed?)
+          expect(open_files.map(&:path)).not_to include(path)
         end
       end
 

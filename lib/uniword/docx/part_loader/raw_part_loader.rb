@@ -174,7 +174,7 @@ module Uniword
           Zip::File.open(zip_path) do |zip_file|
             paths.to_h do |path|
               entry = zip_file.find_entry(path)
-              [path, entry&.get_input_stream&.read]
+              [path, entry&.get_input_stream(&:read)]
             end
           end
         end

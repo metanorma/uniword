@@ -124,7 +124,7 @@ module Uniword
         ct_entry = zip.find_entry("[Content_Types].xml")
         return unless ct_entry
 
-        ct_doc = Moxml.parse(ct_entry.get_input_stream.read, strict: true)
+        ct_doc = Moxml.parse(ct_entry.get_input_stream(&:read), strict: true)
         declared_exts, declared_overrides = content_type_declarations(ct_doc)
         check_content_type_entries(zip, issues, declared_exts, declared_overrides)
       rescue Moxml::ParseError => e
@@ -182,7 +182,7 @@ module Uniword
       end
 
       def check_relationship_file(zip, entry, issues)
-        doc = Moxml.parse(entry.get_input_stream.read, strict: true)
+        doc = Moxml.parse(entry.get_input_stream(&:read), strict: true)
         base_dir = compute_base_dir(entry.name)
         check_relationship_nodes(zip, entry.name, issues, doc, base_dir)
       rescue Moxml::ParseError => e
@@ -235,7 +235,7 @@ module Uniword
       end
 
       def check_xml_entry(entry, issues)
-        Moxml.parse(entry.get_input_stream.read, strict: true)
+        Moxml.parse(entry.get_input_stream(&:read), strict: true)
       rescue Moxml::ParseError => e
         issues << malformed_xml_issue(entry.name, e)
       end

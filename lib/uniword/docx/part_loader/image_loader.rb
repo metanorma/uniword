@@ -91,7 +91,7 @@ module Uniword
             entry = zip_file.find_entry(entry_path)
             return nil unless entry
 
-            entry.get_input_stream.read
+            entry.get_input_stream(&:read)
           end
         end
 
